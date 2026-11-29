@@ -1,0 +1,3375 @@
+[
+  {
+    "title": "成功条件重组：学习可由八个独立头同时写入的离散 CoT 推理块",
+    "problem": {
+      "primary_litgraph_problem_id": "rlvr-reasoning-P0031",
+      "secondary_litgraph_problem_id": "speculative-decoding-P0010",
+      "real_domains": [
+        "rlvr-reasoning",
+        "speculative-decoding",
+        "chain-of-thought-understanding"
+      ],
+      "importance": "每个位置生成八个token只有在这些token能共同传递可用的中间计算时才增加推理带宽。独立头可各自产生合理token，却把不同有效表达/计划的片段混在一起；八入一读回又可能丢掉其组合含义，导致错误跨块传播。",
+      "current_status": "联网显示MRO、Dual-MTP、PIPO、LCLM/LatLM已明显推进各部分，不能称一般并行推理或MTP+RL未被研究。仍待验证的具体障碍是：在单主干位置、八个条件独立离散输出头、八入一读回且无测试时验证/重采样的约束下，能否学出对槽位重组稳健且携带多份有用中间信息的CoT表示。P0031原本谈扩散，本方案迁移的是同一条件乘积分解的结构性障碍，并不把扩散结论直接当作本架构定理。",
+      "core_question": "把学习目标从复现固定自然语言CoT的联合分布，改为学习任务成功所需的可重组离散工作带，能否提高八头解码的准确率—真实延迟前沿？"
+    },
+    "mechanism": {
+      "core_contribution": "提出同前缀、成功条件的逐槽交叉检验，并用三分支验证的策略梯度训练写入器与读入器，使八头CoT学习适合独立同时写入的表示。首要贡献是这一具体训练约束及其可区分的机制证据；八头、压缩器、RL和交叉操作单独都不是新贡献。",
+      "insights_used": [
+        {
+          "entry_id": "chain-of-thought-understanding-I0001",
+          "domain": "chain-of-thought-understanding",
+          "source_paper_ids": [
+            180006
+          ],
+          "use": "以离散中间状态为迭代工作带；八槽应承载同一阶段可并行的信息，不能跳过必需的因果深度。"
+        },
+        {
+          "entry_id": "speculative-decoding-I0022",
+          "domain": "speculative-decoding",
+          "source_paper_ids": [
+            91092,
+            67089
+          ],
+          "use": "并行性来自表示中的局部弱依赖；从识别独立片段转向训练更适合八头写入的表达。67089仅读API摘要，主要原文依据为91092。"
+        },
+        {
+          "entry_id": "causal-structure-identification-I0167",
+          "domain": "causal-structure-identification",
+          "source_paper_ids": [
+            242383
+          ],
+          "use": "从机制重组暴露捷径的思想得到训练时交叉操作；token槽并非预先已知因果变量，故必须实际验证子块，不能继承交换有效的假设。"
+        }
+      ],
+      "architecture": "B_t=(b_t1,...,b_t8)~πθ(B|h_t)=∏_{i=1}^8 πθ,i(b_i|h_t)。共享词表投影加浅role adapters，头间不读取本步采样结果、不使用共享随机种子。z_t=Eφ([Emb(b_t1)+r_1;...;Emb(b_t8)+r_8])，h_{t+1}=Fθ(prompt,z_≤t)。Eφ为小型位置敏感MLP，一块只新增一个主干位置和一份该位置KV。所有新写入内容必须经过八个离散token；不将h_t或soft-token混合直接反馈。STOP占一个已有槽的码值，尾块无效槽用PAD并计入浪费。答案阶段可单token输出，必须计入总延迟。",
+      "diagnostic": "固定共同前缀h和评估reader，令Q_h(B)为读入B后在给定剩余预算下任务验证通过的概率，Z_h=E_{πθ}Q_h，q_h^+(B)=πθ(B|h)Q_h(B)/Z_h。取A,B独立来自q_h^+，M均匀选自非空且非全的八位掩码，C_i=A_i若M_i=1，否则B_i。定义κ(h)=1−E[Q_h(C)]。用独立验证rollout或可执行中间状态检查估计，报告父块成功率、有效父对子覆盖率及置信区间；Z=0时未定义，不记作低风险。",
+      "why_success_conditioning_matters": "如果A、B未经成功筛选而直接来自乘积π，任意固定掩码下C仍服从π；因此普通随机交换+同样的结果奖励只是重采样，不是新学习目标。成功条件q+通常产生高阶依赖，κ衡量这些成功表达是否经独立拼合仍可用。有限空间、确定性验证器且抽样覆盖成功支持与所有非平凡掩码时，κ=0等价于该成功支持对坐标交叉闭合（笛卡尔积支持）；这只是基础集合性质，不认领为新理论，也不能推出状态有用性。",
+      "training_objective": "主目标J_task=E[R−λT_backbone]。辅助J_cross=E[U_A U_B U_C]，其中A、B从当前π在同一h下独立采样；M外生抽样后确定C；三条后续rollout分别从相同前缀重新读入A/B/C并由可验证规则给出U∈{0,1}。优化J_task+ηJ_cross。初期用中间状态可执行检查避免三个终局奖励过稀，随后扩展到最终答案验证。以少量中间状态SFT启动，逐步解除逐词复现教师措辞的约束，保留离散词表。",
+      "gradient_and_cache_details": "对实际生成的父块A/B及三条后缀的log-prob求score-function梯度，使用共享前缀批处理和方差基线。C是A/B/M的确定函数，不能把它误当独立on-policy采样再加入logπ(C)；若使用PPO裁剪，须以实际采样图定义ratio，先用REINFORCE验证实现。混合分支只复用分叉前KV，重算混合块及所有后续KV；不保留父块生成后隐藏状态。训练目标包含父块验证，不能用普通三条独立正确率代替而声称等价。",
+      "concrete_example": "相同语义状态可能被编码为冗余“变量名—值—校验/等式”组合，父块分别正确而混合后变量和值错配。训练可让头固定承担不同状态分量，或将依赖当前随机选择的解释移到下一块，只在当前块写入可共同使用的信息。八个bit的偶校验成功集合说明两两相关为零仍可有高阶约束；这里是数学例子，不是实验结果。",
+      "hypotheses": [
+        "任务中存在足够多可并行表达的中间信息，模型能改变表示而非只删除内容。",
+        "成功条件交叉压力能改善多槽利用，且收益超出提高父成功率、降熵或增加训练算力。",
+        "八入一读入器能保持必要状态，浅头输出和词表投影成本不吞掉串行步数收益。"
+      ],
+      "predictions": [
+        "在共同子目标、依赖密度可控的任务中，κ下降应伴随多个槽被因果使用、固定准确率下更少主干步骤；不能仅有token数增加。",
+        "与未经筛选交叉相比，父块验证门控应有独立作用；相同预算的三独立分支乘积奖励不能复现全部提升。",
+        "严格链式任务收益应很小；收益应随任务可并行宽度增加而增长，不能宣称八倍因果深度压缩。"
+      ]
+    },
+    "previous_work": [
+      {
+        "title": "Pair-In, Pair-Out: Latent Multi-Token Prediction for Efficient LLMs",
+        "url": "https://arxiv.org/abs/2605.27255",
+        "read_depth": "原文部分章节；引用URL摘要页",
+        "source_location": {
+          "sections_actually_used": "摘要、§1、§2.2、§3.1–3.2；§3.3开头；另补读引用URL对应的arXiv摘要和出版元数据",
+          "reading_ranges": [
+            {
+              "artifact": "read_pipo_full1.json",
+              "url": "https://arxiv.org/html/2605.27255",
+              "start_char": 0,
+              "end_char": 18000,
+              "source_text_sha256": "4000865e27074aced33630163b3906c5ab4be2978dab8ad3b50b35ad77c6035a"
+            },
+            {
+              "artifact": "read_cited_abs_2605.27255.json",
+              "url": "https://arxiv.org/abs/2605.27255",
+              "start_char": 0,
+              "end_char": 4945,
+              "source_text_sha256": "d57d1e3593ac4d65352da644e9063f747296b4b44447d5dd8c48a55797a559ba",
+              "sections_actually_used": "arXiv摘要、标题、作者、提交及修订元数据"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://arxiv.org/abs/2605.27255",
+            "start_char": 0,
+            "end_char": 4945,
+            "source_text_sha256": "d57d1e3593ac4d65352da644e9063f747296b4b44447d5dd8c48a55797a559ba",
+            "returned_text_sha256": "d57d1e3593ac4d65352da644e9063f747296b4b44447d5dd8c48a55797a559ba",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。",
+            "artifact": "read_cited_abs_2605.27255.json"
+          }
+        },
+        "overlap": "已把两输入token压成一位置，同时输出两个token；用OPD训练轻量置信头替代重型验证器。这与本方案接口高度重合。",
+        "difference": "PIPO第二个token条件于第一个token，训练仍对齐教师续写与接受概率。本方案不认领八入八出接口首创；新增的是成功条件逐槽重组目标，联合改造可被八个独立头写入的离散工作带。"
+      },
+      {
+        "title": "MRO: Enhancing Reasoning in Diffusion Language Models via Multi-Reward Optimization",
+        "url": "https://arxiv.org/abs/2510.21473",
+        "read_depth": "原文部分章节；引用URL摘要页",
+        "source_location": {
+          "sections_actually_used": "摘要、§1、§4.1–4.3，§5.1开头；另补读引用URL对应的arXiv摘要和出版元数据",
+          "reading_ranges": [
+            {
+              "artifact": "read_mro_full1.json",
+              "url": "https://arxiv.org/html/2510.21473v1",
+              "start_char": 0,
+              "end_char": 18000,
+              "source_text_sha256": "5711ac13eb8e3113110670be5c9c09a144eaa31ad88cf669ddaa17c2ce9b7765"
+            },
+            {
+              "artifact": "read_mro_full2.json",
+              "url": "https://arxiv.org/html/2510.21473v1",
+              "start_char": 18000,
+              "end_char": 31000,
+              "source_text_sha256": "5711ac13eb8e3113110670be5c9c09a144eaa31ad88cf669ddaa17c2ce9b7765"
+            },
+            {
+              "artifact": "read_cited_abs_2510.21473.json",
+              "url": "https://arxiv.org/abs/2510.21473",
+              "start_char": 0,
+              "end_char": 4812,
+              "source_text_sha256": "e951004b3cbbeec3801b6503f23b4b0986545eb184c5689a51810ab5582bed41",
+              "sections_actually_used": "arXiv摘要、标题、作者、提交及修订元数据"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://arxiv.org/abs/2510.21473",
+            "start_char": 0,
+            "end_char": 4812,
+            "source_text_sha256": "e951004b3cbbeec3801b6503f23b4b0986545eb184c5689a51810ab5582bed41",
+            "returned_text_sha256": "e951004b3cbbeec3801b6503f23b4b0986545eb184c5689a51810ab5582bed41",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。",
+            "artifact": "read_cited_abs_2510.21473.json"
+          }
+        },
+        "overlap": "已分析并行独立token的协调问题，并用token verification、AR perplexity、最终质量奖励及SGRO优化；不能声称首次用RL解决相关性。",
+        "difference": "MRO奖励同一序列中的条件可预测性和流畅性。本方案保留条件独立头，改变成功表示的可重组性；不奖励模仿AR联合分布，也不把统计相关性增大视为目标。",
+        "paper_id": 187145
+      },
+      {
+        "title": "On the Information Loss of Multi-Token Prediction: Origin and Solution",
+        "url": "https://arxiv.org/abs/2611.31966",
+        "read_depth": "原文部分章节",
+        "source_location": {
+          "sections_actually_used": "摘要、§4.2 Theorem 1/Remark 2、§5.1–5.2、§6.1",
+          "reading_ranges": [
+            {
+              "artifact": "read_dual_abs.json",
+              "url": "https://arxiv.org/abs/2611.31966",
+              "start_char": 0,
+              "end_char": 4899,
+              "source_text_sha256": "b4ac87622771f212c0f2813beb6eaadff9583d34bd6fd0a7cab16f0b565d83d6"
+            },
+            {
+              "artifact": "read_dual_full2.json",
+              "url": "https://arxiv.org/html/2611.31966v1",
+              "start_char": 17500,
+              "end_char": 28500,
+              "source_text_sha256": "505b256510070ebb627028c7806459b222c201c2b25a3532f76a090f33111495"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://arxiv.org/abs/2611.31966",
+            "start_char": 0,
+            "end_char": 4899,
+            "source_text_sha256": "b4ac87622771f212c0f2813beb6eaadff9583d34bd6fd0a7cab16f0b565d83d6",
+            "returned_text_sha256": "b4ac87622771f212c0f2813beb6eaadff9583d34bd6fd0a7cab16f0b565d83d6",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。"
+          }
+        },
+        "overlap": "研究MTP跨块误差，并用full/masked历史的双视图目标训练共享头；推理仍draft-and-verify。",
+        "difference": "本方案干预的是同前缀输出块的坐标组合，并重新执行后续推理。不是历史掩码正则。原文CIL gap固定数据和分块时不依赖参数，本方案不把它误用为可优化的带宽指标。",
+        "paper_id": 204757
+      },
+      {
+        "title": "Line-Coupled Language Model",
+        "url": "https://arxiv.org/abs/2609.07129",
+        "read_depth": "原文部分章节；引用URL摘要页",
+        "source_location": {
+          "sections_actually_used": "摘要、§1、§2.1–2.2；§3开头；另补读引用URL对应的arXiv摘要和出版元数据",
+          "reading_ranges": [
+            {
+              "artifact": "read_lclm_full1.json",
+              "url": "https://arxiv.org/html/2609.07129",
+              "start_char": 0,
+              "end_char": 18000,
+              "source_text_sha256": "97ba4fead3cf2ec7cfced9baa0add8351c42b111ce9213c03697fafc8c50cc9b"
+            },
+            {
+              "artifact": "read_cited_abs_2609.07129.json",
+              "url": "https://arxiv.org/abs/2609.07129",
+              "start_char": 0,
+              "end_char": 4591,
+              "source_text_sha256": "43e26d3a5818cd7846da773988ebedd795ff17503660b3c079666ab9d4d8b6c3",
+              "sections_actually_used": "arXiv摘要、标题、作者、提交及修订元数据"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://arxiv.org/abs/2609.07129",
+            "start_char": 0,
+            "end_char": 4591,
+            "source_text_sha256": "43e26d3a5818cd7846da773988ebedd795ff17503660b3c079666ab9d4d8b6c3",
+            "returned_text_sha256": "43e26d3a5818cd7846da773988ebedd795ff17503660b3c079666ab9d4d8b6c3",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。",
+            "artifact": "read_cited_abs_2609.07129.json"
+          }
+        },
+        "overlap": "已通过跨行重排获得依赖较弱的并行目标，并用reveal/mask损失差测量依赖。",
+        "difference": "本方案不声称首次选择低依赖目标；每个主干位置只有一个状态和八个浅头，重点是成功条件重组的训练压力，而非多行多位置排程。"
+      },
+      {
+        "title": "LatLM: Line-Parallel Language Models with Deferred Commitment",
+        "url": "https://arxiv.org/abs/2610.23951",
+        "read_depth": "原文部分章节；引用URL摘要页",
+        "source_location": {
+          "sections_actually_used": "摘要、§2.1–2.3；另补读引用URL对应的arXiv摘要和出版元数据",
+          "reading_ranges": [
+            {
+              "artifact": "read_latlm_full1.json",
+              "url": "https://arxiv.org/html/2610.23951",
+              "start_char": 0,
+              "end_char": 18000,
+              "source_text_sha256": "84f0e8d5ee422b4f46f891d5a60605fc2b74726a4d6c504e1bd4d15dcb0104d2"
+            },
+            {
+              "artifact": "read_cited_abs_2610.23951.json",
+              "url": "https://arxiv.org/abs/2610.23951",
+              "start_char": 0,
+              "end_char": 4766,
+              "source_text_sha256": "c998a9f3581d1f2b7b203ef4196e7175183b0a3aabd749fb2814a00c8316d7f2",
+              "sections_actually_used": "arXiv摘要、标题、作者、提交及修订元数据"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://arxiv.org/abs/2610.23951",
+            "start_char": 0,
+            "end_char": 4766,
+            "source_text_sha256": "c998a9f3581d1f2b7b203ef4196e7175183b0a3aabd749fb2814a00c8316d7f2",
+            "returned_text_sha256": "c998a9f3581d1f2b7b203ef4196e7175183b0a3aabd749fb2814a00c8316d7f2",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。",
+            "artifact": "read_cited_abs_2610.23951.json"
+          }
+        },
+        "overlap": "已按frontier置信度延迟未准备好token，保留可并行部分；实证覆盖混合依赖链。",
+        "difference": "LatLM适配提交时间以等待依赖。本方案先固定八槽接口，尝试训练表达去适应独立同时写入；若只能靠退回单槽或等待恢复性能，就未超过这一前作所揭示的边界。"
+      },
+      {
+        "title": "Learning to Keep a Promise: Scaling Language Model Decoding Parallelism with Learned Asynchronous Decoding",
+        "url": "https://arxiv.org/abs/2502.11517",
+        "read_depth": "原文部分章节；引用URL摘要页",
+        "source_location": {
+          "sections_actually_used": "摘要、§1–2、§3的promise/sync和缓存布局说明；另补读引用URL对应的arXiv摘要和出版元数据",
+          "reading_ranges": [
+            {
+              "artifact": "read_pasta_full1.json",
+              "url": "https://arxiv.org/html/2502.11517",
+              "start_char": 0,
+              "end_char": 16000,
+              "source_text_sha256": "b7e0444ba4fc15fccdc1eb6df00d85c90f4eba4e6996f99e341c4bc20b0c3c4f"
+            },
+            {
+              "artifact": "read_cited_abs_2502.11517.json",
+              "url": "https://arxiv.org/abs/2502.11517",
+              "start_char": 0,
+              "end_char": 5233,
+              "source_text_sha256": "b567fcc4336b1582f39b96fa464b0b6b5df841fd15677e88eb14a4f7c3f7e7cc",
+              "sections_actually_used": "arXiv摘要、标题、作者、提交及修订元数据"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://arxiv.org/abs/2502.11517",
+            "start_char": 0,
+            "end_char": 5233,
+            "source_text_sha256": "b567fcc4336b1582f39b96fa464b0b6b5df841fd15677e88eb14a4f7c3f7e7cc",
+            "returned_text_sha256": "b567fcc4336b1582f39b96fa464b0b6b5df841fd15677e88eb14a4f7c3f7e7cc",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。",
+            "artifact": "read_cited_abs_2502.11517.json"
+          }
+        },
+        "overlap": "PASTA已学习语义独立片段与质量—延迟优化，并协调异步线程。",
+        "difference": "本方案不新增线程、promise/sync或并行任务图。被干预的单位是同一主干位置的八个离散槽，而非各自自回归的文本片段。",
+        "paper_id": 91092
+      },
+      {
+        "title": "Counterfactual Data Augmentation using Locally Factored Dynamics",
+        "url": "https://proceedings.neurips.cc/paper/2020/hash/294e09f267683c7ddc6cc5134a7e68a8-Abstract.html",
+        "read_depth": "原文部分章节",
+        "source_location": {
+          "sections_actually_used": "摘要、PDF §1、§2.1–2.2前部，Figure 1；未读完整算法及全部实验",
+          "reading_ranges": [
+            {
+              "artifact": "read_coda_trial.json",
+              "url": "https://proceedings.neurips.cc/paper/2020/hash/294e09f267683c7ddc6cc5134a7e68a8-Abstract.html",
+              "start_char": 0,
+              "end_char": 1999,
+              "source_text_sha256": "5247782c0664bf40062836dc7d1cbb763f9fb6dacce96ff974c0298bb1f86038"
+            },
+            {
+              "artifact": "read_coda_full1.json",
+              "url": "https://proceedings.neurips.cc/paper/2020/file/294e09f267683c7ddc6cc5134a7e68a8-Paper.pdf",
+              "start_char": 0,
+              "end_char": 17000,
+              "source_text_sha256": "7b7c0aa81fd0485c6915e199c5a241c10f2f93fce921cfd14be0069264ad1844"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://proceedings.neurips.cc/paper/2020/hash/294e09f267683c7ddc6cc5134a7e68a8-Abstract.html",
+            "start_char": 0,
+            "end_char": 1999,
+            "source_text_sha256": "5247782c0664bf40062836dc7d1cbb763f9fb6dacce96ff974c0298bb1f86038",
+            "returned_text_sha256": "5247782c0664bf40062836dc7d1cbb763f9fb6dacce96ff974c0298bb1f86038",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。"
+          }
+        },
+        "overlap": "CoDA已交换局部独立转移分量来合成反事实经验；交换与重组不是新发明。",
+        "difference": "CoDA先确认局部因果分解，再推导合成经验有效。本方案起初没有token独立性的保证，混合块必须重跑并验真，目标是学出支持低成本八头生成的表示，而非假定交换有效。"
+      },
+      {
+        "title": "Counterfactual Generative Networks",
+        "url": "https://arxiv.org/abs/2101.06046",
+        "read_depth": "原文部分章节；引用URL摘要页",
+        "source_location": {
+          "sections_actually_used": "PDF摘要、§1–2.2、§2.3开头；另补读引用URL对应的arXiv摘要和出版元数据",
+          "reading_ranges": [
+            {
+              "artifact": "read_cgn_full1.json",
+              "url": "https://arxiv.org/pdf/2101.06046",
+              "start_char": 0,
+              "end_char": 16000,
+              "source_text_sha256": "57c3c0980f0799302eaf781b8b3a2550a175a99e6cf1acf31f2f602e66dcfcd5"
+            },
+            {
+              "artifact": "read_cited_abs_2101.06046.json",
+              "url": "https://arxiv.org/abs/2101.06046",
+              "start_char": 0,
+              "end_char": 4606,
+              "source_text_sha256": "6441665bcfed6b4b57c0a74da5b1da3d816e7cf7085f161dcb1ede64cfe66d1a",
+              "sections_actually_used": "arXiv摘要、标题、作者、提交及修订元数据"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://arxiv.org/abs/2101.06046",
+            "start_char": 0,
+            "end_char": 4606,
+            "source_text_sha256": "6441665bcfed6b4b57c0a74da5b1da3d816e7cf7085f161dcb1ede64cfe66d1a",
+            "returned_text_sha256": "6441665bcfed6b4b57c0a74da5b1da3d816e7cf7085f161dcb1ede64cfe66d1a",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。",
+            "artifact": "read_cited_abs_2101.06046.json"
+          }
+        },
+        "overlap": "已有形状/纹理/背景机制分解、反事实重组与下游鲁棒性训练，启发学习可独立操纵的组成部分。",
+        "difference": "图像机制的先验划分不能直接搬到token槽。本方案靠同前缀验证、混合后的执行结果与有用性对照检验可组合性，不声称识别出了真实因果变量。",
+        "paper_id": 242383
+      },
+      {
+        "title": "Iteration Head: A Mechanistic Study of Chain-of-Thought",
+        "url": "https://arxiv.org/abs/2406.02128",
+        "read_depth": "原文部分章节；引用URL摘要页",
+        "source_location": {
+          "sections_actually_used": "摘要、§1–2；迭代任务与token工作带说明；另补读引用URL对应的arXiv摘要和出版元数据",
+          "reading_ranges": [
+            {
+              "artifact": "read_iteration_full1.json",
+              "url": "https://arxiv.org/html/2406.02128",
+              "start_char": 0,
+              "end_char": 14000,
+              "source_text_sha256": "465289fa4307a99d62169cc087b7b0c97a8755192725bde04ffc963efc2c9acc"
+            },
+            {
+              "artifact": "read_cited_abs_2406.02128.json",
+              "url": "https://arxiv.org/abs/2406.02128",
+              "start_char": 0,
+              "end_char": 4237,
+              "source_text_sha256": "8130d276d0fa2093a4b9659822f3b2c26d95f7aa5d598b204c99a7964f843220",
+              "sections_actually_used": "arXiv摘要、标题、作者、提交及修订元数据"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://arxiv.org/abs/2406.02128",
+            "start_char": 0,
+            "end_char": 4237,
+            "source_text_sha256": "8130d276d0fa2093a4b9659822f3b2c26d95f7aa5d598b204c99a7964f843220",
+            "returned_text_sha256": "8130d276d0fa2093a4b9659822f3b2c26d95f7aa5d598b204c99a7964f843220",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。",
+            "artifact": "read_cited_abs_2406.02128.json"
+          }
+        },
+        "overlap": "证明性构造和受控实验已展示中间离散状态支持反复应用局部计算。",
+        "difference": "它不研究一个位置的八个独立输出头。本方案以此保证研究对象仍是可被读取的中间计算，不把输出词数视为推理步数。",
+        "paper_id": 180006
+      },
+      {
+        "title": "Efficient Joint Prediction of Multiple Future Tokens",
+        "url": "https://arxiv.org/abs/2503.21801",
+        "read_depth": "原文部分章节",
+        "source_location": {
+          "sections_actually_used": "摘要、§2.1–2.3，特别是单瓶颈与Fetch的teacher-forcing结构",
+          "reading_ranges": [
+            {
+              "artifact": "read_jtp_full1.json",
+              "url": "https://arxiv.org/html/2503.21801",
+              "start_char": 0,
+              "end_char": 18000,
+              "source_text_sha256": "0632ba108520f885ef8b31cf4c871088f5e75abf8a14b2824e2f4fff269a4130"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://arxiv.org/abs/2503.21801",
+            "start_char": 0,
+            "end_char": 4338,
+            "source_text_sha256": "d56d55cab9ded3cf18416da9ee021776b9c38d62f7649f4e111f5a36d0ae6d4b",
+            "returned_text_sha256": "d56d55cab9ded3cf18416da9ee021776b9c38d62f7649f4e111f5a36d0ae6d4b",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。"
+          }
+        },
+        "overlap": "JTP已用轻量因果Fetch在单隐藏状态之上建模未来token联合分布。",
+        "difference": "JTP不是八个独立头。本方案实验必须保留JTP式浅层串行联合头作为竞争基线，以检验训练表达的独立化是否比廉价建模依赖更值得。"
+      },
+      {
+        "title": "Multi-Token Prediction and Alternative Tokenization Improve Learning Latent Multi-Hop Graph Search at Scale",
+        "url": "https://arxiv.org/abs/2610.31439",
+        "read_depth": "原文部分章节；引用URL摘要页",
+        "source_location": {
+          "sections_actually_used": "摘要、§1–1.2、§5 Methodology（明确inference使用NTP）与§6部分；另补读引用URL对应的arXiv摘要和出版元数据",
+          "reading_ranges": [
+            {
+              "artifact": "read_graph_tokens_full1.json",
+              "url": "https://arxiv.org/html/2610.31439",
+              "start_char": 0,
+              "end_char": 18000,
+              "source_text_sha256": "a8a3cb133232ca38173bf28586e047691db1b28ed649e4a29dd22adfcedb8e66"
+            },
+            {
+              "artifact": "read_graph_tokens_method.json",
+              "url": "https://arxiv.org/html/2610.31439",
+              "start_char": 30986,
+              "end_char": 37986,
+              "source_text_sha256": "a8a3cb133232ca38173bf28586e047691db1b28ed649e4a29dd22adfcedb8e66"
+            },
+            {
+              "artifact": "read_cited_abs_2610.31439.json",
+              "url": "https://arxiv.org/abs/2610.31439",
+              "start_char": 0,
+              "end_char": 4336,
+              "source_text_sha256": "0081846031986eaccf93ce0d08b4fc358fdf3f5799d5a79d2aca38bab716f889",
+              "sections_actually_used": "arXiv摘要、标题、作者、提交及修订元数据"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://arxiv.org/abs/2610.31439",
+            "start_char": 0,
+            "end_char": 4336,
+            "source_text_sha256": "0081846031986eaccf93ce0d08b4fc358fdf3f5799d5a79d2aca38bab716f889",
+            "returned_text_sha256": "0081846031986eaccf93ce0d08b4fc358fdf3f5799d5a79d2aca38bab716f889",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。",
+            "artifact": "read_cited_abs_2610.31439.json"
+          }
+        },
+        "overlap": "终查发现：MTP与替代tokenization已被结合来改善图搜索学习；不能把改表示+MTP当作新贡献。",
+        "difference": "原文主要改输入tokenization及监督，§5明确推理用NTP。本方案直接研究推理期八头同时输出和块读回，并用成功条件交叉训练，而不是图tokenization改良。"
+      },
+      {
+        "title": "Tropical Reinforcement Learning",
+        "url": "https://arxiv.org/abs/2610.02478",
+        "read_depth": "摘要",
+        "source_location": {
+          "sections_actually_used": "arXiv摘要与提交日期",
+          "reading_ranges": [
+            {
+              "artifact": "read_tropic_abs.json",
+              "url": "https://arxiv.org/abs/2610.02478",
+              "start_char": 0,
+              "end_char": 4853,
+              "source_text_sha256": "e9de00aed194e93b74613ae11b55c171c22f4e5ed528b8f180d9dc52951c60ef"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://arxiv.org/abs/2610.02478",
+            "start_char": 0,
+            "end_char": 4853,
+            "source_text_sha256": "e9de00aed194e93b74613ae11b55c171c22f4e5ed528b8f180d9dc52951c60ef",
+            "returned_text_sha256": "e9de00aed194e93b74613ae11b55c171c22f4e5ed528b8f180d9dc52951c60ef",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。"
+          }
+        },
+        "overlap": "TROPIC已将不同rollout在共同状态的最佳前缀和后缀拼接用于训练。",
+        "difference": "这是沿时间轴拼接具有相同接合状态的路径；本方案在同一时间步横向混合不同父块的槽位，混合通常不合法，故需额外验证和不同目标。"
+      },
+      {
+        "title": "Compositionality and Generalization In Emergent Languages",
+        "url": "https://aclanthology.org/2020.acl-main.407/",
+        "read_depth": "摘要",
+        "source_location": {
+          "sections_actually_used": "ACL摘要及出版元数据",
+          "reading_ranges": [
+            {
+              "artifact": "read_emergent_abs.json",
+              "url": "https://aclanthology.org/2020.acl-main.407/",
+              "start_char": 0,
+              "end_char": 8500,
+              "source_text_sha256": "91c74fbf44ae004d45083c3c0a7bedeae4475ce04e2ae2331d3f48d486b17e94"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://aclanthology.org/2020.acl-main.407/",
+            "start_char": 0,
+            "end_char": 8500,
+            "source_text_sha256": "91c74fbf44ae004d45083c3c0a7bedeae4475ce04e2ae2331d3f48d486b17e94",
+            "returned_text_sha256": "d141da70777f9912ba763cf6948b65321b3b9b2e4949faa544d98473520018de",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。"
+          }
+        },
+        "overlap": "已有任务驱动离散通信及组合性度量；原文发现组合性不必与泛化相关。",
+        "difference": "本方案不以组合性自动推出泛化；目标是受因子化生成硬件约束的有效带宽，并要求延迟、状态利用和降熵对照。"
+      },
+      {
+        "title": "MRRL: Modifying the Reference via Reinforcement Learning for Non-Autoregressive Joint Multiple Intent Detection and Slot Filling",
+        "url": "https://aclanthology.org/2023.findings-emnlp.704/",
+        "read_depth": "摘要",
+        "source_location": {
+          "sections_actually_used": "ACL摘要及出版元数据",
+          "reading_ranges": [
+            {
+              "artifact": "read_mrrl_abs.json",
+              "url": "https://aclanthology.org/2023.findings-emnlp.704/",
+              "start_char": 0,
+              "end_char": 10000,
+              "source_text_sha256": "fdba56c88d6f5f0bf838719c2cb4074e0eb19c3e4a0660c36b48b5655bb4ef25"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://aclanthology.org/2023.findings-emnlp.704/",
+            "start_char": 0,
+            "end_char": 10000,
+            "source_text_sha256": "fdba56c88d6f5f0bf838719c2cb4074e0eb19c3e4a0660c36b48b5655bb4ef25",
+            "returned_text_sha256": "a75267e7f51348151c0e84c59c1f7a7d6eae8f0ea39e96b8dafaeb0fa12135c7",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。"
+          }
+        },
+        "overlap": "已用RL修改训练reference以处理非自回归多模态/对齐困难，覆盖“让目标适应NAR”的一般方向。",
+        "difference": "MRRL有reference modifier、suitability与compromise rewards；已读摘要未给出成功条件交叉闭包或递归CoT块接口。需要避免把泛化的目标重写当作本方案独有。"
+      },
+      {
+        "title": "GRAFT: Execution-Guided Genetic Recombination for Agent Design",
+        "url": "https://arxiv.org/abs/2611.23509",
+        "read_depth": "摘要",
+        "source_location": {
+          "sections_actually_used": "arXiv摘要及2026-11-17提交记录",
+          "reading_ranges": [
+            {
+              "artifact": "read_graft_abs.json",
+              "url": "https://arxiv.org/abs/2611.23509",
+              "start_char": 0,
+              "end_char": 4753,
+              "source_text_sha256": "c18bcabc0940d58c374b40a9cb5e292160044de6c9385d34799f9babbfef3c3d"
+            }
+          ],
+          "scope_note": "仅上述返回范围及所标章节；不是全文已读。摘要页的完整读取也仅代表摘要已读。",
+          "citation_url_receipt": {
+            "url": "https://arxiv.org/abs/2611.23509",
+            "start_char": 0,
+            "end_char": 4753,
+            "source_text_sha256": "c18bcabc0940d58c374b40a9cb5e292160044de6c9385d34799f9babbfef3c3d",
+            "returned_text_sha256": "c18bcabc0940d58c374b40a9cb5e292160044de6c9385d34799f9babbfef3c3d",
+            "receipt_file": "reading_receipts.jsonl",
+            "read_scope": "引用URL对应页面的实际返回文本；摘要页面只算摘要阅读，不算全文。"
+          }
+        },
+        "overlap": "终查发现近期工作已用父候选成功/失败执行证据指导遗传交叉，执行反馈指导重组并非首次。",
+        "difference": "GRAFT交叉的是完整agent程序设计并做进化搜索。本方案交叉当前策略单个CoT块的离散动作，直接训练共享模型，部署不运行进化搜索。"
+      }
+    ],
+    "novelty_check": {
+      "search_queries": {
+        "opening": [
+          {
+            "artifact": "s1_joint.json",
+            "query": "joint token prediction multi token reasoning",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "http://openalex.relay/works?search=joint+token+prediction+multi+token+reasoning&per-page=12",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "Reasoning with Latent Tokens in Diffusion Language Models",
+                "url": "http://arxiv.org/abs/2602.03769",
+                "date": "2026-02-03",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Token-Budget-Aware LLM Reasoning",
+                "url": "https://doi.org/10.18653/v1/2025.findings-acl.1274",
+                "date": "2025-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "The pitfalls of next-token prediction",
+                "url": "https://proceedings.mlr.press/v235/bachmann24a.html",
+                "date": "2024-07-08",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Better & Faster Large Language Models via Multi-token Prediction",
+                "url": "https://proceedings.mlr.press/v235/gloeckle24a.html",
+                "date": "2024-07-08",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Joint Training of Multi-Token Prediction in Reinforcement Learning via Optimal Coefficient Calibration",
+                "url": "https://doi.org/10.18653/2026.findings-emnlp.671",
+                "date": "2026-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Emu3: Next-Token Prediction is All You Need",
+                "url": "http://arxiv.org/abs/2409.18869",
+                "date": "2024-09-27",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Match the Distribution, Not the Compute: Post-Training Multi-Token Prediction Heads",
+                "url": "https://arxiv.org/abs/2610.00888",
+                "date": "2026-10-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Generative Verifiers: Reward Modeling as Next-Token Prediction",
+                "url": "https://proceedings.iclr.cc/paper_files/paper/2025/hash/214308a2d5e3f83ef9ad2739e1cbc46d-Abstract-Conference.html",
+                "date": "2025-05-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Multi-Token Prediction Needs Registers",
+                "url": "https://doi.org/10.52202/085713-2013",
+                "date": "2025-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Multi-Token Residual Prediction",
+                "url": "https://arxiv.org/abs/2605.18817",
+                "date": "2026-05-12",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Self-Distillation for Multi-Token Prediction",
+                "url": "https://doi.org/10.18653/2026.aacl-long.189",
+                "date": "2026-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Reasoning Bias of Next Token Prediction Training",
+                "url": "http://arxiv.org/abs/2502.02007",
+                "date": "2025-02-04",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          },
+          {
+            "artifact": "s1_jtp.json",
+            "query": "\"joint token prediction\"",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "http://openalex.relay/works?search=%22joint+token+prediction%22&per-page=8",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "Efficient Joint Prediction of Multiple Future Tokens",
+                "url": "http://arxiv.org/abs/2503.21801",
+                "date": "2025-03-24",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Alternatives To Next Token Prediction In Text Generation -- A Survey",
+                "url": "http://arxiv.org/abs/2509.24435",
+                "date": "2025-09-29",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Reasoning with Latent Tokens in Diffusion Language Models",
+                "url": "http://arxiv.org/abs/2602.03769",
+                "date": "2026-02-03",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "How Transformers Learn to Plan via Multi-Token Prediction",
+                "url": "https://arxiv.org/abs/2604.11912",
+                "date": "2026-04-13",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "World Action Models: A Survey",
+                "url": "https://doi.org/10.20944/preprints202606.1403.v1",
+                "date": "2026-06-18",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          },
+          {
+            "artifact": "s1_multitoken.json",
+            "query": "\"multi-token\" reasoning",
+            "source": "arxiv",
+            "sort": "date",
+            "url": "https://export.arxiv.org/api/query?search_query=all%3A%22multi-token%22+AND+all%3Areasoning&start=0&max_results=12&sortBy=submittedDate&sortOrder=descending",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "On the Information Loss of Multi-Token Prediction: Origin and Solution",
+                "url": "http://arxiv.org/abs/2611.31966v1",
+                "date": "2026-11-24",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "What Makes Recurrence Generalize Across Lengths?",
+                "url": "http://arxiv.org/abs/2611.29171v1",
+                "date": "2026-11-22",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Breakdown of Autoregressive Multi-Step Reasoning Under Concentrated vs. Diffuse Attention Head Dropout",
+                "url": "http://arxiv.org/abs/2611.14209v1",
+                "date": "2026-11-10",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Lookahead Prediction-Guided Adaptive Visual Refocusing for Interleaved Multimodal Reasoning",
+                "url": "http://arxiv.org/abs/2611.02780v2",
+                "date": "2026-11-02",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Grounding Across Views: Cross-View Referring Reasoning for Visual Grounding",
+                "url": "http://arxiv.org/abs/2611.01074v2",
+                "date": "2026-10-31",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "CopyLoop: Fast Looped Transformer Decoding via Context Copying and Shallow Screening",
+                "url": "http://arxiv.org/abs/2610.38822v1",
+                "date": "2026-10-28",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Multi-Token Prediction Done Right",
+                "url": "http://arxiv.org/abs/2610.38331v2",
+                "date": "2026-10-28",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "From Denoising Dynamics to Endpoint Uncertainty in Diffusion Language Models",
+                "url": "http://arxiv.org/abs/2610.35425v1",
+                "date": "2026-10-26",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Large Flow Language Models",
+                "url": "http://arxiv.org/abs/2610.28559v1",
+                "date": "2026-10-20",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "ECHO: Efficient Causal Self-Recursion Beyond Auxiliary Multi-Token Prediction",
+                "url": "http://arxiv.org/abs/2610.24766v1",
+                "date": "2026-10-17",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "On the Tip of the Tongue: First-Token Cueing as a Behavioral Probe of Recall Failures in LLMs",
+                "url": "http://arxiv.org/abs/2610.23400v1",
+                "date": "2026-10-16",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "LightMTP: Lightweight Latent Multi-Token Prediction",
+                "url": "http://arxiv.org/abs/2610.06031v1",
+                "date": "2026-10-05",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          },
+          {
+            "artifact": "s1_parallel.json",
+            "query": "\"parallel\" \"chain of thought\"",
+            "source": "arxiv",
+            "sort": "date",
+            "url": "https://export.arxiv.org/api/query?search_query=%22parallel%22+%22chain+of+thought%22&sortBy=submittedDate&sortOrder=descending",
+            "status": "failed",
+            "error": "HTTPError: HTTP Error 429: Unknown Error",
+            "related_candidates": []
+          },
+          {
+            "artifact": "s1_parallel_oa.json",
+            "query": "parallel chain thought reasoning",
+            "source": "openalex",
+            "sort": "date",
+            "url": "http://openalex.relay/works?search=parallel+chain+thought+reasoning&per-page=12&sort=publication_date%3Adesc",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "Vortex: Bridging Extreme Compression and Efficient LLM Inference",
+                "url": "https://doi.org/10.1145/3845814.3850063",
+                "date": "2027-04-10",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "EdgeAgent: Orchestrating On-Device LLM inference for End-User Multi-Agent Systems on CPU-GPU Unified Memory Architectures",
+                "url": "https://doi.org/10.1145/3845814.3850072",
+                "date": "2027-04-10",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "TranSAGE: Automating Spatial Accelerator Generation for Large-Scale Transformer Models",
+                "url": "https://doi.org/10.1145/3845814.3850039",
+                "date": "2027-04-10",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "A Music-Educational Theory of Relativity: Elements of Thoughtful Music Teaching",
+                "url": "https://doi.org/10.24415/9789400606050",
+                "date": "2027-02-17",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Disciplined Anticipation: The Transdisciplinary Thought Experiments of Stanisław Lem, or How to Use Science Fiction to Responsibly Explore Futures",
+                "url": "https://doi.org/10.3917/e.jie.pr2.0221",
+                "date": "2027-01-03",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "A Survey of Generative Categories and Techniques in Multimodal Generative Models",
+                "url": "https://doi.org/10.32604/cmc.2026.091637",
+                "date": "2027-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Towards Training-Free Long-Form Image Captioning: A Divide-and-Conquer Strategy",
+                "url": "https://doi.org/10.32604/cmc.2026.087313",
+                "date": "2027-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Trustworthy LLM Grounding: Semantic Synchronization and Reliability-Weighted Verification across Heterogeneous Sources",
+                "url": "https://doi.org/10.32604/cmc.2026.086939",
+                "date": "2027-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "SchemaGuard: Structure-Aware Detection of Tool-Poisoning and Skill-File Attacks in the LLM Agent Tool Supply Chain",
+                "url": "https://doi.org/10.32604/cmc.2026.089268",
+                "date": "2027-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Sufficiency-Gated Retrieval-Augmented Generation: Reducing Hallucination via Context Adequacy Estimation",
+                "url": "https://doi.org/10.32604/cmc.2026.088937",
+                "date": "2027-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "A Closed-Loop Framework for Trustworthiness Assessment in Large Language Models",
+                "url": "https://doi.org/10.32604/cmc.2026.084743",
+                "date": "2027-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Using ChatGPT in chemistry lesson planning on chemical bonding: preservice teachers’ engagement across pedagogical content knowledge components",
+                "url": "https://doi.org/10.1039/d6rp00279j",
+                "date": "2027-01-01",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          },
+          {
+            "artifact": "s1_parallel_retry.json",
+            "query": "\"parallel reasoning\"",
+            "source": "arxiv",
+            "sort": "date",
+            "url": "https://export.arxiv.org/api/query?search_query=%22parallel+reasoning%22&sortBy=submittedDate&sortOrder=descending",
+            "status": "failed",
+            "error": "HTTPError: HTTP Error 429: Unknown Error",
+            "related_candidates": []
+          },
+          {
+            "artifact": "s1_parallel_third.json",
+            "query": "\"chain of thought\" parallel",
+            "source": "arxiv",
+            "sort": "date",
+            "url": "https://export.arxiv.org/api/query?search_query=%22chain+of+thought%22+parallel&sortBy=submittedDate&sortOrder=descending",
+            "status": "failed",
+            "error": "HTTPError: HTTP Error 429: Unknown Error",
+            "related_candidates": []
+          },
+          {
+            "artifact": "s1_rl.json",
+            "query": "\"multi-token\" \"reinforcement\"",
+            "source": "arxiv",
+            "sort": "date",
+            "url": "https://export.arxiv.org/api/query?search_query=%22multi-token%22+%22reinforcement%22&sortBy=submittedDate&sortOrder=descending",
+            "status": "failed",
+            "error": "HTTPError: HTTP Error 429: Unknown Error",
+            "related_candidates": []
+          },
+          {
+            "artifact": "s1_survey.json",
+            "query": "efficient reasoning survey 2026",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "http://openalex.relay/works?search=efficient+reasoning+survey+2026&per-page=12",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "Harnessing the Reasoning Economy: A Survey of Efficient Reasoning for Large Language Models",
+                "url": "https://arxiv.org/abs/2503.24377",
+                "date": "2025-03-31",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "FROST: Filtering Reasoning Outliers with Attention for Efficient Reasoning",
+                "url": "https://proceedings.iclr.cc/paper_files/paper/2026/hash/b21ae5a5df83632324b61b595ab653b9-Abstract-Conference.html",
+                "date": "2026-04-20",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Efficient Reasoning with Balanced Thinking",
+                "url": "https://proceedings.iclr.cc/paper_files/paper/2026/hash/21c426323068204f4199c490d730e88e-Abstract-Conference.html",
+                "date": "2026-04-20",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Efficient Reasoning with Hidden Thinking",
+                "url": "https://proceedings.mlr.press/v306/shen26s.html",
+                "date": "2026-09-29",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Revisiting Model Interpolation for Efficient Reasoning",
+                "url": "https://doi.org/10.18653/v1/2026.acl-long.389",
+                "date": "2026-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "AttnPO: Attention-Guided Process Supervision for Efficient Reasoning",
+                "url": "https://doi.org/10.18653/v1/2026.acl-long.1845",
+                "date": "2026-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Reasoning Beyond Language: A Comprehensive Survey on Latent Chain-of-Thought Reasoning",
+                "url": "https://doi.org/10.18653/2026.findings-emnlp.55",
+                "date": "2026-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Nonmonotonic Reasoning and Causation",
+                "url": "https://doi.org/10.1207/s15516709cog1402_2",
+                "date": "1990-03-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "A Survey on Parallel Reasoning",
+                "url": "https://doi.org/10.1093/nsr/nwag599",
+                "date": "2026-09-24",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Scaling Reasoning Efficiently via Relaxed On-Policy Distillation",
+                "url": "https://arxiv.org/abs/2603.11137",
+                "date": "2026-03-11",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "A short survey on small reasoning models: training, inference, applications, and research directions",
+                "url": "https://doi.org/10.1007/s11704-025-50990-0",
+                "date": "2026-02-19",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Efficient Reasoning on the Edge",
+                "url": "https://arxiv.org/abs/2603.16867",
+                "date": "2026-03-17",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          }
+        ],
+        "post_library": [
+          {
+            "artifact": "s2_arxiv_web.json",
+            "query": "non-autoregressive reasoning",
+            "source": "arXiv website",
+            "sort": "announcement date descending; order=-announced_date_first",
+            "url": "https://arxiv.org/search/?query=non-autoregressive+reasoning&searchtype=all&abstracts=show&order=-announced_date_first&size=50",
+            "status": "success",
+            "read_range": [
+              0,
+              18000
+            ],
+            "limitation": "网页搜索匹配比API的AND宽；仅所读文本范围，不等于完整结果集。"
+          },
+          {
+            "artifact": "s2_bundling.json",
+            "query": "\"chain of thought\" \"bundling\"",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "http://openalex.relay/works?search=%22chain+of+thought%22+%22bundling%22&per-page=8",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "ShopX: A Foundation Model for Intent-to-Item Fulfillment in Agentic Shopping",
+                "url": "https://arxiv.org/abs/2606.31693",
+                "date": "2026-06-30",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Similarity-Based Action Retrievalin Intent-Based Systems : The Case of Dialogue-StateRepresentations",
+                "url": "http://urn.kb.se/resolve?urn=urn:nbn:se:ltu:diva-118017",
+                "date": "2026-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "MuSR: Testing the Limits of Chain-of-thought with Multistep Soft Reasoning",
+                "url": "https://proceedings.iclr.cc/paper_files/paper/2024/hash/3f8c7eb848ffec848f3ed2b7ca44915d-Abstract-Conference.html",
+                "date": "2024-05-31",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Human-in-the-Loop through Chain-of-Thought",
+                "url": "http://arxiv.org/abs/2306.07932",
+                "date": "2023-06-10",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Visual Chain of Thought: Bridging Logical Gaps with Multimodal Infillings",
+                "url": "http://arxiv.org/abs/2305.02317",
+                "date": "2023-05-03",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "FaithformBench: Benchmarking Faithfulness of Mathematical Chain-of-Thought Autoformalisation",
+                "url": "https://arxiv.org/abs/2608.10916",
+                "date": "2026-08-11",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "COTCAgent: Preventive Consultation via Probabilistic Chain-of-Thought Completion",
+                "url": "https://arxiv.org/abs/2605.15016",
+                "date": "2026-05-14",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Typed Crossings: What Casts, Refinement Proofs and Chain-of-Thought Checks Carry Across a Boundary",
+                "url": "https://doi.org/10.5281/zenodo.24219768",
+                "date": "2026-11-14",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_cgn_date.json",
+            "query": "\"Counterfactual Generative Networks\"",
+            "source": "arxiv",
+            "sort": "date",
+            "url": "https://export.arxiv.org/api/query?search_query=%22Counterfactual+Generative+Networks%22&sortBy=submittedDate&sortOrder=descending",
+            "status": "failed",
+            "error": "HTTPError: HTTP Error 429: Unknown Error",
+            "related_candidates": []
+          },
+          {
+            "artifact": "s2_citing_cgn.json",
+            "query": "citing Counterfactual Generative Networks",
+            "source": "openalex",
+            "sort": "publication_date descending",
+            "url": "http://openalex.relay/works?filter=cites%3AW3121939794&sort=publication_date%3Adesc&per-page=8",
+            "status": "success",
+            "related_candidates": [
+              {
+                "title": "Concept-Based Visual Counterfactual Explanations with Diffusion Models",
+                "url": "https://doi.org/10.1007/978-3-032-45476-8_3",
+                "date": "2026-11-18",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Hierarchical causal construction for semantic-granularity-aligned counterfactual medical image generation",
+                "url": "https://doi.org/10.1016/j.media.2026.104391",
+                "date": "2026-11-09",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Neural-DISCO: Source-Conditioned Counterfactual Editing of Neural Population Activity",
+                "url": "https://arxiv.org/abs/2610.33145",
+                "date": "2026-10-23",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "HullProbe: Measuring Interventional Part Reliance in Maritime Vessel Classifiers",
+                "url": "https://arxiv.org/abs/2610.25137",
+                "date": "2026-10-18",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Vision-Language Grounded Task-Context-Aware Imitation Learning for Robotic Disassembly",
+                "url": "https://doi.org/10.1109/lra.2026.3734885",
+                "date": "2026-09-24",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Error-Driven Scene Editing for 3D Grounding in Large Language Models",
+                "url": "https://doi.org/10.1007/978-3-032-37029-7_24",
+                "date": "2026-09-15",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Counterfactual Generative Adversarial Network for Data Augmentation",
+                "url": "https://doi.org/10.1007/978-3-032-34377-2_9",
+                "date": "2026-08-03",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Are Good Generators Good Decision-Makers? Policy Learning for General Interventions via Retargeted Counterfactual Generation",
+                "url": "https://arxiv.org/abs/2606.07399",
+                "date": "2026-06-05",
+                "read_depth": "索引返回的摘要节选（如有）"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_citing_dual.json",
+            "query": "citing On the Information Loss of Multi-Token Prediction: Origin and Solution",
+            "source": "openalex",
+            "sort": "publication_date descending",
+            "url": "http://openalex.relay/works?filter=cites%3AW7239897616&sort=publication_date%3Adesc&per-page=10",
+            "status": "success",
+            "related_candidates": []
+          },
+          {
+            "artifact": "s2_citing_iteration.json",
+            "query": "citing Iteration Head: A Mechanistic Study of Chain-of-Thought",
+            "source": "openalex",
+            "sort": "publication_date descending",
+            "url": "http://openalex.relay/works?filter=cites%3AW4399417123&sort=publication_date%3Adesc&per-page=8",
+            "status": "success",
+            "related_candidates": [
+              {
+                "title": "One-Layer Transformers Provably Learn In-Context K-Nearest Neighbor Prediction with Chain-of-Thought",
+                "url": "https://arxiv.org/abs/2610.16798",
+                "date": "2026-10-12",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Targeted Retrieval, Compact Representations: How CoT Reasoning Improves Long-Context Counting",
+                "url": "https://arxiv.org/abs/2609.38958",
+                "date": "2026-09-30",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Attention Illuminates LLM Reasoning: The Preplan-and-Anchor Rhythm Enables Fine-Grained Policy Optimization",
+                "url": "https://proceedings.mlr.press/v306/li26ak.html",
+                "date": "2026-09-29",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "How Does Reasoning Flow? Tracing Attention-Induced Information Flow for Targeted RL in LLMs",
+                "url": "https://proceedings.mlr.press/v306/dong26f.html",
+                "date": "2026-09-29",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Register Tokens for Bounded-State Reasoning in Diffusion Language Models",
+                "url": "https://arxiv.org/abs/2609.16372",
+                "date": "2026-09-14",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Mechanistic Interpretability of Chain-of-Thought Reasoning via Sequential Activation Patching",
+                "url": "https://arxiv.org/abs/2608.22332",
+                "date": "2026-08-23",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Laghu: Localization of RL-Induced Reasoning in Small Language Models",
+                "url": "https://doi.org/10.1007/978-981-92-2480-7_2",
+                "date": "2026-07-09",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Generating Special Triangulations with Transformers",
+                "url": "https://arxiv.org/abs/2606.26660",
+                "date": "2026-06-25",
+                "read_depth": "索引返回的摘要节选（如有）"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_citing_mro.json",
+            "query": "citing MRO: Enhancing Reasoning in Diffusion Language Models via Multi-Reward Optimization",
+            "source": "openalex",
+            "sort": "publication_date descending",
+            "url": "http://openalex.relay/works?filter=cites%3AW4417326923&sort=publication_date%3Adesc&per-page=10",
+            "status": "success",
+            "related_candidates": [
+              {
+                "title": "TRAC: Efficient Diffusion Language Models for Machine Translation via Length-Aware Decoding",
+                "url": "https://arxiv.org/abs/2611.25643",
+                "date": "2026-11-19",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "DLM-Scope: Mechanistic Interpretability of Diffusion Language Models via Sparse Autoencoders",
+                "url": "https://proceedings.mlr.press/v306/wang26cr.html",
+                "date": "2026-09-29",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Beyond aggregated labels: Personalized reader emotion prediction via LLM-based persona reasoning",
+                "url": "https://doi.org/10.1016/j.neucom.2026.134879",
+                "date": "2026-08-22",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Learning from Environmental Feedback: Credit Assignment across Multiple Timescales for Agentic Reinforcement Learning",
+                "url": "https://arxiv.org/abs/2608.08255",
+                "date": "2026-08-08",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "RRC: Unlocking Generative Reward Models in LLM Reinforcement Learning via Ranking-Based Reward Construction",
+                "url": "https://arxiv.org/abs/2608.06310",
+                "date": "2026-08-06",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Empirical Analysis of Decoding Biases in Masked Diffusion Models",
+                "url": "https://doi.org/10.18653/v1/2026.acl-long.311",
+                "date": "2026-01-01",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Back on Track: Aligning Rewards and States for Reasoning in Diffusion Large Language Models",
+                "url": "https://doi.org/10.18653/2026.findings-emnlp.325",
+                "date": "2026-01-01",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Improving Synthetic Data Generation for Argument Mining via Adversarial Reinforcement Learning",
+                "url": "https://doi.org/10.18653/2026.findings-emnlp.950",
+                "date": "2026-01-01",
+                "read_depth": "索引返回的摘要节选（如有）"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_citing_pasta.json",
+            "query": "citing Learning to Keep a Promise: Scaling Language Model Decoding Parallelism with Learned Asynchronous Decoding",
+            "source": "openalex",
+            "sort": "publication_date descending",
+            "url": "http://openalex.relay/works?filter=cites%3AW4407713252&sort=publication_date%3Adesc&per-page=10",
+            "status": "success",
+            "related_candidates": [
+              {
+                "title": "Self-Decomposing Diffusion for Code Generation",
+                "url": "https://arxiv.org/abs/2610.27600",
+                "date": "2026-10-20",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "SchemaWeaver: Accelerating On-Device Mobile Agentic AI via Schema-Guided Parallel LLM Decoding",
+                "url": "https://arxiv.org/abs/2610.17436",
+                "date": "2026-10-12",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "LatLM: Line-Parallel Language Models with Deferred Commitment",
+                "url": "https://arxiv.org/abs/2610.23951",
+                "date": "2026-10-09",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "JOVE: Joint Execution and Verification for Resource-Aware LLM Task Graphs",
+                "url": "https://arxiv.org/abs/2610.03296",
+                "date": "2026-10-02",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "ThreadWeaver: Adaptive Threading for Efficient Parallel Reasoning in Language Models",
+                "url": "https://proceedings.mlr.press/v306/lian26b.html",
+                "date": "2026-09-29",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "CaP-X: A Framework for Benchmarking and Improving Coding Agents for Robot Manipulation",
+                "url": "https://proceedings.mlr.press/v306/fu26u.html",
+                "date": "2026-09-29",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "LLMs are General Asynchronous Agents",
+                "url": "https://arxiv.org/abs/2609.35427",
+                "date": "2026-09-28",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "A Survey on Parallel Reasoning",
+                "url": "https://doi.org/10.1093/nsr/nwag599",
+                "date": "2026-09-24",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Line-Coupled Language Model",
+                "url": "https://arxiv.org/abs/2609.07129",
+                "date": "2026-09-07",
+                "read_depth": "索引返回的摘要节选（如有）"
+              },
+              {
+                "title": "Parason: Revealing Subtask and Trial Parallelism in LLM Reasoning",
+                "url": "https://arxiv.org/abs/2608.24658",
+                "date": "2026-08-25",
+                "read_depth": "索引返回的摘要节选（如有）"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_coda.json",
+            "query": "\"counterfactual data augmentation\"",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "https://api.openalex.org/works?search=%22counterfactual+data+augmentation%22",
+            "status": "failed",
+            "error": "HTTPError: HTTP Error 429: Too Many Requests",
+            "related_candidates": []
+          },
+          {
+            "artifact": "s2_coda_crossref.json",
+            "query": "counterfactual data augmentation reinforcement learning Pitis",
+            "source": "crossref",
+            "sort": "relevance",
+            "url": "https://api.crossref.org/works?query.bibliographic=counterfactual+data+augmentation+reinforcement+learning+Pitis&rows=6",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "MoCoDA: Model-Based Counterfactual Data Augmentation",
+                "url": "https://doi.org/10.52202/068431-1319",
+                "date": {
+                  "date-parts": [
+                    [
+                      2022
+                    ]
+                  ]
+                },
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "Enhancing Counterfactual Data Augmentation for Offline Reinforcement Learning in Vision-Based Control",
+                "url": "https://doi.org/10.1109/case58245.2025.11164120",
+                "date": {
+                  "date-parts": [
+                    [
+                      2025,
+                      8,
+                      17
+                    ]
+                  ]
+                },
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "Intrinsically motivated reinforcement learning based recommendation with counterfactual data augmentation",
+                "url": "https://doi.org/10.1007/s11280-023-01187-7",
+                "date": {
+                  "date-parts": [
+                    [
+                      2023,
+                      7,
+                      15
+                    ]
+                  ]
+                },
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "ACAMDA: Improving Data Efficiency in Reinforcement Learning through Guided Counterfactual Data Augmentation",
+                "url": "https://doi.org/10.1609/aaai.v38i14.29442",
+                "date": {
+                  "date-parts": [
+                    [
+                      2024,
+                      3,
+                      24
+                    ]
+                  ]
+                },
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "A Novel Metric-Based Counterfactual Data Augmentation with Self-Imitation Reinforcement Learning (SIL)",
+                "url": "https://doi.org/10.14569/ijacsa.2025.0160163",
+                "date": {
+                  "date-parts": [
+                    [
+                      2025
+                    ]
+                  ]
+                },
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "Relation-based Counterfactual Data Augmentation and Contrastive Learning for Robustifying Natural Language Inference Models",
+                "url": "https://doi.org/10.21437/interspeech.2023-277",
+                "date": {
+                  "date-parts": [
+                    [
+                      2023,
+                      8,
+                      20
+                    ]
+                  ]
+                },
+                "read_depth": "仅书目；不据此排除重合"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_common.json",
+            "query": "\"non-autoregressive\" \"common information\"",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "http://openalex.relay/works?search=%22non-autoregressive%22+%22common+information%22&per-page=8",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "Joint Reference and Relation Extraction from Legal Documents with Enhanced Decoder Input",
+                "url": "https://doi.org/10.2478/cait-2023-0014",
+                "date": "2023-06-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "BinauralGrad: A Two-Stage Conditional Diffusion Probabilistic Model for Binaural Audio Synthesis",
+                "url": "https://doi.org/10.52202/068431-1721",
+                "date": "2022-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "LLM Inference Unveiled: Survey and Roofline Model Insights",
+                "url": "http://arxiv.org/abs/2402.16363",
+                "date": "2024-02-26",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Curriculum Learning: A Survey",
+                "url": "https://doi.org/10.1007/s11263-022-01611-x",
+                "date": "2022-04-19",
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "FlashEvaluator: Expanding Search Space with Parallel Sequence-Level Evaluation",
+                "url": "https://arxiv.org/abs/2603.02565",
+                "date": "2026-03-03",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "FastRE: Towards Fast Relation Extraction with Convolutional Encoder and Improved Cascade Binary Tagging Framework",
+                "url": "https://doi.org/10.24963/ijcai.2022/583",
+                "date": "2022-07-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Geometry-Aware 3D Hand–Object Pose Estimation Under Occlusion via Hierarchical Feature Decoupling",
+                "url": "https://doi.org/10.3390/electronics14051029",
+                "date": "2025-03-05",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "A Few-Shot Learning Focused Survey on Recent Named Entity Recognition and Relation Classification Methods",
+                "url": "http://arxiv.org/abs/2310.19055",
+                "date": "2023-10-29",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_copula.json",
+            "query": "\"multi-token\" \"copula\"",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "http://openalex.relay/works?search=%22multi-token%22+%22copula%22&per-page=8",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "Efficiently Generating Correlated Sample Paths from Multi-step Time Series Foundation Models",
+                "url": "https://arxiv.org/abs/2510.02224",
+                "date": "2025-10-02",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Intent-Triggered Anchoring for Multi-Token Format Units in Parallel Decoding of Diffusion Language Models",
+                "url": "https://arxiv.org/abs/2610.16516",
+                "date": "2026-10-12",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "USzeged: Identifying Verbal Multiword Expressions with POS Tagging and Parsing Techniques",
+                "url": "https://doi.org/10.18653/v1/w17-1705",
+                "date": "2017-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "BackPlay: Head-Only Look-Back Self-Correction for Diffusion Language Models",
+                "url": "https://arxiv.org/abs/2601.06428",
+                "date": "2026-01-10",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Locally Coherent Parallel Decoding in Diffusion Language Models",
+                "url": "https://proceedings.mlr.press/v306/hersche26a.html",
+                "date": "2026-09-29",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "QARI: Neural Architecture for Urdu Extractive Machine Reading Comprehension",
+                "url": "https://doi.org/10.18653/v1/2026.loreslm-1.16",
+                "date": "2026-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "LoRA Fine-Tuning, Frontier-LLM Prompting, and Encoder-Decoder Baselines for Low-Resource Bidirectional Sign Language Gloss Translation",
+                "url": "https://ceur-ws.org/Vol-4273/MSLG-SPA2026_paper1.pdf",
+                "date": "2026-09-29",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "An Assessment Of Universal Dependency Annotation Guidelines For Turkic Languages",
+                "url": "http://nur.nu.edu.kz/handle/123456789/3168",
+                "date": "2017-10-21",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_counter_parallel.json",
+            "query": "\"counterfactual\" \"parallel decoding\"",
+            "source": "crossref",
+            "sort": "relevance",
+            "url": "https://api.crossref.org/works?query.bibliographic=%22counterfactual%22+%22parallel+decoding%22&rows=8",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "Parallel Error Coding Decoding for Highly Parallel Memories",
+                "url": "https://doi.org/10.21236/ada329704",
+                "date": {
+                  "date-parts": [
+                    [
+                      1997,
+                      8,
+                      20
+                    ]
+                  ]
+                },
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "Enhancing User Alignment in Large Language Models via Counterfactual Context Divergence Decoding",
+                "url": "https://doi.org/10.2139/ssrn.5644037",
+                "date": {
+                  "date-parts": [
+                    [
+                      2025
+                    ]
+                  ]
+                },
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "Default Mode Network Distinguishes Self from Other During Counterfactual Language Comprehension: Evidence from Multivariate EEG Decoding and LLMs",
+                "url": "https://doi.org/10.31234/osf.io/y9458_v1",
+                "date": {
+                  "date-parts": [
+                    [
+                      2026,
+                      8,
+                      22
+                    ]
+                  ]
+                },
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "A parallel decoding algorithm for LZ2 data compression",
+                "url": "https://doi.org/10.1016/0167-8191(95)01030-0",
+                "date": {
+                  "date-parts": [
+                    [
+                      1995,
+                      12
+                    ]
+                  ]
+                },
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "Introduction:",
+                "url": "https://doi.org/10.5749/j.ctv1rdv223.4",
+                "date": {
+                  "date-parts": [
+                    [
+                      2015,
+                      12,
+                      20
+                    ]
+                  ]
+                },
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "Parallel video decoding",
+                "url": "https://doi.org/10.5821/dissertation-2117-94561",
+                "date": null,
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "Feedforward Architectures for Parallel Viterbi Decoding",
+                "url": "https://doi.org/10.1007/978-1-4615-4036-6_8",
+                "date": {
+                  "date-parts": [
+                    [
+                      1991
+                    ]
+                  ]
+                },
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "Introduction: Counterfactual Histories, Parallel Universes, and Possible Worlds",
+                "url": "https://doi.org/10.5749/mech.10.2015.xiii",
+                "date": {
+                  "date-parts": [
+                    [
+                      2015
+                    ]
+                  ]
+                },
+                "read_depth": "仅书目；不据此排除重合"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_cross_exact.json",
+            "query": "\"token\" \"crossover\" \"reasoning\"",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "https://api.openalex.org/works?search=%22token%22+%22crossover%22+%22reasoning%22",
+            "status": "failed",
+            "error": "HTTPError: HTTP Error 429: Too Many Requests",
+            "related_candidates": []
+          },
+          {
+            "artifact": "s2_crossover.json",
+            "query": "\"reasoning\" \"crossover\"",
+            "source": "arxiv",
+            "sort": "date",
+            "url": "https://export.arxiv.org/api/query?search_query=%22reasoning%22+%22crossover%22&sortBy=submittedDate&sortOrder=descending",
+            "status": "failed",
+            "error": "HTTPError: HTTP Error 429: Unknown Error",
+            "related_candidates": []
+          },
+          {
+            "artifact": "s2_dependency.json",
+            "query": "\"parallel reasoning\" \"dependency\"",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "http://openalex.relay/works?search=%22parallel+reasoning%22+%22dependency%22&per-page=10",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "A Survey on Parallel Reasoning",
+                "url": "https://doi.org/10.1093/nsr/nwag599",
+                "date": "2026-09-24",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "SWRL Parallel Reasoning Implementation with Spark SQL",
+                "url": "https://doi.org/10.1088/1757-899x/719/1/012020",
+                "date": "2020-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Efficient parallel reasoning on fuzzy goal models for run time requirements verification",
+                "url": "https://doi.org/10.1007/s10270-016-0562-9",
+                "date": "2016-09-30",
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "ThreadWeaver: Adaptive Threading for Efficient Parallel Reasoning in Language Models",
+                "url": "https://proceedings.mlr.press/v306/lian26b.html",
+                "date": "2026-09-29",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Parallel Reasoning with Mixed Precision for Large Models Based on Transformer-LSTM",
+                "url": "https://doi.org/10.1109/caibda70336.2026.11621546",
+                "date": "2026-06-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "RDFox: A Highly-Scalable RDF Store",
+                "url": "https://doi.org/10.1007/978-3-319-25010-6_1",
+                "date": "2015-10-24",
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "ParaTempo: Efficient Parallel Reasoning via Temporal Confidence",
+                "url": "https://arxiv.org/abs/2608.16425",
+                "date": "2026-08-17",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "DualCoT-VLA: Visual-Linguistic Chain of Thought via Parallel Reasoning for Vision-Language-Action Models",
+                "url": "https://doi.org/10.1109/iros61738.2026.11776635",
+                "date": "2026-09-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "ParaThinker: Native Parallel Reasoning for Scaling LLM Test-Time Compute",
+                "url": "https://doi.org/10.18653/2026.findings-emnlp.1469",
+                "date": "2026-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Pareto-Optimal Explainable Diagnosis Under Cost-Aware Parallel Reasoning",
+                "url": "https://doi.org/10.3390/computers15050265",
+                "date": "2026-04-23",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_factorized.json",
+            "query": "factorized policy coordination crossover",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "http://openalex.relay/works?search=factorized+policy+coordination+crossover&per-page=10",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "GPU-Accelerated Cholesky Factorization of Block Tridiagonal Matrices",
+                "url": "http://arxiv.org/abs/2601.03754",
+                "date": "2026-01-07",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Neuromuscular Electrical Stimulation Enhances Lower Limb Muscle Synergies During Jumping in Martial Artists Post-Anterior Cruciate Ligament Reconstruction: A Randomized Crossover Trial",
+                "url": "https://doi.org/10.3390/bioengineering12050535",
+                "date": "2025-05-16",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Assessing the effect of tACS with cognitive exercise in dementia population: a statistical perspective on crossover trial analysis",
+                "url": "http://hdl.handle.net/1993/39754",
+                "date": "2026-03-06",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "A Theory of Information Architecture for Networked Decisions: Freshness, Locality, and Coordination",
+                "url": "https://arxiv.org/abs/2609.06351",
+                "date": "2026-09-06",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Quantum Coordination Advantages in AI State-Tracking Tasks: Semantic Compilation and Latent Memory",
+                "url": "https://arxiv.org/abs/2608.11066",
+                "date": "2026-08-11",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "An Effective Training Method for Counterfactual Multi-Agent Policy Network Based on Differential Evolution Algorithm",
+                "url": "https://doi.org/10.3390/app14188383",
+                "date": "2024-09-18",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Research on the Coordination of Ecosystem Services and Matching of Water and Land Resources Taking the Huaihe River Basin as an Example",
+                "url": "https://doi.org/10.15244/pjoes/200226",
+                "date": "2025-03-06",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "COPE: Composable Performance Emulation for Mixture-of-Experts Offloading Policies",
+                "url": "https://arxiv.org/abs/2610.33404",
+                "date": "2026-10-24",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Is Per-Agent Policy Composition Safe? Rethinking Successor-Feature Transfer in Cooperative Multi-Agent Reinforcement Learning",
+                "url": "https://arxiv.org/abs/2608.11658",
+                "date": "2026-08-12",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Deconstructing Off-Policy Ratios: Entropy-Normalized Trust Regions for Asynchronous Reinforcement Learning",
+                "url": "https://arxiv.org/abs/2607.22186",
+                "date": "2026-07-24",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_latent.json",
+            "query": "\"multi-token\" \"latent variable\"",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "http://openalex.relay/works?search=%22multi-token%22+%22latent+variable%22&per-page=8",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "Transformers Learn the Optimal DDPM Denoiser for Multi-Token GMMs",
+                "url": "https://proceedings.mlr.press/v306/li26eg.html",
+                "date": "2026-09-29",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "How Transformers Learn to Plan via Multi-Token Prediction",
+                "url": "https://arxiv.org/abs/2604.11912",
+                "date": "2026-04-13",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Pair-In, Pair-Out: Latent Multi-Token Prediction for Efficient LLMs",
+                "url": "https://arxiv.org/abs/2605.27255",
+                "date": "2026-05-26",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "TriMagic: Single-Image 3D Generation Integrating Semantic-Role Multi-Token Conditioning and Dynamic Pseudo-Multi-View Supervision",
+                "url": "https://doi.org/10.21203/rs.3.rs-11148280/v1",
+                "date": "2026-11-09",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "L$^2$M: Mutual Information Scaling Law for Long-Context Language Modeling",
+                "url": "https://doi.org/10.52202/085713-4622",
+                "date": "2025-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "The pitfalls of next-token prediction",
+                "url": "https://proceedings.mlr.press/v235/bachmann24a.html",
+                "date": "2024-07-08",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Are Sparse Autoencoders Useful? A Case Study in Sparse Probing",
+                "url": "https://proceedings.mlr.press/v267/kantamneni25a.html",
+                "date": "2025-10-06",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "A Discrete Hard EM Approach for Weakly Supervised Question Answering",
+                "url": "https://doi.org/10.18653/v1/d19-1284",
+                "date": "2019-01-01",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_mixture.json",
+            "query": "\"reasoning\" \"mixture of products\"",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "http://openalex.relay/works?search=%22reasoning%22+%22mixture+of+products%22&per-page=8",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "Artificial Intelligence (AI) Based on Eccentricities",
+                "url": "https://doi.org/10.37421/jcsb.2020.13.309",
+                "date": "2020-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Mixtures and products in two graphical models",
+                "url": "https://doi.org/10.18409/jas.v9i1.90",
+                "date": "2018-09-24",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "When Does a Mixture of Products Contain a Product of Mixtures?",
+                "url": "https://doi.org/10.1137/140957081",
+                "date": "2015-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Multi-variate correlation and mixtures of product measures",
+                "url": "https://doi.org/10.14736/kyb-2020-3-0459",
+                "date": "2020-07-23",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Recurrent Bayesian Reasoning in Probabilistic Neural Networks",
+                "url": "https://doi.org/10.1007/978-3-540-74690-4_14",
+                "date": "2007-01-01",
+                "read_depth": "仅书目；不据此排除重合"
+              },
+              {
+                "title": "Beyond Mixtures and Products for Ensemble Aggregation: A Likelihood Perspective on Generalized Means",
+                "url": "https://proceedings.mlr.press/v337/razafindralambo26a.html",
+                "date": "2026-08-06",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Evidential Reasoning and Learning: a Survey",
+                "url": "https://doi.org/10.24963/ijcai.2022/760",
+                "date": "2022-07-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Representing and reasoning with large games",
+                "url": "http://hdl.handle.net/2429/39951",
+                "date": "2012-01-01",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_mtp_date.json",
+            "query": "\"multi-token prediction\"",
+            "source": "arxiv",
+            "sort": "date",
+            "url": "https://export.arxiv.org/api/query?search_query=%22multi-token+prediction%22&sortBy=submittedDate&sortOrder=descending",
+            "status": "failed",
+            "error": "TimeoutError: The read operation timed out",
+            "related_candidates": []
+          },
+          {
+            "artifact": "s2_mtp_rl.json",
+            "query": "\"multi-token\" \"reasoning\" \"reinforcement\"",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "http://openalex.relay/works?search=%22multi-token%22+%22reasoning%22+%22reinforcement%22&per-page=10",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "MiMo: Unlocking the Reasoning Potential of Language Model -- From Pretraining to Posttraining",
+                "url": "http://arxiv.org/abs/2505.07608",
+                "date": "2025-05-12",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "SPIRAL: Self-Play on Zero-Sum Games Incentivizes Reasoning via Multi-Agent Multi-Turn Reinforcement Learning",
+                "url": "https://proceedings.iclr.cc/paper_files/paper/2026/hash/3ba7c8c36b71b2fc31fae3361aefefbf-Abstract-Conference.html",
+                "date": "2026-04-20",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "A Survey of Large Language Models",
+                "url": "https://doi.org/10.1007/s11704-026-60308-3",
+                "date": "2026-05-09",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "The Truth is in There: Improving Reasoning in Language Models with Layer-Selective Rank Reduction",
+                "url": "https://proceedings.iclr.cc/paper_files/paper/2024/hash/4c2092ec0b1370cce3fb5965ab255fae-Abstract-Conference.html",
+                "date": "2024-05-31",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "NVIDIA Nemotron 3: Efficient and Open Intelligence",
+                "url": "http://arxiv.org/abs/2512.20856",
+                "date": "2025-12-24",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "DiFFPO: Training Diffusion LLMs to Reason Fast and Furious via Reinforcement Learning",
+                "url": "http://arxiv.org/abs/2510.02212",
+                "date": "2025-10-02",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "MRO: Enhancing Reasoning in Diffusion Language Models via Multi-Reward Optimization",
+                "url": "https://doi.org/10.52202/085713-0995",
+                "date": "2025-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "A REVIEW OF METHODS FOR IMPROVING REASONING IN LARGE LANGUAGE MODELS",
+                "url": "https://doi.org/10.18522/2311-3103-2026-1-250-270",
+                "date": "2026-02-27",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "KORMo: Korean Open Reasoning Model for Everyone",
+                "url": "http://arxiv.org/abs/2510.09426",
+                "date": "2025-10-10",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Large Flow Language Models",
+                "url": "https://arxiv.org/abs/2610.28559",
+                "date": "2026-10-20",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          },
+          {
+            "artifact": "s2_nat_date.json",
+            "query": "\"non-autoregressive\" \"reinforcement\"",
+            "source": "arxiv",
+            "sort": "date",
+            "url": "https://export.arxiv.org/api/query?search_query=%22non-autoregressive%22+%22reinforcement%22&sortBy=submittedDate&sortOrder=descending",
+            "status": "failed",
+            "error": "HTTPError: HTTP Error 429: Unknown Error",
+            "related_candidates": []
+          },
+          {
+            "artifact": "s2_parallel_date.json",
+            "query": "\"parallel decoding\"",
+            "source": "arxiv",
+            "sort": "date",
+            "url": "https://export.arxiv.org/api/query?search_query=%22parallel+decoding%22&sortBy=submittedDate&sortOrder=descending",
+            "status": "failed",
+            "error": "HTTPError: HTTP Error 429: Unknown Error",
+            "related_candidates": []
+          },
+          {
+            "artifact": "s2_recombine.json",
+            "query": "reasoning token recombination reinforcement",
+            "source": "openalex",
+            "sort": "relevance",
+            "url": "http://openalex.relay/works?search=reasoning+token+recombination+reinforcement&per-page=10",
+            "status": "success",
+            "error": null,
+            "related_candidates": [
+              {
+                "title": "Toward large reasoning models: A survey of reinforced reasoning with large language models",
+                "url": "https://doi.org/10.1016/j.patter.2025.101370",
+                "date": "2025-10-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "SPIRAL: Self-Play on Zero-Sum Games Incentivizes Reasoning via Multi-Agent Multi-Turn Reinforcement Learning",
+                "url": "https://proceedings.iclr.cc/paper_files/paper/2026/hash/3ba7c8c36b71b2fc31fae3361aefefbf-Abstract-Conference.html",
+                "date": "2026-04-20",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Revisiting Reinforcement Learning for LLM Reasoning from A Cross-Domain Perspective",
+                "url": "http://arxiv.org/abs/2506.14965",
+                "date": "2025-06-17",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Graph-Native Reinforcement Learning Enables Traceable Scientific Hypothesis Generation through Conceptual Recombination",
+                "url": "https://arxiv.org/abs/2607.00924",
+                "date": "2026-07-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "LLM Reasoning for Machine Translation: Synthetic Data Generation over Thinking Tokens",
+                "url": "https://doi.org/10.18653/2026.emnlp-main.1302",
+                "date": "2026-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "GoT-R1: Internalizing Graph-of-Thought via Structural Reinforcement for High-Density Reasoning",
+                "url": "https://doi.org/10.18653/v1/2026.findings-acl.352",
+                "date": "2026-01-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Verifier-Based Reinforcement Fine-Tuning of Reasoning Models for Thermal Energy Storage Control",
+                "url": "https://arxiv.org/abs/2607.12856",
+                "date": "2026-07-14",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Tropical Reinforcement Learning",
+                "url": "https://arxiv.org/abs/2610.02478",
+                "date": "2026-10-01",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Self-Organization of Meiotic Recombination Initiation: General Principles and Molecular Pathways",
+                "url": "https://doi.org/10.1146/annurev-genet-120213-092304",
+                "date": "2014-11-23",
+                "read_depth": "索引摘要节选"
+              },
+              {
+                "title": "Does Scaling Reinforcement Learning Really Require More Training?",
+                "url": "https://arxiv.org/abs/2610.01133",
+                "date": "2026-10-01",
+                "read_depth": "索引摘要节选"
+              }
+            ]
+          }
+        ]
+      },
+      "closest_work": {
+        "architecture": "PIPO；八入一/一出八本身仅是已有接口的扩展。",
+        "objective": "MRO；已用多奖励处理并行token协调。",
+        "parallel_dependency": "LCLM/LatLM、PASTA；低依赖重排与等待已完成。",
+        "intervention": "CoDA、CGN、GRAFT、TROPIC；反事实交换、父执行信息、路径拼接不是首次。",
+        "comparison": "库内指向MRO/Dual-MTP/PASTA；库外PIPO与LatLM在接口及部署约束上更接近，不能只凭库内检索判断空白。"
+      },
+      "already_done_test": [
+        {
+          "claim": "MTP+RL、低依赖重排、八入八出压缩就是贡献",
+          "verdict": "不成立：MRO/OCC、LCLM/LatLM/PASTA、PIPO已分别完成关键部分，已淘汰这些单独候选。"
+        },
+        {
+          "claim": "首次在训练中交叉成功样本或发现组合不兼容",
+          "verdict": "不成立：CoDA/CGN、GRAFT/TROPIC及多智能体组合研究已有相关操作和认识。"
+        },
+        {
+          "claim": "同前缀成功条件的逐槽交叉目标，联合学习单位置八独立头的离散推理编码，并证明有真实带宽增量",
+          "verdict": "已读关键来源未发现完成同一核心链条的工作，具备待验证的实质差异；检索受限，不能证明不存在。"
+        },
+        {
+          "claim": "κ小便足以保证高带宽或泛化",
+          "verdict": "不成立：确定输出、空块、重复和reader忽略都可能使指标看似良好；须满足任务成功、多槽因果利用和真实延迟三个独立条件。"
+        }
+      ],
+      "remaining_contribution": "将“让模型模拟相关自然语言”改为一个可检验的表示学习问题：在因子化输出约束下塑造成功工作带的可重组性。以成功条件交叉构造训练信号，明确未经筛选交换的分布不变性，并通过预算/熵/空块/串行头对照检验它是否确实支持更多有用离散信息同时写入。只有这条因果证据链成立，才是独立贡献。",
+      "unresolved_risks": [
+        "固定架构、相同训练rollout预算下，辅助交叉奖励的收益被普通RL、更多独立样本或三独立分支乘积奖励完全解释。",
+        "匹配每槽采样熵/温度后收益消失，或仅剩一个有效槽、重复/PAD、停止过早；这表示确定化/冗余而非推理带宽提高。",
+        "重组失败率下降，但擦除或替换整个离散工作带不影响后续结果，或仅重新从prompt计算；不能解释为有效中间信息传递。",
+        "八入一压缩破坏状态保真，恢复准确率必须保存八套主干位置/KV、增加多轮修复或使用串行深头，导致端到端延迟前沿不优于PIPO/JTP/LatLM。",
+        "不同成功策略必须成套协调，强制重组闭包消灭有价值的分支；在共同子目标分层后仍不改善则核心假设不成立。",
+        "只在手工可分离任务成立，遇到随机变量重命名、新依赖密度或中等规模真实数学任务便消失。此时只支持狭窄机制结论，不能宣称通用高带宽CoT。",
+        "验证器或reader补全错误构成捷径；父块成功率低、有效父对子覆盖不足或重组估计方差过高，训练成本无法承受。",
+        "OpenAlex多组终查429，arXiv API多次429/timeout；虽然用arXiv日期排序网页、Crossref、ACL/NeurIPS原文和成功的OpenAlex citing补足，未能排除所有近期预印本。",
+        "遗传算法/EDA中的选择后乘积分布拟合、recombination robustness与本目标可能有更强数学等价；经典条目仅获取书目或重定向页，未读到足够正文，不认领新优化理论。",
+        "MRRL及涌现通信部分只读摘要；若其全文或后续已对相同可重组成功编码进行摊销训练，剩余方法新颖性需重新界定。"
+      ],
+      "final_search": [
+        {
+          "id": "F1",
+          "purpose": "具体构造：多token输出中的反事实操作",
+          "queries": [
+            {
+              "artifact": "f1_mtp_counter.json",
+              "query": "abs:\"multi-token\" AND abs:\"counterfactual\"",
+              "source": "arxiv",
+              "sort": "date",
+              "url": "https://export.arxiv.org/api/query?search_query=abs%3A%22multi-token%22+AND+abs%3A%22counterfactual%22&sortBy=submittedDate&sortOrder=descending",
+              "status": "failed",
+              "error": "HTTPError: HTTP Error 429: Unknown Error",
+              "related_candidates": []
+            },
+            {
+              "artifact": "f1b_arxiv_web.json",
+              "query": "multi-token counterfactual",
+              "source": "arXiv website",
+              "sort": "announcement date descending; order=-announced_date_first",
+              "url": "https://arxiv.org/search/?query=multi-token+counterfactual&searchtype=all&abstracts=show&order=-announced_date_first&size=50",
+              "status": "success",
+              "read_range": [
+                0,
+                14000
+              ],
+              "limitation": "网页搜索匹配比API的AND宽；仅所读文本范围，不等于完整结果集。"
+            },
+            {
+              "artifact": "f1c_counter_crossref.json",
+              "query": "\"multi-token\" \"counterfactual\"",
+              "source": "crossref",
+              "sort": "relevance",
+              "url": "https://api.crossref.org/works?query.bibliographic=%22multi-token%22+%22counterfactual%22&rows=6",
+              "status": "success",
+              "error": null,
+              "related_candidates": [
+                {
+                  "title": "Algorithm 2: Multi-dimensional counterfactual explanation.",
+                  "url": "https://doi.org/10.7717/peerj-cs.2839/table-9",
+                  "date": null,
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Figure 2: Multi-dimensional counterfactual model.",
+                  "url": "https://doi.org/10.7717/peerj-cs.2839/fig-2",
+                  "date": null,
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Application of counterfactual reasoning in multi-modal dialogue generation",
+                  "url": "https://doi.org/10.32657/10356/202424",
+                  "date": null,
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Supervised Counterfactual Text Explanations via Control Token Conditioning",
+                  "url": "https://doi.org/10.1016/j.procs.2026.09.265",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2026
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Multi Token Based Location Sharing for Multi UAV Systems",
+                  "url": "https://doi.org/10.17706/ijcee.2016.8.3.197-206",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2016
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Multi-Granular Evaluation of Diverse Counterfactual Explanations",
+                  "url": "https://doi.org/10.5220/0012349900003636",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2024
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                }
+              ]
+            }
+          ],
+          "relevant_candidates": [
+            "RoleFlow: Self-Evolving Multi-Role Agentic Collaboration via Structural Adaptation"
+          ],
+          "judgment": "API 429；网页倒序成功，读到RoleFlow等2026-10/11条目并fetch其摘要。RoleFlow做同状态单编辑对照信用分配，未显示两个成功父块的横向交叉；不能泛称反事实RL首创。Crossref部分条目仅书目，仍有未读风险。"
+        },
+        {
+          "id": "F2",
+          "purpose": "具体操作：推理中重组成功路径或内容",
+          "queries": [
+            {
+              "artifact": "f2_recombination.json",
+              "query": "\"reasoning\" \"recombination\"",
+              "source": "arxiv",
+              "sort": "date",
+              "url": "https://export.arxiv.org/api/query?search_query=%22reasoning%22+%22recombination%22&sortBy=submittedDate&sortOrder=descending",
+              "status": "failed",
+              "error": "HTTPError: HTTP Error 429: Unknown Error",
+              "related_candidates": []
+            },
+            {
+              "artifact": "f2b_arxiv_web.json",
+              "query": "reasoning recombination",
+              "source": "arXiv website",
+              "sort": "announcement date descending; order=-announced_date_first",
+              "url": "https://arxiv.org/search/?query=reasoning+recombination&searchtype=all&abstracts=show&order=-announced_date_first&size=50",
+              "status": "success",
+              "read_range": [
+                0,
+                18000
+              ],
+              "limitation": "网页搜索匹配比API的AND宽；仅所读文本范围，不等于完整结果集。"
+            }
+          ],
+          "relevant_candidates": [
+            "GRAFT: Execution-Guided Genetic Recombination for Agent Design",
+            "Tropical Reinforcement Learning"
+          ],
+          "judgment": "API 429；网页倒序成功并发现2026-11-17 GRAFT，实读摘要。GRAFT的父执行证据指导整程序交叉与本方案有思想重合，操作单位和部署机制不同；TROPIC共同状态拼接路径不等于同时间步槽位混合。"
+        },
+        {
+          "id": "F3",
+          "purpose": "具体估计量：success-conditioned token crossover",
+          "queries": [
+            {
+              "artifact": "f3_success_crossover.json",
+              "query": "success conditioned token crossover reasoning",
+              "source": "openalex",
+              "sort": "relevance",
+              "url": "https://api.openalex.org/works?search=success+conditioned+token+crossover+reasoning",
+              "status": "failed",
+              "error": "HTTPError: HTTP Error 429: Too Many Requests",
+              "related_candidates": []
+            }
+          ],
+          "relevant_candidates": [],
+          "judgment": "OpenAlex 429，未能完成此精确措辞查询；由F1/F2/F8同机制近义检索补充，不能称已排除同名/同构前作。"
+        },
+        {
+          "id": "F4",
+          "purpose": "相邻学科一：遗传算法、重组闭包与高阶上位性",
+          "queries": [
+            {
+              "artifact": "f4_epistasis.json",
+              "query": "recombination closure epistasis estimation distribution",
+              "source": "openalex",
+              "sort": "relevance",
+              "url": "https://api.openalex.org/works?search=recombination+closure+epistasis+estimation+distribution",
+              "status": "failed",
+              "error": "HTTPError: HTTP Error 429: Too Many Requests",
+              "related_candidates": []
+            },
+            {
+              "artifact": "f4b_epistasis.json",
+              "query": "linkage learning recombination epistasis",
+              "source": "crossref",
+              "sort": "relevance",
+              "url": "https://api.crossref.org/works?query.bibliographic=linkage+learning+recombination+epistasis&rows=8",
+              "status": "success",
+              "error": null,
+              "related_candidates": [
+                {
+                  "title": "Effect of epistasis and linkage on fixation probability in three-locus models: An ancestral recombination–selection graph approach",
+                  "url": "https://doi.org/10.1016/j.tpb.2012.05.002",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2012,
+                        9
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Grouped Shapley Values and Nonlinear Machine Learning to Address Linkage Disequilibrium and Epistasis in GWAS",
+                  "url": "https://doi.org/10.1109/icmla69890.2026.00015",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2026,
+                        10
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Epistasis and Gene Linkage in Modern Genomics: Unraveling Complex Genetic Interactions",
+                  "url": "https://doi.org/10.14293/pr2199.000146.v1",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2023,
+                        5,
+                        27
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Corrections: Covariances between Arbitrary Relatives with Linkage and Epistasis, in the case of Linkage Disequlibrium",
+                  "url": "https://doi.org/10.2307/2529481",
+                  "date": {
+                    "date-parts": [
+                      [
+                        1977,
+                        12
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Covariances between Arbitrary Relatives with Linkage and Epistasis in the Case of Linkage Disequilibrium",
+                  "url": "https://doi.org/10.2307/2529199",
+                  "date": {
+                    "date-parts": [
+                      [
+                        1974,
+                        9
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "On the relationship between high-order linkage disequilibrium and epistasis",
+                  "url": "https://doi.org/10.1101/305342",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2018,
+                        4,
+                        20
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Chapter 6. QTL Mapping for Epistasis and Genotype-by-Environment Interaction",
+                  "url": "https://doi.org/10.1051/978-2-7598-3042-8.c007",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2023,
+                        12,
+                        31
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Chapter 6. QTL Mapping for Epistasis and Genotype-by-Environment Interaction",
+                  "url": "https://doi.org/10.1051/978-2-7598-3043-5.c007",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2023,
+                        12,
+                        31
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                }
+              ]
+            },
+            {
+              "artifact": "f10_recomb_robust.json",
+              "query": "recombination robustness genetic algorithms",
+              "source": "crossref",
+              "sort": "relevance",
+              "url": "https://api.crossref.org/works?query.bibliographic=recombination+robustness+genetic+algorithms&rows=6",
+              "status": "success",
+              "error": null,
+              "related_candidates": [
+                {
+                  "title": "Recombination Distributions for Genetic Algorithms",
+                  "url": "https://doi.org/10.1016/b978-0-08-094832-4.50008-8",
+                  "date": {
+                    "date-parts": [
+                      [
+                        1993
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Genetic Set Recombination",
+                  "url": "https://doi.org/10.1016/b978-0-08-094832-4.50019-2",
+                  "date": {
+                    "date-parts": [
+                      [
+                        1993
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Object file program recombination of existing software programs using genetic algorithms",
+                  "url": "https://doi.org/10.22215/etd/2011-09187",
+                  "date": null,
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "3208 Robustness of Redundancy Optimization using Hierarchical Genetic Algorithms",
+                  "url": "https://doi.org/10.1299/jsmedsd.2006.16.309",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2006
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Genetic algorithms and permutation problems: a comparison of recombination operators for neural net structure specification",
+                  "url": "https://doi.org/10.1109/cogann.1992.273944",
+                  "date": null,
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Optimal recombination in genetic algorithms for flowshop scheduling problems",
+                  "url": "https://doi.org/10.1063/1.4965326",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2016
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                }
+              ]
+            },
+            {
+              "artifact": "f12_eda.json",
+              "query": "\"estimation of distribution\" \"univariate\"",
+              "source": "crossref",
+              "sort": "relevance",
+              "url": "https://api.crossref.org/works?query.bibliographic=%22estimation+of+distribution%22+%22univariate%22&rows=6",
+              "status": "success",
+              "error": null,
+              "related_candidates": [
+                {
+                  "title": "Gaussian Distribution Theory: Univariate Case",
+                  "url": "https://doi.org/10.1002/9781119079507.ch6",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2015,
+                        7,
+                        2
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "hermiter: Efficient Sequential and Batch Estimation of Univariate and Bivariate Probability Density Functions and Cumulative Distribution Functions along with Quantiles (Univariate) and Nonparametric Correlation (Bivariate)",
+                  "url": "https://doi.org/10.32614/cran.package.hermiter",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2020,
+                        9,
+                        10
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Pointwise Asymptotic Distribution Theory for Univariate Problems",
+                  "url": "https://doi.org/10.1017/cbo9781139020893.012",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2014,
+                        12,
+                        11
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Normal Distribution, Univariate",
+                  "url": "https://doi.org/10.1007/springerreference_205507",
+                  "date": null,
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Virtual Network Embedding based on Univariate Distribution Estimation",
+                  "url": "https://doi.org/10.1109/iccke54056.2021.9721444",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2021,
+                        10,
+                        28
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Reliability Estimation Using Univariate Dimension Reduction and Extended Generalized Lambda Distribution",
+                  "url": "https://doi.org/10.1201/b10159-40",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2010,
+                        10
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                }
+              ]
+            }
+          ],
+          "relevant_candidates": [
+            "Recombination Distributions for Genetic Algorithms",
+            "On the relationship between high-order linkage disequilibrium and epistasis"
+          ],
+          "judgment": "OpenAlex 429；Crossref检出经典遗传重组与epistasis书目。前者DOI fetch仅得Redirecting，无摘要；未据标题排除机制重合。组合集合/高阶互作并非新理论，本方案只主张其在八头CoT约束下的训练与实证增量；经典进化理论仍是未排除风险。"
+        },
+        {
+          "id": "F5",
+          "purpose": "相邻学科二：涌现离散通信的组合性与泛化",
+          "queries": [
+            {
+              "artifact": "f5_emergent.json",
+              "query": "emergent communication recombination compositionality",
+              "source": "openalex",
+              "sort": "relevance",
+              "url": "https://api.openalex.org/works?search=emergent+communication+recombination+compositionality",
+              "status": "failed",
+              "error": "HTTPError: HTTP Error 429: Too Many Requests",
+              "related_candidates": []
+            },
+            {
+              "artifact": "f5b_emergent.json",
+              "query": "emergent communication compositionality",
+              "source": "openalex",
+              "sort": "relevance",
+              "url": "https://api.openalex.org/works?search=emergent+communication+compositionality",
+              "status": "failed",
+              "error": "HTTPError: HTTP Error 429: Too Many Requests",
+              "related_candidates": []
+            },
+            {
+              "artifact": "f5c_emergent.json",
+              "query": "compositionality generalization emergent languages",
+              "source": "crossref",
+              "sort": "relevance",
+              "url": "https://api.crossref.org/works?query.bibliographic=compositionality+generalization+emergent+languages&rows=6",
+              "status": "success",
+              "error": null,
+              "related_candidates": [
+                {
+                  "title": "Compositionality and Generalization In Emergent Languages",
+                  "url": "https://doi.org/10.18653/v1/2020.acl-main.407",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2020
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Emergent Language Generalization and Acquisition Speed are not tied to Compositionality",
+                  "url": "https://doi.org/10.18653/v1/2020.blackboxnlp-1.2",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2020
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Compositionality and Capacity in Emergent Languages",
+                  "url": "https://doi.org/10.18653/v1/2020.repl4nlp-1.5",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2020
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Compositionality and Generalization in Emergent Communication Using Metropolis-Hastings Naming Game",
+                  "url": "https://doi.org/10.1109/icdl61372.2024.10644635",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2024,
+                        5,
+                        20
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Defending Compositionality in Emergent Languages",
+                  "url": "https://doi.org/10.18653/v1/2022.naacl-srw.35",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2022
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Compositionality",
+                  "url": "https://doi.org/10.1007/978-94-007-2108-1_3",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2011
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                }
+              ]
+            }
+          ],
+          "relevant_candidates": [
+            "Compositionality and Generalization In Emergent Languages",
+            "Emergent Language Generalization and Acquisition Speed are not tied to Compositionality"
+          ],
+          "judgment": "两次OpenAlex均429，Crossref成功定位ACL/BlackboxNLP原文并fetch摘要。已有结果不支持组合性自动带来泛化；因此把可用带宽、任务因果利用和真实延迟作为判据，而非组合性分数。"
+        },
+        {
+          "id": "F6",
+          "purpose": "相邻NAR任务：用RL使目标适应并行预测",
+          "queries": [
+            {
+              "artifact": "f6_nat_rl.json",
+              "query": "non autoregressive reinforcement learning factorized",
+              "source": "openalex",
+              "sort": "relevance",
+              "url": "https://api.openalex.org/works?search=non+autoregressive+reinforcement+learning+factorized",
+              "status": "failed",
+              "error": "HTTPError: HTTP Error 429: Too Many Requests",
+              "related_candidates": []
+            },
+            {
+              "artifact": "f6b_nat_rl.json",
+              "query": "non autoregressive reinforcement learning",
+              "source": "crossref",
+              "sort": "relevance",
+              "url": "https://api.crossref.org/works?query.bibliographic=non+autoregressive+reinforcement+learning&rows=8",
+              "status": "success",
+              "error": null,
+              "related_candidates": [
+                {
+                  "title": "CLTTS: A Cooperative Learning Strategy for Non-Autoregressive Text-to-Speech",
+                  "url": "https://doi.org/10.36227/techrxiv.24572962.v1",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2023,
+                        11,
+                        22
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "CLTTS: A Cooperative Learning Strategy for Non-Autoregressive Text-to-Speech",
+                  "url": "https://doi.org/10.36227/techrxiv.24572962",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2023,
+                        11,
+                        22
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "GermRL: Alleviating The Germline Bias In Autoregressive Antibody Language Models Through Reinforcement Learning",
+                  "url": "https://doi.org/10.64898/2026.06.08.730660",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2026,
+                        6,
+                        11
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "",
+                  "url": "https://doi.org/10.54499/2024.04609.bd",
+                  "date": null,
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "MRRL: Modifying the Reference via Reinforcement Learning for Non-Autoregressive Joint Multiple Intent Detection and Slot Filling",
+                  "url": "https://doi.org/10.18653/v1/2023.findings-emnlp.704",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2023
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Reinforcement learning in non-stationary environments",
+                  "url": "https://doi.org/10.70675/0c2168aaz74edz47a7z87b1z55403db85295",
+                  "date": null,
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "The Roles of Reinforcement and Non-Reinforcement in Simple Learning.",
+                  "url": "https://doi.org/10.1037/11444-006",
+                  "date": null,
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Interaction Between the Spatio-Temporal Learning Rule (Non Hebbian) and Hebbian in Single Cells: A Cellular Mechanism of Reinforcement Learning",
+                  "url": "https://doi.org/10.5772/5277",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2008,
+                        1,
+                        1
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                }
+              ]
+            }
+          ],
+          "relevant_candidates": [
+            "MRRL: Modifying the Reference via Reinforcement Learning for Non-Autoregressive Joint Multiple Intent Detection and Slot Filling"
+          ],
+          "judgment": "OpenAlex 429；Crossref命中MRRL，实读ACL摘要。RL改reference已经做过；剩余增量仅限成功条件重组及递归八槽CoT的验证。"
+        },
+        {
+          "id": "F7",
+          "purpose": "相邻学科三：因子化策略的成功动作组合",
+          "queries": [
+            {
+              "artifact": "f7_factorized.json",
+              "query": "factorized policy successful action recombination",
+              "source": "crossref",
+              "sort": "relevance",
+              "url": "https://api.crossref.org/works?query.bibliographic=factorized+policy+successful+action+recombination&rows=8",
+              "status": "success",
+              "error": null,
+              "related_candidates": [
+                {
+                  "title": "Structural generalization and continual learning enabled by factorized entorhinal-hippocampal memory and entorhinal-parietal action circuits",
+                  "url": "https://doi.org/10.64898/2026.08.25.747129",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2026,
+                        8,
+                        30
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Content-Attention Representation by Factorized Action-Scene Network for Action Recognition",
+                  "url": "https://doi.org/10.1109/tmm.2017.2771462",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2018,
+                        6
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Policy and Regulatory Changes for a Successful Startup Revolution: Experiences from the Startup Action Plan in India",
+                  "url": "https://doi.org/10.2139/ssrn.3635930",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2020
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Factorized Asymptotic Bayesian Policy Search for POMDPs",
+                  "url": "https://doi.org/10.24963/ijcai.2017/607",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2017,
+                        8
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Factorized 3D-CNN for Real-Time Fall Detection and Action Recognition on Embedded System",
+                  "url": "https://doi.org/10.1109/access.2024.3443618",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2024
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Factorized representation disentanglement for unsupervised domain adaptation in video action recognition",
+                  "url": "https://doi.org/10.1007/s00530-026-02788-8",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2026,
+                        11
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Human Action Recognition Using Factorized Spatio-Temporal Convolutional Networks",
+                  "url": "https://doi.org/10.1109/iccv.2015.522",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2015,
+                        12
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Uncovering Transport Mechanisms in Perovskite Materials and Devices with Recombination-Induced Action Spectroscopies",
+                  "url": "https://doi.org/10.1021/acs.jpcc.2c08851.s001",
+                  "date": null,
+                  "read_depth": "仅书目；不据此排除重合"
+                }
+              ]
+            }
+          ],
+          "relevant_candidates": [
+            "Factorized Asymptotic Bayesian Policy Search for POMDPs"
+          ],
+          "judgment": "Crossref返回宽泛因子化策略书目，未读取该POMDP论文正文，不能据标题排除；结合第二轮已读MA-USFA摘要，承认跨分量协调失败已有结论。"
+        },
+        {
+          "id": "F8",
+          "purpose": "具体对象：scratchpad中的反事实交叉",
+          "queries": [
+            {
+              "artifact": "f8_scratchpad.json",
+              "query": "language model scratchpad counterfactual crossover",
+              "source": "crossref",
+              "sort": "relevance",
+              "url": "https://api.crossref.org/works?query.bibliographic=language+model+scratchpad+counterfactual+crossover&rows=8",
+              "status": "success",
+              "error": null,
+              "related_candidates": [
+                {
+                  "title": "Counterfactual Divergence Singularity: A Theoretical Model of High-Similarity Instability and Micro-Counterfactual Drift in Large Language Models",
+                  "url": "https://doi.org/10.2139/ssrn.6210024",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2026
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Counterfactual Divergence Singularity: A Theoretical Model of High-Similarity Instability and Micro-Counterfactual Drift in Large Language Models",
+                  "url": "https://doi.org/10.21203/rs.3.rs-8368276/v1",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2025,
+                        12,
+                        17
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Understanding Large Language Model Behaviors through Interactive Counterfactual Generation and Analysis_supp1-3634646.mp4",
+                  "url": "https://doi.org/10.1109/tvcg.2025.3634646/mm1",
+                  "date": null,
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "scratchpad storage",
+                  "url": "https://doi.org/10.1007/springerreference_24106",
+                  "date": null,
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "The SCRATCHPAD language",
+                  "url": "https://doi.org/10.1145/1086830.1086834",
+                  "date": {
+                    "date-parts": [
+                      [
+                        1974,
+                        5
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Disagreement reliability routing for multimodal large language model evidence pipelines with imperfect counterfactual priors",
+                  "url": "https://doi.org/10.21203/rs.3.rs-10963637/v1",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2026,
+                        10,
+                        22
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "Backtracking through interventions: An exogenous intervention model for counterfactual semantics",
+                  "url": "https://doi.org/10.1111/mila.12447",
+                  "date": {
+                    "date-parts": [
+                      [
+                        2022,
+                        11,
+                        21
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                },
+                {
+                  "title": "The SCRATCHPAD language",
+                  "url": "https://doi.org/10.1145/800233.807051",
+                  "date": {
+                    "date-parts": [
+                      [
+                        1974
+                      ]
+                    ]
+                  },
+                  "read_depth": "仅书目；不据此排除重合"
+                }
+              ]
+            }
+          ],
+          "relevant_candidates": [],
+          "judgment": "Crossref可用但命中多为非目标书目。未获得核心同构候选，不将此结果当作新颖性证明。"
+        },
+        {
+          "id": "F9",
+          "purpose": "最接近接口前作的最新后续",
+          "queries": [
+            {
+              "artifact": "f9_citing_pipo.json",
+              "query": "citing Pair-In, Pair-Out: Latent Multi-Token Prediction for Efficient LLMs",
+              "source": "openalex",
+              "sort": "publication_date descending",
+              "url": "http://openalex.relay/works?filter=cites%3AW7162513292&sort=publication_date%3Adesc&per-page=8",
+              "status": "success",
+              "related_candidates": [
+                {
+                  "title": "Multi-Token Prediction and Alternative Tokenization Improve Learning Latent Multi-Hop Graph Search at Scale",
+                  "url": "https://arxiv.org/abs/2610.31439",
+                  "date": "2026-10-22",
+                  "read_depth": "索引返回的摘要节选（如有）"
+                },
+                {
+                  "title": "Can Computation from Earlier Problems Help LLMs Solve New Ones?",
+                  "url": "https://arxiv.org/abs/2609.39394",
+                  "date": "2026-09-30",
+                  "read_depth": "索引返回的摘要节选（如有）"
+                },
+                {
+                  "title": "IronLLM: Forging Compact Edge-Native Language Models for Real-Time Embodied Intelligence",
+                  "url": "https://arxiv.org/abs/2609.36860",
+                  "date": "2026-09-29",
+                  "read_depth": "索引返回的摘要节选（如有）"
+                }
+              ]
+            },
+            {
+              "artifact": "f11_pipo_oa.json",
+              "query": "\"Pair-In, Pair-Out\"",
+              "source": "openalex",
+              "sort": "relevance",
+              "url": "https://api.openalex.org/works?search=%22Pair-In%2C+Pair-Out%22",
+              "status": "failed",
+              "error": "HTTPError: HTTP Error 429: Too Many Requests",
+              "related_candidates": []
+            }
+          ],
+          "relevant_candidates": [
+            "Multi-Token Prediction and Alternative Tokenization Improve Learning Latent Multi-Hop Graph Search at Scale",
+            "IronLLM: Forging Compact Edge-Native Language Models for Real-Time Embodied Intelligence"
+          ],
+          "judgment": "OpenAlex citing按日期成功；额外标题检索429。实读前者§1与§5（推理使用NTP）、后者摘要。表示改造+MTP、轻量验证都不是剩余贡献；没有看到成功条件逐槽交叉目标。"
+        },
+        {
+          "id": "F10",
+          "purpose": "最近12个月MTP与RL方向复查",
+          "queries": [
+            {
+              "artifact": "f13_mtp_rl_recent.json",
+              "query": "\"multi-token\" \"reinforcement\"",
+              "source": "arXiv website",
+              "sort": "announcement date descending; order=-announced_date_first",
+              "url": "https://arxiv.org/search/?query=%22multi-token%22+%22reinforcement%22&searchtype=all&abstracts=show&order=-announced_date_first&size=50",
+              "status": "success",
+              "read_range": [
+                0,
+                18000
+              ],
+              "limitation": "网页搜索匹配比API的AND宽；仅所读文本范围，不等于完整结果集。"
+            },
+            {
+              "artifact": "f13_mtp_rl_recent2.json",
+              "query": "\"multi-token\" \"reinforcement\"（续读）",
+              "source": "arXiv website",
+              "sort": "announcement date descending; order=-announced_date_first",
+              "url": "https://arxiv.org/search/?query=%22multi-token%22+%22reinforcement%22&searchtype=all&abstracts=show&order=-announced_date_first&size=50",
+              "status": "success",
+              "read_range": [
+                18000,
+                36000
+              ],
+              "limitation": "网页搜索匹配比API的AND宽；仅所读文本范围，不等于完整结果集。"
+            }
+          ],
+          "relevant_candidates": [
+            "Joint Training of Multi-Token Prediction in Reinforcement Learning via Optimal Coefficient Calibration",
+            "Reinforced Fast Weights via Next-Sequence Prediction",
+            "OmniOPD: Logit-Free On-Policy Distillation via Speculative Verification"
+          ],
+          "judgment": "arXiv网页按公告时间倒序成功，分段读0–36000字符，覆盖2026-11至2026-01；未声称读完全部26条。OCC已处理联合优化，ReFINE做序列奖励，OmniOPD做chunk语义监督；均限制“chunk奖励/联合训练”为独有贡献的表述。"
+        }
+      ],
+      "closest_outside_library": [
+        {
+          "title": "Pair-In, Pair-Out: Latent Multi-Token Prediction for Efficient LLMs",
+          "url": "https://arxiv.org/abs/2605.27255",
+          "published": "2026-05-26; v2 2026-05-29",
+          "library_status": "本轮by-arxiv返回404；同一路由查询MRO成功，未编造编号。",
+          "overlap": "已把两输入token压成一位置，同时输出两个token；用OPD训练轻量置信头替代重型验证器。这与本方案接口高度重合。",
+          "difference": "PIPO第二个token条件于第一个token，训练仍对齐教师续写与接受概率。本方案不认领八入八出接口首创；新增的是成功条件逐槽重组目标，联合改造可被八个独立头写入的离散工作带。"
+        },
+        {
+          "title": "LatLM: Line-Parallel Language Models with Deferred Commitment",
+          "url": "https://arxiv.org/abs/2610.23951",
+          "published": "2026-10-09",
+          "library_status": "本轮by-arxiv返回404。",
+          "overlap": "已按frontier置信度延迟未准备好token，保留可并行部分；实证覆盖混合依赖链。",
+          "difference": "LatLM适配提交时间以等待依赖。本方案先固定八槽接口，尝试训练表达去适应独立同时写入；若只能靠退回单槽或等待恢复性能，就未超过这一前作所揭示的边界。"
+        },
+        {
+          "title": "Line-Coupled Language Model",
+          "url": "https://arxiv.org/abs/2609.07129",
+          "published": "2026-09-07",
+          "library_status": "本轮by-arxiv返回404。",
+          "overlap": "已通过跨行重排获得依赖较弱的并行目标，并用reveal/mask损失差测量依赖。",
+          "difference": "本方案不声称首次选择低依赖目标；每个主干位置只有一个状态和八个浅头，重点是成功条件重组的训练压力，而非多行多位置排程。"
+        }
+      ],
+      "library_web_crosscheck": [
+        {
+          "库内说法": "独立并行去噪难协调相关token，少步时纠错机会不足。",
+          "网上查到的情况": [
+            {
+              "url": "https://arxiv.org/abs/2510.21473",
+              "date": "2025-10-24",
+              "finding": "MRO §4已用多奖励改善；citing列出2026 PAPO、UNCODE等后续，均非简单未解决状态。"
+            }
+          ],
+          "是否一致": "障碍仍有针对性研究，但“从未解决”不成立；MRO是已取得进展的直接证据。",
+          "据此做的改动": "核心问题收窄为八头乘积策略下成功工作带的可重组性与实际带宽；不声称首次相关性奖励。",
+          "entry": "rlvr-reasoning-P0031 / paper_id 187145"
+        },
+        {
+          "库内说法": "块预测的历史表示损失与错误前缀造成累积；库内Dual-MTP摘要描述forward/reconstruction并称五个骨干均最佳。",
+          "网上查到的情况": [
+            {
+              "url": "https://arxiv.org/html/2611.31966v1",
+              "date": "2026-11-24",
+              "finding": "§5是full/masked历史对相同目标的监督；§5.2仍验证；摘要称四个骨干最好；Remark 2说明CIL gap固定数据分块时与参数无关。"
+            },
+            {
+              "url": "https://arxiv.org/abs/2605.27255",
+              "date": "2026-05-26",
+              "finding": "PIPO已提供pair-in/pair-out和轻量置信头，输入输出联合压缩不再是空白。"
+            }
+          ],
+          "是否一致": "库摘要与原文部分不一致；以原文为准。",
+          "据此做的改动": "不把重构/信息损失下降作为新机制；承认联合压缩接口已有，保留跨块保真为必须单独测试的风险。",
+          "entry": "speculative-decoding-P0010 / paper_id 204757"
+        },
+        {
+          "库内说法": "弱依赖片段可并行，但推理分支需共享状态和协调。",
+          "网上查到的情况": [
+            {
+              "url": "https://arxiv.org/html/2502.11517",
+              "date": "2025-02-21 v2",
+              "finding": "PASTA已学习promise/sync语义独立与质量延迟权衡。"
+            },
+            {
+              "url": "https://arxiv.org/abs/2609.07129",
+              "date": "2026-09-07",
+              "finding": "LCLM已直接测量跨行目标低依赖。"
+            },
+            {
+              "url": "https://arxiv.org/abs/2610.23951",
+              "date": "2026-10-09",
+              "finding": "LatLM已用defer处理跨行依赖，成功条件须更具体。"
+            }
+          ],
+          "是否一致": "一致且已有强后续推进。",
+          "据此做的改动": "只借用“独立性是局部且依赖表示”的启发；淘汰分支重排方案，不主张首次低依赖并行。",
+          "entry": "speculative-decoding-I0022 / paper_id 91092"
+        },
+        {
+          "库内说法": "中间离散状态支持可复用局部转移；额外宽度不能无条件代替顺序深度。",
+          "网上查到的情况": [
+            {
+              "url": "https://arxiv.org/html/2406.02128",
+              "date": "2024-10-28 v2",
+              "finding": "§2明确token tape上的状态递推；证据来自受控迭代任务。"
+            },
+            {
+              "url": "https://arxiv.org/abs/2610.16798",
+              "date": "2026-10-12",
+              "finding": "citing返回KNN简化模型的后续理论摘要；不是八头速度证明。"
+            },
+            {
+              "url": "https://arxiv.org/abs/2609.16372",
+              "date": "2026-09-14",
+              "finding": "citing返回固定register跨块保持状态的连续思维工作，属于边界对照。"
+            }
+          ],
+          "是否一致": "窄范围一致；未外推到通用八倍推理。",
+          "据此做的改动": "实验分开控制可并行状态宽度与因果深度；采用离散块读回，保留严格串行任务作为负对照。",
+          "entry": "chain-of-thought-understanding-I0001 / paper_id 180006"
+        },
+        {
+          "库内说法": "图像机制分解后重组能破除捷径，但依赖分解与样本有效性。",
+          "网上查到的情况": [
+            {
+              "url": "https://arxiv.org/pdf/2101.06046",
+              "date": "2021-01-15",
+              "finding": "§2区分统计独立与自主机制；需要归纳偏置。"
+            },
+            {
+              "url": "https://arxiv.org/abs/2610.25137",
+              "date": "2026-10-18",
+              "finding": "后续HullProbe摘要用同类交换控制合成伪影并测量交互。"
+            },
+            {
+              "url": "https://proceedings.neurips.cc/paper/2020/hash/294e09f267683c7ddc6cc5134a7e68a8-Abstract.html",
+              "date": "2020",
+              "finding": "CoDA已在局部因果分解条件下交换转移分量。"
+            }
+          ],
+          "是否一致": "一致但应用前提比“任意交换token”严格。",
+          "据此做的改动": "混合块从共同前缀重执行，绝不沿用父标签；加入同状态、同子目标、同格式扰动对照，不声称自动因果可识别。",
+          "entry": "causal-structure-identification-I0167 / paper_id 242383"
+        },
+        {
+          "库内说法": "库内最近奖励机制近邻；原文确有token-verification和perplexity奖励。",
+          "网上查到的情况": [
+            {
+              "url": "https://arxiv.org/html/2510.21473v1",
+              "date": "2025-10-24",
+              "finding": "明确其已完成相关性奖励，新增对象是成功集合对交换是否闭合。"
+            }
+          ],
+          "是否一致": "原文核对如上",
+          "据此做的改动": "纳入直接基线与novelty边界。",
+          "paper_id": 187145
+        },
+        {
+          "库内说法": "库内最近结构并行近邻；原文确有学习并行机会和延迟目标。",
+          "网上查到的情况": [
+            {
+              "url": "https://arxiv.org/html/2502.11517",
+              "date": "2025-02-21",
+              "finding": "把线程并行列为已有路线，比较同一主干位置浅头的增量。"
+            }
+          ],
+          "是否一致": "原文核对如上",
+          "据此做的改动": "纳入直接基线与novelty边界。",
+          "paper_id": 91092
+        },
+        {
+          "库内说法": "库内最新MTP近邻；最新原文收窄理论与训练目标。",
+          "网上查到的情况": [
+            {
+              "url": "https://arxiv.org/html/2611.31966v1",
+              "date": "2026-11-24",
+              "finding": "使用原文定义，不引用库卡较强的旧表述。"
+            }
+          ],
+          "是否一致": "原文核对如上",
+          "据此做的改动": "纳入直接基线与novelty边界。",
+          "paper_id": 204757
+        }
+      ],
+      "scope_and_failures": "三时点均实际执行；开题第二组及若干后续arXiv --sort date失败，未将后补冒称开题成功。终查通过日期倒序arXiv网页读取近12个月；OpenAlex终查关键词多次限流，但citing PIPO成功，并用Crossref/原始站点补查。OpenAlex曾返回2027出版日期条目，均未用作截至2026-11-28已发表事实。"
+    },
+    "experiment": {
+      "status": "未来验证设想；本轮没有训练模型或声称任何性能结果。",
+      "pilot": "先在可执行程序状态跟踪、分层算术DAG、含不同宽度/深度和高阶约束的组合任务上训练0.3B–1.5B模型。对同一任务随机重命名变量、改变表达及依赖密度，确保不是八个独立题目的简单batching。每个任务最终答案依赖多条中间分量。再用1.5B–3B开放权重模型测试GSM8K/MATH类问题、短程序执行，评估迁移；具体数据量/骨干待pilot决定。",
+      "essential_controls": [
+        "同架构、同样八入一/八独立头的普通结果RL。",
+        "相同训练总rollout/验证预算的三独立分支乘积奖励 E[U_A U_B U_D]，以及仅增加普通RL样本。",
+        "未经成功门控的交叉、随机损坏/掩码增强、熵和温度匹配的RL。",
+        "相同参数和延迟预算的串行轻头/JTP；AR、PIPO式置信头与LatLM/并行行基线。无法直接复现时清楚标注适配及预算差异。",
+        "解耦输出与输入瓶颈：八头配八个普通读入位置、八入一配串行浅头；一个有效token+七个PAD/filler，排除仅靠额外计算或压缩获益。"
+      ],
+      "measurements": "准确率及准确率—端到端延迟前沿；主干串行前向次数、实际batch1和batch8延迟、总FLOPs/输出投影耗时、CoT新增KV字节、有效非PAD且不重复token/步、任务状态恢复率。κ须在固定评估reader/独立样本上估计并报告有效父对子覆盖。另报告两两关联与高阶交叉失败、文本可读性；不以低互信息或低困惑度替代任务利用。 对可执行任务，另报告固定错误率下可恢复的不同状态分量/主干步；一般CoT没有通用有效token真值，不把非重复词数当成信息带宽。",
+      "causal_diagnostics": "对已写入块逐槽替换/擦除，重算相应缓存；用等格式有效替代控制分布外扰动。对状态跟踪任务在块后随机选择待查询状态分量；必要时清除原操作历史仅保留共同任务信息与离散块，明确这是诊断干预而非正常部署。检查多个槽是否对不同后续查询有独立贡献。不同成功计划先按可验证子目标分层，区分合法分叉与编码冲突。",
+      "interpretation": "若κ下降且在熵、rollout和参数匹配后仍改善多槽有效利用及固定准确率的真实延迟，支持核心假设。若κ下降而准确率/状态利用无增量，则修正为冗余/确定化效应；若只能在宽DAG成立，就将结论限定为有并行状态结构的CoT。",
+      "resources": "初始机制实验估计1–4张80GB GPU；1.5B–3B的分叉rollout与全参/适配训练可能需4–8张80GB GPU。此为资源量级设想，未基准测量，不承诺天数或8倍加速。子块重执行是训练成本，需按实际suffix tokens与GPU小时计入预算；推理期只有单条八槽链。"
+    },
+    "failure_conditions": [
+      "固定架构、相同训练rollout预算下，辅助交叉奖励的收益被普通RL、更多独立样本或三独立分支乘积奖励完全解释。",
+      "匹配每槽采样熵/温度后收益消失，或仅剩一个有效槽、重复/PAD、停止过早；这表示确定化/冗余而非推理带宽提高。",
+      "重组失败率下降，但擦除或替换整个离散工作带不影响后续结果，或仅重新从prompt计算；不能解释为有效中间信息传递。",
+      "八入一压缩破坏状态保真，恢复准确率必须保存八套主干位置/KV、增加多轮修复或使用串行深头，导致端到端延迟前沿不优于PIPO/JTP/LatLM。",
+      "不同成功策略必须成套协调，强制重组闭包消灭有价值的分支；在共同子目标分层后仍不改善则核心假设不成立。",
+      "只在手工可分离任务成立，遇到随机变量重命名、新依赖密度或中等规模真实数学任务便消失。此时只支持狭窄机制结论，不能宣称通用高带宽CoT。",
+      "验证器或reader补全错误构成捷径；父块成功率低、有效父对子覆盖不足或重组估计方差过高，训练成本无法承受。"
+    ],
+    "scientific_potential": {
+      "conclusion": "有条件地保留为本轮Top1，具有独立论文潜力，但当前仅是得到文献约束的研究假设。",
+      "why_it_matters": "若成立，会说明多token CoT不必主要依靠更强的块内依赖建模或更多验证，而可通过训练离散推理表达来适应低成本乘积输出接口；这同时提供方法和一个能区分表面吞吐与有效推理带宽的实验性认识。",
+      "why_remaining_increment_is_substantive": "PIPO已解决接口组合，MRO已做奖励协调，LCLM/LatLM已调整生成位置/时机。成功条件横向重组明确改变训练目标，且部署路径不添加验证器；其价值可以被同架构/同算力反事实实验独立识别，不依赖组件从未组合的说法。",
+      "strongest_evidence": "文献已实证独立并行目标的依赖冲突（MRO、LCLM/LatLM），PIPO证明离散输出与压缩输入接口可行；Iteration Head支持离散工作带。未经筛选交换对乘积策略不变的推导明确指出为何需要成功条件门控。它们支持探索，但没有证明新目标有效。",
+      "weakest_link": "尚不知道成功表达的高阶依赖有多少可由重编码解除，而不是任务本身的协调需求。父块门控可能只促使确定化；κ不保证有信息，reader也可能学会忽略/修补混合块。",
+      "conditions_for_paper": "至少在一组非平凡、长度与结构可泛化的多步任务上，经熵、训练预算、同架构和串行轻头对照确认多个槽真的有用，并改善真实准确率—延迟前沿；或得到同样严谨且有一般性的失败边界。若只有现成压缩/重排收益或指标美化，贡献不足。",
+      "why_top1": "本轮实际淘汰了普通MTP+RL、低依赖分支重排、仅八入八出压缩和轻量相关采样等候选。最终保留者提出了不同于上述前作的具体可证伪训练约束，并正面利用用户允许模型自适应选择token的条件；没有因实验尚未完成而否定它，也没有用大胆掩盖重合。"
+    }
+  }
+]
