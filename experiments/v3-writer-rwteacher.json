@@ -1,0 +1,2273 @@
+{
+  "args": {
+    "model": "/jfs/hf/Qwen/Qwen3-8B",
+    "teacher_adapter": "/jfs/liuhanzuo/cot-research/v3/teacher-lora-rw-r16",
+    "output": "/jfs/liuhanzuo/cot-research/v3/writer-rwteacher.json",
+    "checkpoint_dir": "/jfs/liuhanzuo/cot-research/v3/writer-rwteacher",
+    "train_count": 16384,
+    "dev_count": 256,
+    "sealed_count": 512,
+    "steps": 3000,
+    "batch_size": 256,
+    "rank": 64,
+    "lrs": [
+      0.0003,
+      0.001,
+      0.003
+    ],
+    "seeds": [
+      101,
+      202,
+      303
+    ],
+    "coverage_weight": 0.0,
+    "mode_weight": 0.0,
+    "eval_every": 250,
+    "draws": 64,
+    "v2_ablation_lr": 1e-05,
+    "device": "cuda:0"
+  },
+  "gate": {
+    "exact_Z_mean": 0.2,
+    "reference_mode_coverage": 0.9,
+    "effective_mode_count_mean": 1.5,
+    "mean_slot_entropy": 0.4,
+    "successful_parent_draws": 2
+  },
+  "config_overlap_with_train": {
+    "dev": 0,
+    "sealed9000": 0,
+    "sealed19000": 0
+  },
+  "distinct_train_configs": 629,
+  "writer_input_geometry": {
+    "mean_norm_h": 56.68566131591797,
+    "norm_of_mean_h": 51.442344665527344,
+    "between_prompt_variance_fraction": 0.177938312292099
+  },
+  "initial_teacher_head_dev": {
+    "two_mode_ce": 3.724151611328125,
+    "exact_Z_mean": 0.08623820543289185,
+    "exact_Z_min": 2.751843908299634e-07,
+    "sampled_Z_mean": 0.08660888671875,
+    "successful_parent_draws": 1419,
+    "reference_mode_coverage": 0.203125,
+    "reference_mode_probabilities_mean": [
+      0.48883479833602905,
+      0.34850525856018066
+    ],
+    "effective_mode_count_mean": 1.2805368900299072,
+    "mean_slot_entropy": 0.6726405024528503,
+    "per_slot_greedy_mode1_accuracy": [
+      1.0,
+      0.34375,
+      0.38671875
+    ],
+    "draws": 64
+  },
+  "lr_sweep_dev_curves": {
+    "0.0003": [
+      {
+        "step": -1,
+        "two_mode_ce": 3.724151611328125,
+        "exact_Z_mean": 0.08623820543289185,
+        "exact_Z_min": 2.751843908299634e-07,
+        "sampled_Z_mean": 0.0863037109375,
+        "successful_parent_draws": 1414,
+        "reference_mode_coverage": 0.203125,
+        "reference_mode_probabilities_mean": [
+          0.48883479833602905,
+          0.34850525856018066
+        ],
+        "effective_mode_count_mean": 1.2805368900299072,
+        "mean_slot_entropy": 0.6726405024528503,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.34375,
+          0.38671875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 249,
+        "train_loss": 0.9488031268119812,
+        "two_mode_ce": 1.014928936958313,
+        "exact_Z_mean": 0.12508946657180786,
+        "exact_Z_min": 0.008212614804506302,
+        "sampled_Z_mean": 0.12408447265625,
+        "successful_parent_draws": 2033,
+        "reference_mode_coverage": 0.828125,
+        "reference_mode_probabilities_mean": [
+          0.6570949554443359,
+          0.34287744760513306
+        ],
+        "effective_mode_count_mean": 1.7463001012802124,
+        "mean_slot_entropy": 1.05684494972229,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.4765625,
+          0.53125
+        ],
+        "draws": 64
+      },
+      {
+        "step": 499,
+        "train_loss": 0.8469297289848328,
+        "two_mode_ce": 0.9258694052696228,
+        "exact_Z_mean": 0.17290809750556946,
+        "exact_Z_min": 0.017044616863131523,
+        "sampled_Z_mean": 0.17681884765625,
+        "successful_parent_draws": 2897,
+        "reference_mode_coverage": 0.640625,
+        "reference_mode_probabilities_mean": [
+          0.7096436619758606,
+          0.2903413772583008
+        ],
+        "effective_mode_count_mean": 1.639731526374817,
+        "mean_slot_entropy": 0.9164092540740967,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.625,
+          0.5625
+        ],
+        "draws": 64
+      },
+      {
+        "step": 749,
+        "train_loss": 0.7831250429153442,
+        "two_mode_ce": 0.8848385810852051,
+        "exact_Z_mean": 0.19833609461784363,
+        "exact_Z_min": 0.05134452134370804,
+        "sampled_Z_mean": 0.19866943359375,
+        "successful_parent_draws": 3255,
+        "reference_mode_coverage": 0.48046875,
+        "reference_mode_probabilities_mean": [
+          0.7531414031982422,
+          0.24685437977313995
+        ],
+        "effective_mode_count_mean": 1.5661299228668213,
+        "mean_slot_entropy": 0.8491982221603394,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.70703125,
+          0.59765625
+        ],
+        "draws": 64
+      },
+      {
+        "step": 999,
+        "train_loss": 0.7683807611465454,
+        "two_mode_ce": 0.8699895143508911,
+        "exact_Z_mean": 0.19810271263122559,
+        "exact_Z_min": 0.02228812873363495,
+        "sampled_Z_mean": 0.19915771484375,
+        "successful_parent_draws": 3263,
+        "reference_mode_coverage": 0.5859375,
+        "reference_mode_probabilities_mean": [
+          0.7364705204963684,
+          0.2635273337364197
+        ],
+        "effective_mode_count_mean": 1.6170655488967896,
+        "mean_slot_entropy": 0.8229929804801941,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.75,
+          0.546875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 1249,
+        "train_loss": 0.740129828453064,
+        "two_mode_ce": 0.8432908058166504,
+        "exact_Z_mean": 0.2122495472431183,
+        "exact_Z_min": 0.044710442423820496,
+        "sampled_Z_mean": 0.211669921875,
+        "successful_parent_draws": 3468,
+        "reference_mode_coverage": 0.6015625,
+        "reference_mode_probabilities_mean": [
+          0.7359412908554077,
+          0.2640576958656311
+        ],
+        "effective_mode_count_mean": 1.6048307418823242,
+        "mean_slot_entropy": 0.8017465472221375,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.703125,
+          0.66796875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 1499,
+        "train_loss": 0.7457723021507263,
+        "two_mode_ce": 0.8230900168418884,
+        "exact_Z_mean": 0.21475349366664886,
+        "exact_Z_min": 0.045931339263916016,
+        "sampled_Z_mean": 0.22021484375,
+        "successful_parent_draws": 3608,
+        "reference_mode_coverage": 0.66015625,
+        "reference_mode_probabilities_mean": [
+          0.7310258150100708,
+          0.2689734697341919
+        ],
+        "effective_mode_count_mean": 1.6352064609527588,
+        "mean_slot_entropy": 0.7942005395889282,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.72265625,
+          0.6796875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 1749,
+        "train_loss": 0.7320456504821777,
+        "two_mode_ce": 0.8155107498168945,
+        "exact_Z_mean": 0.2246333509683609,
+        "exact_Z_min": 0.04984802380204201,
+        "sampled_Z_mean": 0.226318359375,
+        "successful_parent_draws": 3708,
+        "reference_mode_coverage": 0.59765625,
+        "reference_mode_probabilities_mean": [
+          0.7479100227355957,
+          0.2520894408226013
+        ],
+        "effective_mode_count_mean": 1.600290298461914,
+        "mean_slot_entropy": 0.7745836973190308,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.74609375,
+          0.68359375
+        ],
+        "draws": 64
+      },
+      {
+        "step": 1999,
+        "train_loss": 0.7281782031059265,
+        "two_mode_ce": 0.8123175501823425,
+        "exact_Z_mean": 0.22798839211463928,
+        "exact_Z_min": 0.05291071906685829,
+        "sampled_Z_mean": 0.23016357421875,
+        "successful_parent_draws": 3771,
+        "reference_mode_coverage": 0.55078125,
+        "reference_mode_probabilities_mean": [
+          0.7563618421554565,
+          0.24363777041435242
+        ],
+        "effective_mode_count_mean": 1.5895631313323975,
+        "mean_slot_entropy": 0.7663688659667969,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.75,
+          0.6796875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 2249,
+        "train_loss": 0.7159464359283447,
+        "two_mode_ce": 0.8110694885253906,
+        "exact_Z_mean": 0.22856499254703522,
+        "exact_Z_min": 0.05223879590630531,
+        "sampled_Z_mean": 0.22406005859375,
+        "successful_parent_draws": 3671,
+        "reference_mode_coverage": 0.6328125,
+        "reference_mode_probabilities_mean": [
+          0.7441577911376953,
+          0.2558419108390808
+        ],
+        "effective_mode_count_mean": 1.6083595752716064,
+        "mean_slot_entropy": 0.7631553411483765,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.6953125,
+          0.71484375
+        ],
+        "draws": 64
+      },
+      {
+        "step": 2499,
+        "train_loss": 0.7203319072723389,
+        "two_mode_ce": 0.8084323406219482,
+        "exact_Z_mean": 0.22528161108493805,
+        "exact_Z_min": 0.0425775945186615,
+        "sampled_Z_mean": 0.22601318359375,
+        "successful_parent_draws": 3703,
+        "reference_mode_coverage": 0.62890625,
+        "reference_mode_probabilities_mean": [
+          0.7379114627838135,
+          0.2620882987976074
+        ],
+        "effective_mode_count_mean": 1.6246695518493652,
+        "mean_slot_entropy": 0.762898325920105,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.69140625,
+          0.70703125
+        ],
+        "draws": 64
+      },
+      {
+        "step": 2749,
+        "train_loss": 0.7175077199935913,
+        "two_mode_ce": 0.8076882362365723,
+        "exact_Z_mean": 0.22942385077476501,
+        "exact_Z_min": 0.04457088187336922,
+        "sampled_Z_mean": 0.2314453125,
+        "successful_parent_draws": 3792,
+        "reference_mode_coverage": 0.609375,
+        "reference_mode_probabilities_mean": [
+          0.7474164366722107,
+          0.2525833249092102
+        ],
+        "effective_mode_count_mean": 1.6047983169555664,
+        "mean_slot_entropy": 0.7575939893722534,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.73828125,
+          0.70703125
+        ],
+        "draws": 64
+      },
+      {
+        "step": 2999,
+        "train_loss": 0.7174557447433472,
+        "two_mode_ce": 0.8066762685775757,
+        "exact_Z_mean": 0.2297568917274475,
+        "exact_Z_min": 0.04682226851582527,
+        "sampled_Z_mean": 0.2294921875,
+        "successful_parent_draws": 3760,
+        "reference_mode_coverage": 0.609375,
+        "reference_mode_probabilities_mean": [
+          0.7503399848937988,
+          0.2496597319841385
+        ],
+        "effective_mode_count_mean": 1.603749394416809,
+        "mean_slot_entropy": 0.7583049535751343,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.7109375,
+          0.71875
+        ],
+        "draws": 64
+      }
+    ],
+    "0.001": [
+      {
+        "step": -1,
+        "two_mode_ce": 3.724151611328125,
+        "exact_Z_mean": 0.08623820543289185,
+        "exact_Z_min": 2.751843908299634e-07,
+        "sampled_Z_mean": 0.0863037109375,
+        "successful_parent_draws": 1414,
+        "reference_mode_coverage": 0.203125,
+        "reference_mode_probabilities_mean": [
+          0.48883479833602905,
+          0.34850525856018066
+        ],
+        "effective_mode_count_mean": 1.2805368900299072,
+        "mean_slot_entropy": 0.6726405024528503,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.34375,
+          0.38671875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 249,
+        "train_loss": 0.8993449211120605,
+        "two_mode_ce": 0.9921113848686218,
+        "exact_Z_mean": 0.15762746334075928,
+        "exact_Z_min": 0.019282246008515358,
+        "sampled_Z_mean": 0.15435791015625,
+        "successful_parent_draws": 2529,
+        "reference_mode_coverage": 0.5703125,
+        "reference_mode_probabilities_mean": [
+          0.6570369005203247,
+          0.34294888377189636
+        ],
+        "effective_mode_count_mean": 1.6154298782348633,
+        "mean_slot_entropy": 0.9406363368034363,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.546875,
+          0.46484375
+        ],
+        "draws": 64
+      },
+      {
+        "step": 499,
+        "train_loss": 0.8633677363395691,
+        "two_mode_ce": 0.9464502334594727,
+        "exact_Z_mean": 0.18740491569042206,
+        "exact_Z_min": 0.012477495707571507,
+        "sampled_Z_mean": 0.1929931640625,
+        "successful_parent_draws": 3162,
+        "reference_mode_coverage": 0.51953125,
+        "reference_mode_probabilities_mean": [
+          0.7530105113983154,
+          0.24698181450366974
+        ],
+        "effective_mode_count_mean": 1.5489091873168945,
+        "mean_slot_entropy": 0.8300943374633789,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.73046875,
+          0.6171875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 749,
+        "train_loss": 0.7875819206237793,
+        "two_mode_ce": 0.8712112903594971,
+        "exact_Z_mean": 0.19957095384597778,
+        "exact_Z_min": 0.04588957875967026,
+        "sampled_Z_mean": 0.19671630859375,
+        "successful_parent_draws": 3223,
+        "reference_mode_coverage": 0.640625,
+        "reference_mode_probabilities_mean": [
+          0.7002456784248352,
+          0.2997514009475708
+        ],
+        "effective_mode_count_mean": 1.6476305723190308,
+        "mean_slot_entropy": 0.8222001791000366,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.61328125,
+          0.609375
+        ],
+        "draws": 64
+      },
+      {
+        "step": 999,
+        "train_loss": 0.7586719989776611,
+        "two_mode_ce": 0.8672337532043457,
+        "exact_Z_mean": 0.20280280709266663,
+        "exact_Z_min": 0.040460649877786636,
+        "sampled_Z_mean": 0.205078125,
+        "successful_parent_draws": 3360,
+        "reference_mode_coverage": 0.62890625,
+        "reference_mode_probabilities_mean": [
+          0.7156547904014587,
+          0.28434252738952637
+        ],
+        "effective_mode_count_mean": 1.6255064010620117,
+        "mean_slot_entropy": 0.8029278516769409,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.6953125,
+          0.5859375
+        ],
+        "draws": 64
+      },
+      {
+        "step": 1249,
+        "train_loss": 0.7475415468215942,
+        "two_mode_ce": 0.8295726776123047,
+        "exact_Z_mean": 0.22039742767810822,
+        "exact_Z_min": 0.04664827883243561,
+        "sampled_Z_mean": 0.21923828125,
+        "successful_parent_draws": 3592,
+        "reference_mode_coverage": 0.58203125,
+        "reference_mode_probabilities_mean": [
+          0.7530230283737183,
+          0.2469758689403534
+        ],
+        "effective_mode_count_mean": 1.6019619703292847,
+        "mean_slot_entropy": 0.7885828018188477,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.73046875,
+          0.66796875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 1499,
+        "train_loss": 0.7440342307090759,
+        "two_mode_ce": 0.8248197436332703,
+        "exact_Z_mean": 0.2217804491519928,
+        "exact_Z_min": 0.03827415406703949,
+        "sampled_Z_mean": 0.22650146484375,
+        "successful_parent_draws": 3711,
+        "reference_mode_coverage": 0.59765625,
+        "reference_mode_probabilities_mean": [
+          0.7289490103721619,
+          0.27104949951171875
+        ],
+        "effective_mode_count_mean": 1.6193583011627197,
+        "mean_slot_entropy": 0.7660567164421082,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.71875,
+          0.6171875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 1749,
+        "train_loss": 0.7311815023422241,
+        "two_mode_ce": 0.8199014663696289,
+        "exact_Z_mean": 0.22677405178546906,
+        "exact_Z_min": 0.04318317025899887,
+        "sampled_Z_mean": 0.22747802734375,
+        "successful_parent_draws": 3727,
+        "reference_mode_coverage": 0.59375,
+        "reference_mode_probabilities_mean": [
+          0.7272615432739258,
+          0.27273795008659363
+        ],
+        "effective_mode_count_mean": 1.6051766872406006,
+        "mean_slot_entropy": 0.7475236654281616,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.73828125,
+          0.65234375
+        ],
+        "draws": 64
+      },
+      {
+        "step": 1999,
+        "train_loss": 0.7189037203788757,
+        "two_mode_ce": 0.8056385517120361,
+        "exact_Z_mean": 0.2391943484544754,
+        "exact_Z_min": 0.05654982477426529,
+        "sampled_Z_mean": 0.243408203125,
+        "successful_parent_draws": 3988,
+        "reference_mode_coverage": 0.5078125,
+        "reference_mode_probabilities_mean": [
+          0.7673792243003845,
+          0.2326204478740692
+        ],
+        "effective_mode_count_mean": 1.5616347789764404,
+        "mean_slot_entropy": 0.740117073059082,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.7265625,
+          0.765625
+        ],
+        "draws": 64
+      },
+      {
+        "step": 2249,
+        "train_loss": 0.7101927995681763,
+        "two_mode_ce": 0.803438663482666,
+        "exact_Z_mean": 0.23443210124969482,
+        "exact_Z_min": 0.03439712896943092,
+        "sampled_Z_mean": 0.2301025390625,
+        "successful_parent_draws": 3770,
+        "reference_mode_coverage": 0.6171875,
+        "reference_mode_probabilities_mean": [
+          0.7384166717529297,
+          0.2615830898284912
+        ],
+        "effective_mode_count_mean": 1.6179823875427246,
+        "mean_slot_entropy": 0.7302426099777222,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.7578125,
+          0.66796875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 2499,
+        "train_loss": 0.710181474685669,
+        "two_mode_ce": 0.79970383644104,
+        "exact_Z_mean": 0.2387891709804535,
+        "exact_Z_min": 0.04070453718304634,
+        "sampled_Z_mean": 0.24127197265625,
+        "successful_parent_draws": 3953,
+        "reference_mode_coverage": 0.57421875,
+        "reference_mode_probabilities_mean": [
+          0.750463604927063,
+          0.2495361864566803
+        ],
+        "effective_mode_count_mean": 1.5961884260177612,
+        "mean_slot_entropy": 0.726129412651062,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.73828125,
+          0.703125
+        ],
+        "draws": 64
+      },
+      {
+        "step": 2749,
+        "train_loss": 0.7069384455680847,
+        "two_mode_ce": 0.7983304858207703,
+        "exact_Z_mean": 0.23788225650787354,
+        "exact_Z_min": 0.03799254819750786,
+        "sampled_Z_mean": 0.24066162109375,
+        "successful_parent_draws": 3943,
+        "reference_mode_coverage": 0.59765625,
+        "reference_mode_probabilities_mean": [
+          0.7458035945892334,
+          0.2541961967945099
+        ],
+        "effective_mode_count_mean": 1.6066306829452515,
+        "mean_slot_entropy": 0.7233880758285522,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.75390625,
+          0.7265625
+        ],
+        "draws": 64
+      },
+      {
+        "step": 2999,
+        "train_loss": 0.7063987255096436,
+        "two_mode_ce": 0.7975105047225952,
+        "exact_Z_mean": 0.23810139298439026,
+        "exact_Z_min": 0.037199851125478745,
+        "sampled_Z_mean": 0.23712158203125,
+        "successful_parent_draws": 3885,
+        "reference_mode_coverage": 0.609375,
+        "reference_mode_probabilities_mean": [
+          0.7444919347763062,
+          0.25550785660743713
+        ],
+        "effective_mode_count_mean": 1.6081080436706543,
+        "mean_slot_entropy": 0.7234505414962769,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.7421875,
+          0.72265625
+        ],
+        "draws": 64
+      }
+    ],
+    "0.003": [
+      {
+        "step": -1,
+        "two_mode_ce": 3.724151611328125,
+        "exact_Z_mean": 0.08623820543289185,
+        "exact_Z_min": 2.751843908299634e-07,
+        "sampled_Z_mean": 0.0863037109375,
+        "successful_parent_draws": 1414,
+        "reference_mode_coverage": 0.203125,
+        "reference_mode_probabilities_mean": [
+          0.48883479833602905,
+          0.34850525856018066
+        ],
+        "effective_mode_count_mean": 1.2805368900299072,
+        "mean_slot_entropy": 0.6726405024528503,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.34375,
+          0.38671875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 249,
+        "train_loss": 1.1200616359710693,
+        "two_mode_ce": 1.1593005657196045,
+        "exact_Z_mean": 0.14210401475429535,
+        "exact_Z_min": 0.01016724482178688,
+        "sampled_Z_mean": 0.1405029296875,
+        "successful_parent_draws": 2302,
+        "reference_mode_coverage": 0.45703125,
+        "reference_mode_probabilities_mean": [
+          0.6929948329925537,
+          0.3069918751716614
+        ],
+        "effective_mode_count_mean": 1.4937145709991455,
+        "mean_slot_entropy": 0.8490197658538818,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.66796875,
+          0.38671875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 499,
+        "train_loss": 0.9310522079467773,
+        "two_mode_ce": 0.9651496410369873,
+        "exact_Z_mean": 0.18673349916934967,
+        "exact_Z_min": 0.015254861675202847,
+        "sampled_Z_mean": 0.18939208984375,
+        "successful_parent_draws": 3103,
+        "reference_mode_coverage": 0.52734375,
+        "reference_mode_probabilities_mean": [
+          0.7320817708969116,
+          0.2678993344306946
+        ],
+        "effective_mode_count_mean": 1.5413206815719604,
+        "mean_slot_entropy": 0.8396667242050171,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.64453125,
+          0.50390625
+        ],
+        "draws": 64
+      },
+      {
+        "step": 749,
+        "train_loss": 0.8431320190429688,
+        "two_mode_ce": 0.9263188242912292,
+        "exact_Z_mean": 0.1957806497812271,
+        "exact_Z_min": 0.03394266963005066,
+        "sampled_Z_mean": 0.1937255859375,
+        "successful_parent_draws": 3174,
+        "reference_mode_coverage": 0.5,
+        "reference_mode_probabilities_mean": [
+          0.70731520652771,
+          0.29268231987953186
+        ],
+        "effective_mode_count_mean": 1.5450454950332642,
+        "mean_slot_entropy": 0.803619384765625,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.59375,
+          0.58984375
+        ],
+        "draws": 64
+      },
+      {
+        "step": 999,
+        "train_loss": 0.7883936762809753,
+        "two_mode_ce": 0.8804413676261902,
+        "exact_Z_mean": 0.2050108015537262,
+        "exact_Z_min": 0.022767730057239532,
+        "sampled_Z_mean": 0.20782470703125,
+        "successful_parent_draws": 3405,
+        "reference_mode_coverage": 0.57421875,
+        "reference_mode_probabilities_mean": [
+          0.7222644090652466,
+          0.2777336835861206
+        ],
+        "effective_mode_count_mean": 1.5945777893066406,
+        "mean_slot_entropy": 0.7975786924362183,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.61328125,
+          0.625
+        ],
+        "draws": 64
+      },
+      {
+        "step": 1249,
+        "train_loss": 0.7471081018447876,
+        "two_mode_ce": 0.8442362546920776,
+        "exact_Z_mean": 0.2171543538570404,
+        "exact_Z_min": 0.053400278091430664,
+        "sampled_Z_mean": 0.2135009765625,
+        "successful_parent_draws": 3498,
+        "reference_mode_coverage": 0.578125,
+        "reference_mode_probabilities_mean": [
+          0.7216639518737793,
+          0.2783343195915222
+        ],
+        "effective_mode_count_mean": 1.6067297458648682,
+        "mean_slot_entropy": 0.7790169715881348,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.6640625,
+          0.625
+        ],
+        "draws": 64
+      },
+      {
+        "step": 1499,
+        "train_loss": 0.7548527717590332,
+        "two_mode_ce": 0.8290938138961792,
+        "exact_Z_mean": 0.2095976173877716,
+        "exact_Z_min": 0.026093363761901855,
+        "sampled_Z_mean": 0.215087890625,
+        "successful_parent_draws": 3524,
+        "reference_mode_coverage": 0.69140625,
+        "reference_mode_probabilities_mean": [
+          0.7207359075546265,
+          0.2792632281780243
+        ],
+        "effective_mode_count_mean": 1.6638977527618408,
+        "mean_slot_entropy": 0.773493230342865,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.7109375,
+          0.56640625
+        ],
+        "draws": 64
+      },
+      {
+        "step": 1749,
+        "train_loss": 0.7329038977622986,
+        "two_mode_ce": 0.8162981867790222,
+        "exact_Z_mean": 0.21544045209884644,
+        "exact_Z_min": 0.04073714837431908,
+        "sampled_Z_mean": 0.216064453125,
+        "successful_parent_draws": 3540,
+        "reference_mode_coverage": 0.65234375,
+        "reference_mode_probabilities_mean": [
+          0.7124507427215576,
+          0.28754863142967224
+        ],
+        "effective_mode_count_mean": 1.67210853099823,
+        "mean_slot_entropy": 0.7593712210655212,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.74609375,
+          0.609375
+        ],
+        "draws": 64
+      },
+      {
+        "step": 1999,
+        "train_loss": 0.7248560190200806,
+        "two_mode_ce": 0.8108611106872559,
+        "exact_Z_mean": 0.23560388386249542,
+        "exact_Z_min": 0.053355444222688675,
+        "sampled_Z_mean": 0.24072265625,
+        "successful_parent_draws": 3944,
+        "reference_mode_coverage": 0.56640625,
+        "reference_mode_probabilities_mean": [
+          0.7511502504348755,
+          0.24884948134422302
+        ],
+        "effective_mode_count_mean": 1.5890694856643677,
+        "mean_slot_entropy": 0.740478515625,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.6640625,
+          0.765625
+        ],
+        "draws": 64
+      },
+      {
+        "step": 2249,
+        "train_loss": 0.7114772796630859,
+        "two_mode_ce": 0.8040932416915894,
+        "exact_Z_mean": 0.23693840205669403,
+        "exact_Z_min": 0.03512028604745865,
+        "sampled_Z_mean": 0.2332763671875,
+        "successful_parent_draws": 3822,
+        "reference_mode_coverage": 0.6171875,
+        "reference_mode_probabilities_mean": [
+          0.7413867712020874,
+          0.2586129903793335
+        ],
+        "effective_mode_count_mean": 1.6103761196136475,
+        "mean_slot_entropy": 0.7279860377311707,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.75,
+          0.671875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 2499,
+        "train_loss": 0.710211992263794,
+        "two_mode_ce": 0.7996556162834167,
+        "exact_Z_mean": 0.23769524693489075,
+        "exact_Z_min": 0.03854745998978615,
+        "sampled_Z_mean": 0.2396240234375,
+        "successful_parent_draws": 3926,
+        "reference_mode_coverage": 0.6171875,
+        "reference_mode_probabilities_mean": [
+          0.7444506883621216,
+          0.2555491626262665
+        ],
+        "effective_mode_count_mean": 1.6093504428863525,
+        "mean_slot_entropy": 0.720862627029419,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.73046875,
+          0.71875
+        ],
+        "draws": 64
+      },
+      {
+        "step": 2749,
+        "train_loss": 0.7056001424789429,
+        "two_mode_ce": 0.7994057536125183,
+        "exact_Z_mean": 0.23902854323387146,
+        "exact_Z_min": 0.03440990671515465,
+        "sampled_Z_mean": 0.24444580078125,
+        "successful_parent_draws": 4005,
+        "reference_mode_coverage": 0.60546875,
+        "reference_mode_probabilities_mean": [
+          0.7430862784385681,
+          0.25691357254981995
+        ],
+        "effective_mode_count_mean": 1.6079055070877075,
+        "mean_slot_entropy": 0.7140213847160339,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.76171875,
+          0.703125
+        ],
+        "draws": 64
+      },
+      {
+        "step": 2999,
+        "train_loss": 0.705636739730835,
+        "two_mode_ce": 0.7980747222900391,
+        "exact_Z_mean": 0.2391999512910843,
+        "exact_Z_min": 0.032652512192726135,
+        "sampled_Z_mean": 0.23675537109375,
+        "successful_parent_draws": 3879,
+        "reference_mode_coverage": 0.60546875,
+        "reference_mode_probabilities_mean": [
+          0.7442744374275208,
+          0.2557254731655121
+        ],
+        "effective_mode_count_mean": 1.6087135076522827,
+        "mean_slot_entropy": 0.7140538096427917,
+        "per_slot_greedy_mode1_accuracy": [
+          1.0,
+          0.74609375,
+          0.71484375
+        ],
+        "draws": 64
+      }
+    ]
+  },
+  "selected_lr": 0.003,
+  "v2_writer_ablation_dev_curve": [
+    {
+      "step": -1,
+      "two_mode_ce": 3.7236757278442383,
+      "exact_Z_mean": 0.08630228042602539,
+      "exact_Z_min": 2.7518203182808065e-07,
+      "sampled_Z_mean": 0.08636474609375,
+      "successful_parent_draws": 1415,
+      "reference_mode_coverage": 0.21484375,
+      "reference_mode_probabilities_mean": [
+        0.4874382019042969,
+        0.34950923919677734
+      ],
+      "effective_mode_count_mean": 1.2825168371200562,
+      "mean_slot_entropy": 0.6723982691764832,
+      "per_slot_greedy_mode1_accuracy": [
+        1.0,
+        0.34375,
+        0.38671875
+      ],
+      "draws": 64
+    },
+    {
+      "step": 249,
+      "train_loss": 1.2026082277297974,
+      "two_mode_ce": 1.208597183227539,
+      "exact_Z_mean": 0.0656394436955452,
+      "exact_Z_min": 0.011625774204730988,
+      "sampled_Z_mean": 0.06365966796875,
+      "successful_parent_draws": 1043,
+      "reference_mode_coverage": 0.9140625,
+      "reference_mode_probabilities_mean": [
+        0.6132713556289673,
+        0.38667362928390503
+      ],
+      "effective_mode_count_mean": 1.8498280048370361,
+      "mean_slot_entropy": 1.221802830696106,
+      "per_slot_greedy_mode1_accuracy": [
+        1.0,
+        0.3671875,
+        0.296875
+      ],
+      "draws": 64
+    },
+    {
+      "step": 499,
+      "train_loss": 1.1618105173110962,
+      "two_mode_ce": 1.1736159324645996,
+      "exact_Z_mean": 0.0717204362154007,
+      "exact_Z_min": 0.00985610019415617,
+      "sampled_Z_mean": 0.07000732421875,
+      "successful_parent_draws": 1147,
+      "reference_mode_coverage": 0.9375,
+      "reference_mode_probabilities_mean": [
+        0.6296391487121582,
+        0.37032702565193176
+      ],
+      "effective_mode_count_mean": 1.8380624055862427,
+      "mean_slot_entropy": 1.2208380699157715,
+      "per_slot_greedy_mode1_accuracy": [
+        1.0,
+        0.51171875,
+        0.40234375
+      ],
+      "draws": 64
+    },
+    {
+      "step": 749,
+      "train_loss": 1.1216351985931396,
+      "two_mode_ce": 1.1550016403198242,
+      "exact_Z_mean": 0.07607928663492203,
+      "exact_Z_min": 0.010567333549261093,
+      "sampled_Z_mean": 0.0745849609375,
+      "successful_parent_draws": 1222,
+      "reference_mode_coverage": 0.94921875,
+      "reference_mode_probabilities_mean": [
+        0.6315746903419495,
+        0.3683992624282837
+      ],
+      "effective_mode_count_mean": 1.8320255279541016,
+      "mean_slot_entropy": 1.20841383934021,
+      "per_slot_greedy_mode1_accuracy": [
+        1.0,
+        0.48828125,
+        0.41015625
+      ],
+      "draws": 64
+    },
+    {
+      "step": 999,
+      "train_loss": 1.1200125217437744,
+      "two_mode_ce": 1.1353158950805664,
+      "exact_Z_mean": 0.08136957883834839,
+      "exact_Z_min": 0.009805501438677311,
+      "sampled_Z_mean": 0.08544921875,
+      "successful_parent_draws": 1400,
+      "reference_mode_coverage": 0.9375,
+      "reference_mode_probabilities_mean": [
+        0.6551137566566467,
+        0.3448668122291565
+      ],
+      "effective_mode_count_mean": 1.8110677003860474,
+      "mean_slot_entropy": 1.198671817779541,
+      "per_slot_greedy_mode1_accuracy": [
+        1.0,
+        0.578125,
+        0.48046875
+      ],
+      "draws": 64
+    },
+    {
+      "step": 1249,
+      "train_loss": 1.1026642322540283,
+      "two_mode_ce": 1.1270419359207153,
+      "exact_Z_mean": 0.08452636003494263,
+      "exact_Z_min": 0.009427660144865513,
+      "sampled_Z_mean": 0.08355712890625,
+      "successful_parent_draws": 1369,
+      "reference_mode_coverage": 0.94140625,
+      "reference_mode_probabilities_mean": [
+        0.6481319665908813,
+        0.35184964537620544
+      ],
+      "effective_mode_count_mean": 1.8132264614105225,
+      "mean_slot_entropy": 1.1892337799072266,
+      "per_slot_greedy_mode1_accuracy": [
+        1.0,
+        0.5546875,
+        0.4453125
+      ],
+      "draws": 64
+    },
+    {
+      "step": 1499,
+      "train_loss": 1.1040997505187988,
+      "two_mode_ce": 1.1150104999542236,
+      "exact_Z_mean": 0.08784489333629608,
+      "exact_Z_min": 0.008090287446975708,
+      "sampled_Z_mean": 0.0902099609375,
+      "successful_parent_draws": 1478,
+      "reference_mode_coverage": 0.9296875,
+      "reference_mode_probabilities_mean": [
+        0.6606371402740479,
+        0.3393474817276001
+      ],
+      "effective_mode_count_mean": 1.7992063760757446,
+      "mean_slot_entropy": 1.1851084232330322,
+      "per_slot_greedy_mode1_accuracy": [
+        1.0,
+        0.58203125,
+        0.47265625
+      ],
+      "draws": 64
+    },
+    {
+      "step": 1749,
+      "train_loss": 1.079771637916565,
+      "two_mode_ce": 1.1115061044692993,
+      "exact_Z_mean": 0.08895586431026459,
+      "exact_Z_min": 0.0063423654064536095,
+      "sampled_Z_mean": 0.08917236328125,
+      "successful_parent_draws": 1461,
+      "reference_mode_coverage": 0.9296875,
+      "reference_mode_probabilities_mean": [
+        0.6568410992622375,
+        0.3431442379951477
+      ],
+      "effective_mode_count_mean": 1.805027723312378,
+      "mean_slot_entropy": 1.181150197982788,
+      "per_slot_greedy_mode1_accuracy": [
+        1.0,
+        0.55859375,
+        0.4453125
+      ],
+      "draws": 64
+    },
+    {
+      "step": 1999,
+      "train_loss": 1.0735377073287964,
+      "two_mode_ce": 1.1059989929199219,
+      "exact_Z_mean": 0.09031510353088379,
+      "exact_Z_min": 0.007831518538296223,
+      "sampled_Z_mean": 0.0899658203125,
+      "successful_parent_draws": 1474,
+      "reference_mode_coverage": 0.91015625,
+      "reference_mode_probabilities_mean": [
+        0.6569559574127197,
+        0.3430306315422058
+      ],
+      "effective_mode_count_mean": 1.8025234937667847,
+      "mean_slot_entropy": 1.1775319576263428,
+      "per_slot_greedy_mode1_accuracy": [
+        1.0,
+        0.58984375,
+        0.4765625
+      ],
+      "draws": 64
+    },
+    {
+      "step": 2249,
+      "train_loss": 1.047569990158081,
+      "two_mode_ce": 1.1002075672149658,
+      "exact_Z_mean": 0.09178581833839417,
+      "exact_Z_min": 0.008510268293321133,
+      "sampled_Z_mean": 0.08782958984375,
+      "successful_parent_draws": 1439,
+      "reference_mode_coverage": 0.92578125,
+      "reference_mode_probabilities_mean": [
+        0.6603125333786011,
+        0.3396747410297394
+      ],
+      "effective_mode_count_mean": 1.7997066974639893,
+      "mean_slot_entropy": 1.1761527061462402,
+      "per_slot_greedy_mode1_accuracy": [
+        1.0,
+        0.59765625,
+        0.45703125
+      ],
+      "draws": 64
+    },
+    {
+      "step": 2499,
+      "train_loss": 1.070167064666748,
+      "two_mode_ce": 1.0995057821273804,
+      "exact_Z_mean": 0.09196919202804565,
+      "exact_Z_min": 0.008462812751531601,
+      "sampled_Z_mean": 0.09100341796875,
+      "successful_parent_draws": 1491,
+      "reference_mode_coverage": 0.921875,
+      "reference_mode_probabilities_mean": [
+        0.6574316620826721,
+        0.34255585074424744
+      ],
+      "effective_mode_count_mean": 1.8032621145248413,
+      "mean_slot_entropy": 1.174536943435669,
+      "per_slot_greedy_mode1_accuracy": [
+        1.0,
+        0.578125,
+        0.4765625
+      ],
+      "draws": 64
+    },
+    {
+      "step": 2749,
+      "train_loss": 1.0649194717407227,
+      "two_mode_ce": 1.0990272760391235,
+      "exact_Z_mean": 0.09223315119743347,
+      "exact_Z_min": 0.007705396972596645,
+      "sampled_Z_mean": 0.09259033203125,
+      "successful_parent_draws": 1517,
+      "reference_mode_coverage": 0.921875,
+      "reference_mode_probabilities_mean": [
+        0.662854790687561,
+        0.33713287115097046
+      ],
+      "effective_mode_count_mean": 1.7984377145767212,
+      "mean_slot_entropy": 1.1743448972702026,
+      "per_slot_greedy_mode1_accuracy": [
+        1.0,
+        0.58203125,
+        0.484375
+      ],
+      "draws": 64
+    },
+    {
+      "step": 2999,
+      "train_loss": 1.0624046325683594,
+      "two_mode_ce": 1.0989125967025757,
+      "exact_Z_mean": 0.09230418503284454,
+      "exact_Z_min": 0.0075877271592617035,
+      "sampled_Z_mean": 0.09075927734375,
+      "successful_parent_draws": 1487,
+      "reference_mode_coverage": 0.9296875,
+      "reference_mode_probabilities_mean": [
+        0.6626365184783936,
+        0.3373510241508484
+      ],
+      "effective_mode_count_mean": 1.7976182699203491,
+      "mean_slot_entropy": 1.1743110418319702,
+      "per_slot_greedy_mode1_accuracy": [
+        1.0,
+        0.578125,
+        0.484375
+      ],
+      "draws": 64
+    }
+  ],
+  "sealed_audits": {
+    "101": {
+      "dev_curve": [
+        {
+          "step": -1,
+          "two_mode_ce": 3.724151611328125,
+          "exact_Z_mean": 0.08623820543289185,
+          "exact_Z_min": 2.751843908299634e-07,
+          "sampled_Z_mean": 0.0863037109375,
+          "successful_parent_draws": 1414,
+          "reference_mode_coverage": 0.203125,
+          "reference_mode_probabilities_mean": [
+            0.48883479833602905,
+            0.34850525856018066
+          ],
+          "effective_mode_count_mean": 1.2805368900299072,
+          "mean_slot_entropy": 0.6726405024528503,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.34375,
+            0.38671875
+          ],
+          "draws": 64
+        },
+        {
+          "step": 249,
+          "train_loss": 1.1200616359710693,
+          "two_mode_ce": 1.1593005657196045,
+          "exact_Z_mean": 0.14210401475429535,
+          "exact_Z_min": 0.01016724482178688,
+          "sampled_Z_mean": 0.1405029296875,
+          "successful_parent_draws": 2302,
+          "reference_mode_coverage": 0.45703125,
+          "reference_mode_probabilities_mean": [
+            0.6929948329925537,
+            0.3069918751716614
+          ],
+          "effective_mode_count_mean": 1.4937145709991455,
+          "mean_slot_entropy": 0.8490197658538818,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.66796875,
+            0.38671875
+          ],
+          "draws": 64
+        },
+        {
+          "step": 499,
+          "train_loss": 0.9310522079467773,
+          "two_mode_ce": 0.9651496410369873,
+          "exact_Z_mean": 0.18673349916934967,
+          "exact_Z_min": 0.015254861675202847,
+          "sampled_Z_mean": 0.18939208984375,
+          "successful_parent_draws": 3103,
+          "reference_mode_coverage": 0.52734375,
+          "reference_mode_probabilities_mean": [
+            0.7320817708969116,
+            0.2678993344306946
+          ],
+          "effective_mode_count_mean": 1.5413206815719604,
+          "mean_slot_entropy": 0.8396667242050171,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.64453125,
+            0.50390625
+          ],
+          "draws": 64
+        },
+        {
+          "step": 749,
+          "train_loss": 0.8431320190429688,
+          "two_mode_ce": 0.9263188242912292,
+          "exact_Z_mean": 0.1957806497812271,
+          "exact_Z_min": 0.03394266963005066,
+          "sampled_Z_mean": 0.1937255859375,
+          "successful_parent_draws": 3174,
+          "reference_mode_coverage": 0.5,
+          "reference_mode_probabilities_mean": [
+            0.70731520652771,
+            0.29268231987953186
+          ],
+          "effective_mode_count_mean": 1.5450454950332642,
+          "mean_slot_entropy": 0.803619384765625,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.59375,
+            0.58984375
+          ],
+          "draws": 64
+        },
+        {
+          "step": 999,
+          "train_loss": 0.7883936762809753,
+          "two_mode_ce": 0.8804413676261902,
+          "exact_Z_mean": 0.2050108015537262,
+          "exact_Z_min": 0.022767730057239532,
+          "sampled_Z_mean": 0.20782470703125,
+          "successful_parent_draws": 3405,
+          "reference_mode_coverage": 0.57421875,
+          "reference_mode_probabilities_mean": [
+            0.7222644090652466,
+            0.2777336835861206
+          ],
+          "effective_mode_count_mean": 1.5945777893066406,
+          "mean_slot_entropy": 0.7975786924362183,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.61328125,
+            0.625
+          ],
+          "draws": 64
+        },
+        {
+          "step": 1249,
+          "train_loss": 0.7471081018447876,
+          "two_mode_ce": 0.8442362546920776,
+          "exact_Z_mean": 0.2171543538570404,
+          "exact_Z_min": 0.053400278091430664,
+          "sampled_Z_mean": 0.2135009765625,
+          "successful_parent_draws": 3498,
+          "reference_mode_coverage": 0.578125,
+          "reference_mode_probabilities_mean": [
+            0.7216639518737793,
+            0.2783343195915222
+          ],
+          "effective_mode_count_mean": 1.6067297458648682,
+          "mean_slot_entropy": 0.7790169715881348,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.6640625,
+            0.625
+          ],
+          "draws": 64
+        },
+        {
+          "step": 1499,
+          "train_loss": 0.7548527717590332,
+          "two_mode_ce": 0.8290938138961792,
+          "exact_Z_mean": 0.2095976173877716,
+          "exact_Z_min": 0.026093363761901855,
+          "sampled_Z_mean": 0.215087890625,
+          "successful_parent_draws": 3524,
+          "reference_mode_coverage": 0.69140625,
+          "reference_mode_probabilities_mean": [
+            0.7207359075546265,
+            0.2792632281780243
+          ],
+          "effective_mode_count_mean": 1.6638977527618408,
+          "mean_slot_entropy": 0.773493230342865,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.7109375,
+            0.56640625
+          ],
+          "draws": 64
+        },
+        {
+          "step": 1749,
+          "train_loss": 0.7329038977622986,
+          "two_mode_ce": 0.8162981867790222,
+          "exact_Z_mean": 0.21544045209884644,
+          "exact_Z_min": 0.04073714837431908,
+          "sampled_Z_mean": 0.216064453125,
+          "successful_parent_draws": 3540,
+          "reference_mode_coverage": 0.65234375,
+          "reference_mode_probabilities_mean": [
+            0.7124507427215576,
+            0.28754863142967224
+          ],
+          "effective_mode_count_mean": 1.67210853099823,
+          "mean_slot_entropy": 0.7593712210655212,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.74609375,
+            0.609375
+          ],
+          "draws": 64
+        },
+        {
+          "step": 1999,
+          "train_loss": 0.7248560190200806,
+          "two_mode_ce": 0.8108611106872559,
+          "exact_Z_mean": 0.23560388386249542,
+          "exact_Z_min": 0.053355444222688675,
+          "sampled_Z_mean": 0.24072265625,
+          "successful_parent_draws": 3944,
+          "reference_mode_coverage": 0.56640625,
+          "reference_mode_probabilities_mean": [
+            0.7511502504348755,
+            0.24884948134422302
+          ],
+          "effective_mode_count_mean": 1.5890694856643677,
+          "mean_slot_entropy": 0.740478515625,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.6640625,
+            0.765625
+          ],
+          "draws": 64
+        },
+        {
+          "step": 2249,
+          "train_loss": 0.7114772796630859,
+          "two_mode_ce": 0.8040932416915894,
+          "exact_Z_mean": 0.23693840205669403,
+          "exact_Z_min": 0.03512028604745865,
+          "sampled_Z_mean": 0.2332763671875,
+          "successful_parent_draws": 3822,
+          "reference_mode_coverage": 0.6171875,
+          "reference_mode_probabilities_mean": [
+            0.7413867712020874,
+            0.2586129903793335
+          ],
+          "effective_mode_count_mean": 1.6103761196136475,
+          "mean_slot_entropy": 0.7279860377311707,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.75,
+            0.671875
+          ],
+          "draws": 64
+        },
+        {
+          "step": 2499,
+          "train_loss": 0.710211992263794,
+          "two_mode_ce": 0.7996556162834167,
+          "exact_Z_mean": 0.23769524693489075,
+          "exact_Z_min": 0.03854745998978615,
+          "sampled_Z_mean": 0.2396240234375,
+          "successful_parent_draws": 3926,
+          "reference_mode_coverage": 0.6171875,
+          "reference_mode_probabilities_mean": [
+            0.7444506883621216,
+            0.2555491626262665
+          ],
+          "effective_mode_count_mean": 1.6093504428863525,
+          "mean_slot_entropy": 0.720862627029419,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.73046875,
+            0.71875
+          ],
+          "draws": 64
+        },
+        {
+          "step": 2749,
+          "train_loss": 0.7056001424789429,
+          "two_mode_ce": 0.7994057536125183,
+          "exact_Z_mean": 0.23902854323387146,
+          "exact_Z_min": 0.03440990671515465,
+          "sampled_Z_mean": 0.24444580078125,
+          "successful_parent_draws": 4005,
+          "reference_mode_coverage": 0.60546875,
+          "reference_mode_probabilities_mean": [
+            0.7430862784385681,
+            0.25691357254981995
+          ],
+          "effective_mode_count_mean": 1.6079055070877075,
+          "mean_slot_entropy": 0.7140213847160339,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.76171875,
+            0.703125
+          ],
+          "draws": 64
+        },
+        {
+          "step": 2999,
+          "train_loss": 0.705636739730835,
+          "two_mode_ce": 0.7980747222900391,
+          "exact_Z_mean": 0.2391999512910843,
+          "exact_Z_min": 0.032652512192726135,
+          "sampled_Z_mean": 0.23675537109375,
+          "successful_parent_draws": 3879,
+          "reference_mode_coverage": 0.60546875,
+          "reference_mode_probabilities_mean": [
+            0.7442744374275208,
+            0.2557254731655121
+          ],
+          "effective_mode_count_mean": 1.6087135076522827,
+          "mean_slot_entropy": 0.7140538096427917,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.74609375,
+            0.71484375
+          ],
+          "draws": 64
+        }
+      ],
+      "checkpoint": "/jfs/liuhanzuo/cot-research/v3/writer-rwteacher/writer-seed101.pt",
+      "sealed9000": {
+        "metrics": {
+          "two_mode_ce": 0.8105170130729675,
+          "exact_Z_mean": 0.2445022463798523,
+          "exact_Z_min": 0.0021739460062235594,
+          "sampled_Z_mean": 0.24627685546875,
+          "successful_parent_draws": 8070,
+          "reference_mode_coverage": 0.623046875,
+          "reference_mode_probabilities_mean": [
+            0.7128410339355469,
+            0.28712862730026245
+          ],
+          "effective_mode_count_mean": 1.6231690645217896,
+          "mean_slot_entropy": 0.7237409353256226,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.744140625,
+            0.642578125
+          ],
+          "draws": 64
+        },
+        "checks": {
+          "exact_Z_mean": true,
+          "reference_mode_coverage": false,
+          "effective_mode_count_mean": true,
+          "mean_slot_entropy": true,
+          "successful_parent_draws": true
+        },
+        "passed": false
+      },
+      "sealed19000": {
+        "metrics": {
+          "two_mode_ce": 0.8121291399002075,
+          "exact_Z_mean": 0.24107924103736877,
+          "exact_Z_min": 0.0037726431619375944,
+          "sampled_Z_mean": 0.24615478515625,
+          "successful_parent_draws": 8066,
+          "reference_mode_coverage": 0.64453125,
+          "reference_mode_probabilities_mean": [
+            0.6963791847229004,
+            0.3035980761051178
+          ],
+          "effective_mode_count_mean": 1.6305062770843506,
+          "mean_slot_entropy": 0.7310532331466675,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.705078125,
+            0.6328125
+          ],
+          "draws": 64
+        },
+        "checks": {
+          "exact_Z_mean": true,
+          "reference_mode_coverage": false,
+          "effective_mode_count_mean": true,
+          "mean_slot_entropy": true,
+          "successful_parent_draws": true
+        },
+        "passed": false
+      }
+    },
+    "202": {
+      "dev_curve": [
+        {
+          "step": -1,
+          "two_mode_ce": 3.724151611328125,
+          "exact_Z_mean": 0.08623820543289185,
+          "exact_Z_min": 2.751843908299634e-07,
+          "sampled_Z_mean": 0.083984375,
+          "successful_parent_draws": 1376,
+          "reference_mode_coverage": 0.203125,
+          "reference_mode_probabilities_mean": [
+            0.48883479833602905,
+            0.34850525856018066
+          ],
+          "effective_mode_count_mean": 1.2805368900299072,
+          "mean_slot_entropy": 0.6726405024528503,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.34375,
+            0.38671875
+          ],
+          "draws": 64
+        },
+        {
+          "step": 249,
+          "train_loss": 0.9955549240112305,
+          "two_mode_ce": 1.0914483070373535,
+          "exact_Z_mean": 0.1525886207818985,
+          "exact_Z_min": 0.007048561237752438,
+          "sampled_Z_mean": 0.15576171875,
+          "successful_parent_draws": 2552,
+          "reference_mode_coverage": 0.51953125,
+          "reference_mode_probabilities_mean": [
+            0.6501158475875854,
+            0.34986552596092224
+          ],
+          "effective_mode_count_mean": 1.544952392578125,
+          "mean_slot_entropy": 0.8833214044570923,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.62109375,
+            0.4140625
+          ],
+          "draws": 64
+        },
+        {
+          "step": 499,
+          "train_loss": 0.9219595789909363,
+          "two_mode_ce": 0.9677414894104004,
+          "exact_Z_mean": 0.18941210210323334,
+          "exact_Z_min": 0.01576988771557808,
+          "sampled_Z_mean": 0.19158935546875,
+          "successful_parent_draws": 3139,
+          "reference_mode_coverage": 0.50390625,
+          "reference_mode_probabilities_mean": [
+            0.6918399333953857,
+            0.3081493079662323
+          ],
+          "effective_mode_count_mean": 1.535291075706482,
+          "mean_slot_entropy": 0.8342210650444031,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.5078125,
+            0.61328125
+          ],
+          "draws": 64
+        },
+        {
+          "step": 749,
+          "train_loss": 0.8242299556732178,
+          "two_mode_ce": 0.9068548679351807,
+          "exact_Z_mean": 0.20167073607444763,
+          "exact_Z_min": 0.024636605754494667,
+          "sampled_Z_mean": 0.20458984375,
+          "successful_parent_draws": 3352,
+          "reference_mode_coverage": 0.46484375,
+          "reference_mode_probabilities_mean": [
+            0.7234646081924438,
+            0.2765304148197174
+          ],
+          "effective_mode_count_mean": 1.5406936407089233,
+          "mean_slot_entropy": 0.8300786018371582,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.69921875,
+            0.578125
+          ],
+          "draws": 64
+        },
+        {
+          "step": 999,
+          "train_loss": 0.7982549071311951,
+          "two_mode_ce": 0.877071738243103,
+          "exact_Z_mean": 0.20329704880714417,
+          "exact_Z_min": 0.03541868180036545,
+          "sampled_Z_mean": 0.20526123046875,
+          "successful_parent_draws": 3363,
+          "reference_mode_coverage": 0.5859375,
+          "reference_mode_probabilities_mean": [
+            0.7115669250488281,
+            0.2884312570095062
+          ],
+          "effective_mode_count_mean": 1.6004359722137451,
+          "mean_slot_entropy": 0.7964808344841003,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.68359375,
+            0.578125
+          ],
+          "draws": 64
+        },
+        {
+          "step": 1249,
+          "train_loss": 0.7697962522506714,
+          "two_mode_ce": 0.8567735552787781,
+          "exact_Z_mean": 0.21980708837509155,
+          "exact_Z_min": 0.057072803378105164,
+          "sampled_Z_mean": 0.22039794921875,
+          "successful_parent_draws": 3611,
+          "reference_mode_coverage": 0.5,
+          "reference_mode_probabilities_mean": [
+            0.7677611112594604,
+            0.2322372943162918
+          ],
+          "effective_mode_count_mean": 1.5575416088104248,
+          "mean_slot_entropy": 0.7759650945663452,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.7265625,
+            0.60546875
+          ],
+          "draws": 64
+        },
+        {
+          "step": 1499,
+          "train_loss": 0.7563702464103699,
+          "two_mode_ce": 0.8538373708724976,
+          "exact_Z_mean": 0.20321068167686462,
+          "exact_Z_min": 0.03194763511419296,
+          "sampled_Z_mean": 0.206787109375,
+          "successful_parent_draws": 3388,
+          "reference_mode_coverage": 0.6796875,
+          "reference_mode_probabilities_mean": [
+            0.6702673435211182,
+            0.32973170280456543
+          ],
+          "effective_mode_count_mean": 1.6767269372940063,
+          "mean_slot_entropy": 0.7694166898727417,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.57421875,
+            0.58984375
+          ],
+          "draws": 64
+        },
+        {
+          "step": 1749,
+          "train_loss": 0.7393008470535278,
+          "two_mode_ce": 0.815597653388977,
+          "exact_Z_mean": 0.23926375806331635,
+          "exact_Z_min": 0.04522249847650528,
+          "sampled_Z_mean": 0.240966796875,
+          "successful_parent_draws": 3948,
+          "reference_mode_coverage": 0.52734375,
+          "reference_mode_probabilities_mean": [
+            0.7617769241333008,
+            0.23822233080863953
+          ],
+          "effective_mode_count_mean": 1.5549349784851074,
+          "mean_slot_entropy": 0.7490921020507812,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.7734375,
+            0.72265625
+          ],
+          "draws": 64
+        },
+        {
+          "step": 1999,
+          "train_loss": 0.724999189376831,
+          "two_mode_ce": 0.8064697980880737,
+          "exact_Z_mean": 0.22984784841537476,
+          "exact_Z_min": 0.04707163944840431,
+          "sampled_Z_mean": 0.22686767578125,
+          "successful_parent_draws": 3717,
+          "reference_mode_coverage": 0.58984375,
+          "reference_mode_probabilities_mean": [
+            0.7328377962112427,
+            0.26716184616088867
+          ],
+          "effective_mode_count_mean": 1.6170003414154053,
+          "mean_slot_entropy": 0.7429463267326355,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.73046875,
+            0.69140625
+          ],
+          "draws": 64
+        },
+        {
+          "step": 2249,
+          "train_loss": 0.7106480002403259,
+          "two_mode_ce": 0.8037600517272949,
+          "exact_Z_mean": 0.23773601651191711,
+          "exact_Z_min": 0.043348029255867004,
+          "sampled_Z_mean": 0.2437744140625,
+          "successful_parent_draws": 3994,
+          "reference_mode_coverage": 0.59375,
+          "reference_mode_probabilities_mean": [
+            0.7508397698402405,
+            0.24915996193885803
+          ],
+          "effective_mode_count_mean": 1.5958044528961182,
+          "mean_slot_entropy": 0.7260515093803406,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.73046875,
+            0.734375
+          ],
+          "draws": 64
+        },
+        {
+          "step": 2499,
+          "train_loss": 0.7085029482841492,
+          "two_mode_ce": 0.8029500842094421,
+          "exact_Z_mean": 0.23945626616477966,
+          "exact_Z_min": 0.04022188484668732,
+          "sampled_Z_mean": 0.23297119140625,
+          "successful_parent_draws": 3817,
+          "reference_mode_coverage": 0.58984375,
+          "reference_mode_probabilities_mean": [
+            0.7507129907608032,
+            0.24928683042526245
+          ],
+          "effective_mode_count_mean": 1.5945675373077393,
+          "mean_slot_entropy": 0.717690646648407,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.7421875,
+            0.70703125
+          ],
+          "draws": 64
+        },
+        {
+          "step": 2749,
+          "train_loss": 0.7040309309959412,
+          "two_mode_ce": 0.8008167147636414,
+          "exact_Z_mean": 0.24012795090675354,
+          "exact_Z_min": 0.0370899960398674,
+          "sampled_Z_mean": 0.24395751953125,
+          "successful_parent_draws": 3997,
+          "reference_mode_coverage": 0.5859375,
+          "reference_mode_probabilities_mean": [
+            0.747037947177887,
+            0.2529619336128235
+          ],
+          "effective_mode_count_mean": 1.59932279586792,
+          "mean_slot_entropy": 0.7145072817802429,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.75390625,
+            0.6875
+          ],
+          "draws": 64
+        },
+        {
+          "step": 2999,
+          "train_loss": 0.7066577672958374,
+          "two_mode_ce": 0.8011085391044617,
+          "exact_Z_mean": 0.23887787759304047,
+          "exact_Z_min": 0.034678854048252106,
+          "sampled_Z_mean": 0.23760986328125,
+          "successful_parent_draws": 3893,
+          "reference_mode_coverage": 0.609375,
+          "reference_mode_probabilities_mean": [
+            0.7454827427864075,
+            0.2545171082019806
+          ],
+          "effective_mode_count_mean": 1.6063246726989746,
+          "mean_slot_entropy": 0.7138949632644653,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.75390625,
+            0.70703125
+          ],
+          "draws": 64
+        }
+      ],
+      "checkpoint": "/jfs/liuhanzuo/cot-research/v3/writer-rwteacher/writer-seed202.pt",
+      "sealed9000": {
+        "metrics": {
+          "two_mode_ce": 0.8107341527938843,
+          "exact_Z_mean": 0.24481847882270813,
+          "exact_Z_min": 0.0022512490395456553,
+          "sampled_Z_mean": 0.24267578125,
+          "successful_parent_draws": 7952,
+          "reference_mode_coverage": 0.623046875,
+          "reference_mode_probabilities_mean": [
+            0.7150586843490601,
+            0.28491467237472534
+          ],
+          "effective_mode_count_mean": 1.6209790706634521,
+          "mean_slot_entropy": 0.7241606712341309,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.75390625,
+            0.6328125
+          ],
+          "draws": 64
+        },
+        "checks": {
+          "exact_Z_mean": true,
+          "reference_mode_coverage": false,
+          "effective_mode_count_mean": true,
+          "mean_slot_entropy": true,
+          "successful_parent_draws": true
+        },
+        "passed": false
+      },
+      "sealed19000": {
+        "metrics": {
+          "two_mode_ce": 0.8129813075065613,
+          "exact_Z_mean": 0.2398589551448822,
+          "exact_Z_min": 0.002884268295019865,
+          "sampled_Z_mean": 0.242919921875,
+          "successful_parent_draws": 7960,
+          "reference_mode_coverage": 0.638671875,
+          "reference_mode_probabilities_mean": [
+            0.6923481225967407,
+            0.30762749910354614
+          ],
+          "effective_mode_count_mean": 1.6323524713516235,
+          "mean_slot_entropy": 0.732327938079834,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.70703125,
+            0.623046875
+          ],
+          "draws": 64
+        },
+        "checks": {
+          "exact_Z_mean": true,
+          "reference_mode_coverage": false,
+          "effective_mode_count_mean": true,
+          "mean_slot_entropy": true,
+          "successful_parent_draws": true
+        },
+        "passed": false
+      }
+    },
+    "303": {
+      "dev_curve": [
+        {
+          "step": -1,
+          "two_mode_ce": 3.724151611328125,
+          "exact_Z_mean": 0.08623820543289185,
+          "exact_Z_min": 2.751843908299634e-07,
+          "sampled_Z_mean": 0.08660888671875,
+          "successful_parent_draws": 1419,
+          "reference_mode_coverage": 0.203125,
+          "reference_mode_probabilities_mean": [
+            0.48883479833602905,
+            0.34850525856018066
+          ],
+          "effective_mode_count_mean": 1.2805368900299072,
+          "mean_slot_entropy": 0.6726405024528503,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.34375,
+            0.38671875
+          ],
+          "draws": 64
+        },
+        {
+          "step": 249,
+          "train_loss": 1.1219197511672974,
+          "two_mode_ce": 1.1128870248794556,
+          "exact_Z_mean": 0.1429750770330429,
+          "exact_Z_min": 0.00635395897552371,
+          "sampled_Z_mean": 0.144287109375,
+          "successful_parent_draws": 2364,
+          "reference_mode_coverage": 0.41015625,
+          "reference_mode_probabilities_mean": [
+            0.6597679853439331,
+            0.3401980400085449
+          ],
+          "effective_mode_count_mean": 1.512868881225586,
+          "mean_slot_entropy": 0.879941463470459,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.640625,
+            0.3515625
+          ],
+          "draws": 64
+        },
+        {
+          "step": 499,
+          "train_loss": 0.8957589864730835,
+          "two_mode_ce": 1.0001403093338013,
+          "exact_Z_mean": 0.16288705170154572,
+          "exact_Z_min": 0.01761016622185707,
+          "sampled_Z_mean": 0.16259765625,
+          "successful_parent_draws": 2664,
+          "reference_mode_coverage": 0.59765625,
+          "reference_mode_probabilities_mean": [
+            0.6299000978469849,
+            0.37007883191108704
+          ],
+          "effective_mode_count_mean": 1.6101300716400146,
+          "mean_slot_entropy": 0.8753511309623718,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.58203125,
+            0.3671875
+          ],
+          "draws": 64
+        },
+        {
+          "step": 749,
+          "train_loss": 0.8455418944358826,
+          "two_mode_ce": 0.9895962476730347,
+          "exact_Z_mean": 0.18402016162872314,
+          "exact_Z_min": 0.011560328304767609,
+          "sampled_Z_mean": 0.18804931640625,
+          "successful_parent_draws": 3081,
+          "reference_mode_coverage": 0.5234375,
+          "reference_mode_probabilities_mean": [
+            0.7054272890090942,
+            0.2945672571659088
+          ],
+          "effective_mode_count_mean": 1.5504992008209229,
+          "mean_slot_entropy": 0.8189725279808044,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.625,
+            0.5
+          ],
+          "draws": 64
+        },
+        {
+          "step": 999,
+          "train_loss": 0.7943434715270996,
+          "two_mode_ce": 0.8618776202201843,
+          "exact_Z_mean": 0.21387216448783875,
+          "exact_Z_min": 0.04946071654558182,
+          "sampled_Z_mean": 0.21075439453125,
+          "successful_parent_draws": 3453,
+          "reference_mode_coverage": 0.5234375,
+          "reference_mode_probabilities_mean": [
+            0.7505898475646973,
+            0.2494087517261505
+          ],
+          "effective_mode_count_mean": 1.5495271682739258,
+          "mean_slot_entropy": 0.8084704279899597,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.7265625,
+            0.671875
+          ],
+          "draws": 64
+        },
+        {
+          "step": 1249,
+          "train_loss": 0.7747379541397095,
+          "two_mode_ce": 0.8570655584335327,
+          "exact_Z_mean": 0.21978574991226196,
+          "exact_Z_min": 0.03300280123949051,
+          "sampled_Z_mean": 0.2181396484375,
+          "successful_parent_draws": 3574,
+          "reference_mode_coverage": 0.4921875,
+          "reference_mode_probabilities_mean": [
+            0.7607119679450989,
+            0.23928727209568024
+          ],
+          "effective_mode_count_mean": 1.5675029754638672,
+          "mean_slot_entropy": 0.7770998477935791,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.68359375,
+            0.66015625
+          ],
+          "draws": 64
+        },
+        {
+          "step": 1499,
+          "train_loss": 0.7414349317550659,
+          "two_mode_ce": 0.837641179561615,
+          "exact_Z_mean": 0.2146150916814804,
+          "exact_Z_min": 0.030047772452235222,
+          "sampled_Z_mean": 0.21563720703125,
+          "successful_parent_draws": 3533,
+          "reference_mode_coverage": 0.66015625,
+          "reference_mode_probabilities_mean": [
+            0.6814678311347961,
+            0.3185313045978546
+          ],
+          "effective_mode_count_mean": 1.6488585472106934,
+          "mean_slot_entropy": 0.7737830877304077,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.6015625,
+            0.62109375
+          ],
+          "draws": 64
+        },
+        {
+          "step": 1749,
+          "train_loss": 0.7326900959014893,
+          "two_mode_ce": 0.8325850367546082,
+          "exact_Z_mean": 0.23123611509799957,
+          "exact_Z_min": 0.04895072430372238,
+          "sampled_Z_mean": 0.2308349609375,
+          "successful_parent_draws": 3782,
+          "reference_mode_coverage": 0.5390625,
+          "reference_mode_probabilities_mean": [
+            0.7397342324256897,
+            0.2602653205394745
+          ],
+          "effective_mode_count_mean": 1.5811221599578857,
+          "mean_slot_entropy": 0.7391489744186401,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.59375,
+            0.7421875
+          ],
+          "draws": 64
+        },
+        {
+          "step": 1999,
+          "train_loss": 0.7189602255821228,
+          "two_mode_ce": 0.8096691966056824,
+          "exact_Z_mean": 0.23270326852798462,
+          "exact_Z_min": 0.058223746716976166,
+          "sampled_Z_mean": 0.23492431640625,
+          "successful_parent_draws": 3849,
+          "reference_mode_coverage": 0.59765625,
+          "reference_mode_probabilities_mean": [
+            0.7350892424583435,
+            0.26491039991378784
+          ],
+          "effective_mode_count_mean": 1.6121867895126343,
+          "mean_slot_entropy": 0.7385722398757935,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.72265625,
+            0.64453125
+          ],
+          "draws": 64
+        },
+        {
+          "step": 2249,
+          "train_loss": 0.7093769907951355,
+          "two_mode_ce": 0.8006743788719177,
+          "exact_Z_mean": 0.2348739206790924,
+          "exact_Z_min": 0.040865153074264526,
+          "sampled_Z_mean": 0.2352294921875,
+          "successful_parent_draws": 3854,
+          "reference_mode_coverage": 0.59765625,
+          "reference_mode_probabilities_mean": [
+            0.7435504794120789,
+            0.25644922256469727
+          ],
+          "effective_mode_count_mean": 1.6148719787597656,
+          "mean_slot_entropy": 0.7302586436271667,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.71875,
+            0.6953125
+          ],
+          "draws": 64
+        },
+        {
+          "step": 2499,
+          "train_loss": 0.7069320678710938,
+          "two_mode_ce": 0.8017204999923706,
+          "exact_Z_mean": 0.23773875832557678,
+          "exact_Z_min": 0.03557157143950462,
+          "sampled_Z_mean": 0.23638916015625,
+          "successful_parent_draws": 3873,
+          "reference_mode_coverage": 0.6015625,
+          "reference_mode_probabilities_mean": [
+            0.7407289743423462,
+            0.25927087664604187
+          ],
+          "effective_mode_count_mean": 1.6096240282058716,
+          "mean_slot_entropy": 0.7172993421554565,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.73046875,
+            0.6875
+          ],
+          "draws": 64
+        },
+        {
+          "step": 2749,
+          "train_loss": 0.7049093246459961,
+          "two_mode_ce": 0.7994851469993591,
+          "exact_Z_mean": 0.23684172332286835,
+          "exact_Z_min": 0.0325290821492672,
+          "sampled_Z_mean": 0.236328125,
+          "successful_parent_draws": 3872,
+          "reference_mode_coverage": 0.6171875,
+          "reference_mode_probabilities_mean": [
+            0.740644097328186,
+            0.25935572385787964
+          ],
+          "effective_mode_count_mean": 1.6229149103164673,
+          "mean_slot_entropy": 0.7159110307693481,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.7578125,
+            0.69140625
+          ],
+          "draws": 64
+        },
+        {
+          "step": 2999,
+          "train_loss": 0.6996158957481384,
+          "two_mode_ce": 0.7986370921134949,
+          "exact_Z_mean": 0.2397807538509369,
+          "exact_Z_min": 0.03083590790629387,
+          "sampled_Z_mean": 0.2403564453125,
+          "successful_parent_draws": 3938,
+          "reference_mode_coverage": 0.609375,
+          "reference_mode_probabilities_mean": [
+            0.7448806166648865,
+            0.2551192045211792
+          ],
+          "effective_mode_count_mean": 1.6094131469726562,
+          "mean_slot_entropy": 0.7130901217460632,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.76171875,
+            0.71484375
+          ],
+          "draws": 64
+        }
+      ],
+      "checkpoint": "/jfs/liuhanzuo/cot-research/v3/writer-rwteacher/writer-seed303.pt",
+      "sealed9000": {
+        "metrics": {
+          "two_mode_ce": 0.8086597323417664,
+          "exact_Z_mean": 0.2458883821964264,
+          "exact_Z_min": 0.0022622738033533096,
+          "sampled_Z_mean": 0.246337890625,
+          "successful_parent_draws": 8072,
+          "reference_mode_coverage": 0.607421875,
+          "reference_mode_probabilities_mean": [
+            0.7146514654159546,
+            0.2853105962276459
+          ],
+          "effective_mode_count_mean": 1.6195290088653564,
+          "mean_slot_entropy": 0.7230555415153503,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.748046875,
+            0.63671875
+          ],
+          "draws": 64
+        },
+        "checks": {
+          "exact_Z_mean": true,
+          "reference_mode_coverage": false,
+          "effective_mode_count_mean": true,
+          "mean_slot_entropy": true,
+          "successful_parent_draws": true
+        },
+        "passed": false
+      },
+      "sealed19000": {
+        "metrics": {
+          "two_mode_ce": 0.8111414313316345,
+          "exact_Z_mean": 0.24141696095466614,
+          "exact_Z_min": 0.004058738239109516,
+          "sampled_Z_mean": 0.242828369140625,
+          "successful_parent_draws": 7957,
+          "reference_mode_coverage": 0.64453125,
+          "reference_mode_probabilities_mean": [
+            0.6970655918121338,
+            0.3029059171676636
+          ],
+          "effective_mode_count_mean": 1.6315829753875732,
+          "mean_slot_entropy": 0.7306424975395203,
+          "per_slot_greedy_mode1_accuracy": [
+            1.0,
+            0.716796875,
+            0.650390625
+          ],
+          "draws": 64
+        },
+        "checks": {
+          "exact_Z_mean": true,
+          "reference_mode_coverage": false,
+          "effective_mode_count_mean": true,
+          "mean_slot_entropy": true,
+          "successful_parent_draws": true
+        },
+        "passed": false
+      }
+    }
+  },
+  "writer_stage_gate_passed": false,
+  "elapsed_seconds": 138.71104570600437
+}

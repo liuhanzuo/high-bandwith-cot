@@ -1,0 +1,632 @@
+{
+ "args": {
+  "model": "/jfs/hf/Qwen/Qwen3-8B",
+  "k": 8,
+  "traces": "/jfs/liuhanzuo/cot-research/gsm8k/qwen3-8b-nothink-train.jsonl",
+  "test": "/jfs/liuhanzuo/datasets/gsm8k/test.jsonl",
+  "output_dir": "/jfs/liuhanzuo/cot-research/gsm8k/blocks-serial-k8",
+  "epochs": 2.0,
+  "batch_size": 16,
+  "lora_rank": 64,
+  "adapter_rank": 64,
+  "lora_lr": 0.0002,
+  "adapter_lr": 0.001,
+  "max_train": null,
+  "max_steps": null,
+  "eval_limit": null,
+  "eval_batch_size": 64,
+  "max_new_tokens": 512,
+  "eval_before": false,
+  "seed": 0,
+  "writer": "serial",
+  "serial_rank": 256,
+  "format": "standard"
+ },
+ "train_examples": 7026,
+ "mean_completion_tokens": 255.8808710503843,
+ "history": [
+  {
+   "step": 0,
+   "loss": 10.500606536865234,
+   "lora_grad_norm": 9.015373229980469,
+   "adapter_grad_norm": 2.3273332118988037
+  },
+  {
+   "step": 10,
+   "loss": 5.700483322143555,
+   "lora_grad_norm": 1.5154401063919067,
+   "adapter_grad_norm": 0.543345034122467
+  },
+  {
+   "step": 20,
+   "loss": 3.9943978786468506,
+   "lora_grad_norm": 1.0492217540740967,
+   "adapter_grad_norm": 0.9381635189056396
+  },
+  {
+   "step": 30,
+   "loss": 3.186751127243042,
+   "lora_grad_norm": 0.6594972014427185,
+   "adapter_grad_norm": 0.5814193487167358
+  },
+  {
+   "step": 40,
+   "loss": 2.974670171737671,
+   "lora_grad_norm": 0.6819337606430054,
+   "adapter_grad_norm": 0.6045104265213013
+  },
+  {
+   "step": 50,
+   "loss": 2.7441887855529785,
+   "lora_grad_norm": 0.8528968691825867,
+   "adapter_grad_norm": 1.5082807540893555
+  },
+  {
+   "step": 60,
+   "loss": 2.3562867641448975,
+   "lora_grad_norm": 0.9510166049003601,
+   "adapter_grad_norm": 4.147099018096924
+  },
+  {
+   "step": 70,
+   "loss": 2.4306294918060303,
+   "lora_grad_norm": 0.6670310497283936,
+   "adapter_grad_norm": 0.606004536151886
+  },
+  {
+   "step": 80,
+   "loss": 2.4680092334747314,
+   "lora_grad_norm": 0.6803826093673706,
+   "adapter_grad_norm": 0.7152891755104065
+  },
+  {
+   "step": 90,
+   "loss": 2.103133201599121,
+   "lora_grad_norm": 0.6808413863182068,
+   "adapter_grad_norm": 0.9333946108818054
+  },
+  {
+   "step": 100,
+   "loss": 2.246922731399536,
+   "lora_grad_norm": 0.7564891576766968,
+   "adapter_grad_norm": 0.6750601530075073
+  },
+  {
+   "step": 110,
+   "loss": 2.0297439098358154,
+   "lora_grad_norm": 0.6322046518325806,
+   "adapter_grad_norm": 0.8506569266319275
+  },
+  {
+   "step": 120,
+   "loss": 1.917702555656433,
+   "lora_grad_norm": 0.5826770067214966,
+   "adapter_grad_norm": 0.49466514587402344
+  },
+  {
+   "step": 130,
+   "loss": 2.1465213298797607,
+   "lora_grad_norm": 0.5937627553939819,
+   "adapter_grad_norm": 0.5190168023109436
+  },
+  {
+   "step": 140,
+   "loss": 1.901329517364502,
+   "lora_grad_norm": 0.5738015174865723,
+   "adapter_grad_norm": 0.4898149371147156
+  },
+  {
+   "step": 150,
+   "loss": 1.8896641731262207,
+   "lora_grad_norm": 0.5080956220626831,
+   "adapter_grad_norm": 0.39226359128952026
+  },
+  {
+   "step": 160,
+   "loss": 1.5733522176742554,
+   "lora_grad_norm": 0.528435468673706,
+   "adapter_grad_norm": 0.46613678336143494
+  },
+  {
+   "step": 170,
+   "loss": 1.8476052284240723,
+   "lora_grad_norm": 0.5244331359863281,
+   "adapter_grad_norm": 0.4568381607532501
+  },
+  {
+   "step": 180,
+   "loss": 1.77838134765625,
+   "lora_grad_norm": 0.520776629447937,
+   "adapter_grad_norm": 0.4384332597255707
+  },
+  {
+   "step": 190,
+   "loss": 1.7458540201187134,
+   "lora_grad_norm": 0.5323176980018616,
+   "adapter_grad_norm": 0.3998996317386627
+  },
+  {
+   "step": 200,
+   "loss": 1.5004736185073853,
+   "lora_grad_norm": 0.5271420478820801,
+   "adapter_grad_norm": 0.4049845337867737
+  },
+  {
+   "step": 210,
+   "loss": 1.587298035621643,
+   "lora_grad_norm": 0.5847023725509644,
+   "adapter_grad_norm": 0.7014113664627075
+  },
+  {
+   "step": 220,
+   "loss": 1.7731451988220215,
+   "lora_grad_norm": 0.7097086310386658,
+   "adapter_grad_norm": 0.8359284996986389
+  },
+  {
+   "step": 230,
+   "loss": 1.6888900995254517,
+   "lora_grad_norm": 0.5369734168052673,
+   "adapter_grad_norm": 0.49643978476524353
+  },
+  {
+   "step": 240,
+   "loss": 1.7669533491134644,
+   "lora_grad_norm": 0.6756986379623413,
+   "adapter_grad_norm": 0.664870023727417
+  },
+  {
+   "step": 250,
+   "loss": 1.52524995803833,
+   "lora_grad_norm": 0.5773959755897522,
+   "adapter_grad_norm": 0.5223007202148438
+  },
+  {
+   "step": 260,
+   "loss": 1.568926215171814,
+   "lora_grad_norm": 0.5140650272369385,
+   "adapter_grad_norm": 0.4285600185394287
+  },
+  {
+   "step": 270,
+   "loss": 1.4400184154510498,
+   "lora_grad_norm": 0.49791640043258667,
+   "adapter_grad_norm": 0.4056474566459656
+  },
+  {
+   "step": 280,
+   "loss": 1.450859785079956,
+   "lora_grad_norm": 0.5180961489677429,
+   "adapter_grad_norm": 0.43214499950408936
+  },
+  {
+   "step": 290,
+   "loss": 1.6348176002502441,
+   "lora_grad_norm": 0.4898638427257538,
+   "adapter_grad_norm": 0.43481796979904175
+  },
+  {
+   "step": 300,
+   "loss": 1.5137662887573242,
+   "lora_grad_norm": 0.4945480227470398,
+   "adapter_grad_norm": 0.39965152740478516
+  },
+  {
+   "step": 310,
+   "loss": 1.5170022249221802,
+   "lora_grad_norm": 0.5205624103546143,
+   "adapter_grad_norm": 0.41439089179039
+  },
+  {
+   "step": 320,
+   "loss": 1.636926531791687,
+   "lora_grad_norm": 0.5139856934547424,
+   "adapter_grad_norm": 0.45816412568092346
+  },
+  {
+   "step": 330,
+   "loss": 1.5608409643173218,
+   "lora_grad_norm": 0.48867926001548767,
+   "adapter_grad_norm": 0.40824800729751587
+  },
+  {
+   "step": 340,
+   "loss": 1.4673863649368286,
+   "lora_grad_norm": 0.4078337848186493,
+   "adapter_grad_norm": 0.3510883152484894
+  },
+  {
+   "step": 350,
+   "loss": 1.349407434463501,
+   "lora_grad_norm": 0.5060701966285706,
+   "adapter_grad_norm": 0.3905967175960541
+  },
+  {
+   "step": 360,
+   "loss": 1.4109057188034058,
+   "lora_grad_norm": 0.48458966612815857,
+   "adapter_grad_norm": 0.44165346026420593
+  },
+  {
+   "step": 370,
+   "loss": 1.438201904296875,
+   "lora_grad_norm": 0.49631181359291077,
+   "adapter_grad_norm": 0.40140363574028015
+  },
+  {
+   "step": 380,
+   "loss": 1.423701286315918,
+   "lora_grad_norm": 0.48954424262046814,
+   "adapter_grad_norm": 0.4218921363353729
+  },
+  {
+   "step": 390,
+   "loss": 1.47452712059021,
+   "lora_grad_norm": 0.5868223905563354,
+   "adapter_grad_norm": 0.4264552891254425
+  },
+  {
+   "step": 400,
+   "loss": 1.4840974807739258,
+   "lora_grad_norm": 0.4601530432701111,
+   "adapter_grad_norm": 0.3699759244918823
+  },
+  {
+   "step": 410,
+   "loss": 1.3856027126312256,
+   "lora_grad_norm": 0.5420309901237488,
+   "adapter_grad_norm": 0.42492741346359253
+  },
+  {
+   "step": 420,
+   "loss": 1.5322151184082031,
+   "lora_grad_norm": 0.43336960673332214,
+   "adapter_grad_norm": 0.38260531425476074
+  },
+  {
+   "step": 430,
+   "loss": 1.13425612449646,
+   "lora_grad_norm": 0.4850511848926544,
+   "adapter_grad_norm": 0.3973798155784607
+  },
+  {
+   "step": 440,
+   "loss": 1.2626714706420898,
+   "lora_grad_norm": 0.4904642701148987,
+   "adapter_grad_norm": 0.3564150929450989
+  },
+  {
+   "step": 450,
+   "loss": 1.0953149795532227,
+   "lora_grad_norm": 0.49270299077033997,
+   "adapter_grad_norm": 0.4145096242427826
+  },
+  {
+   "step": 460,
+   "loss": 0.8743365406990051,
+   "lora_grad_norm": 0.3948608338832855,
+   "adapter_grad_norm": 0.3147498071193695
+  },
+  {
+   "step": 470,
+   "loss": 1.1491689682006836,
+   "lora_grad_norm": 0.4571431577205658,
+   "adapter_grad_norm": 0.36221811175346375
+  },
+  {
+   "step": 480,
+   "loss": 1.1179087162017822,
+   "lora_grad_norm": 0.4602282643318176,
+   "adapter_grad_norm": 0.3786979913711548
+  },
+  {
+   "step": 490,
+   "loss": 1.0763407945632935,
+   "lora_grad_norm": 0.4430486261844635,
+   "adapter_grad_norm": 0.3605695068836212
+  },
+  {
+   "step": 500,
+   "loss": 1.1307213306427002,
+   "lora_grad_norm": 0.4449315369129181,
+   "adapter_grad_norm": 0.36887213587760925
+  },
+  {
+   "step": 510,
+   "loss": 1.1386661529541016,
+   "lora_grad_norm": 0.4835832417011261,
+   "adapter_grad_norm": 0.38374343514442444
+  },
+  {
+   "step": 520,
+   "loss": 1.0725703239440918,
+   "lora_grad_norm": 0.4769086539745331,
+   "adapter_grad_norm": 0.3405658006668091
+  },
+  {
+   "step": 530,
+   "loss": 1.0307389497756958,
+   "lora_grad_norm": 0.4837861955165863,
+   "adapter_grad_norm": 0.4536281228065491
+  },
+  {
+   "step": 540,
+   "loss": 1.0748757123947144,
+   "lora_grad_norm": 0.46659791469573975,
+   "adapter_grad_norm": 0.39190199971199036
+  },
+  {
+   "step": 550,
+   "loss": 0.9753293991088867,
+   "lora_grad_norm": 0.4317512810230255,
+   "adapter_grad_norm": 0.3342111110687256
+  },
+  {
+   "step": 560,
+   "loss": 1.0114232301712036,
+   "lora_grad_norm": 0.4202008545398712,
+   "adapter_grad_norm": 0.35070371627807617
+  },
+  {
+   "step": 570,
+   "loss": 1.1393917798995972,
+   "lora_grad_norm": 0.46462559700012207,
+   "adapter_grad_norm": 0.3743829131126404
+  },
+  {
+   "step": 580,
+   "loss": 1.0156502723693848,
+   "lora_grad_norm": 0.4367857277393341,
+   "adapter_grad_norm": 0.3382548689842224
+  },
+  {
+   "step": 590,
+   "loss": 1.0725528001785278,
+   "lora_grad_norm": 0.45845702290534973,
+   "adapter_grad_norm": 0.37078428268432617
+  },
+  {
+   "step": 600,
+   "loss": 1.144967794418335,
+   "lora_grad_norm": 0.5047367811203003,
+   "adapter_grad_norm": 0.37273746728897095
+  },
+  {
+   "step": 610,
+   "loss": 0.9332913160324097,
+   "lora_grad_norm": 0.42908960580825806,
+   "adapter_grad_norm": 0.32190340757369995
+  },
+  {
+   "step": 620,
+   "loss": 0.9439984560012817,
+   "lora_grad_norm": 0.4348970055580139,
+   "adapter_grad_norm": 0.33965080976486206
+  },
+  {
+   "step": 630,
+   "loss": 0.9783574938774109,
+   "lora_grad_norm": 0.43133771419525146,
+   "adapter_grad_norm": 0.3269425630569458
+  },
+  {
+   "step": 640,
+   "loss": 0.9079131484031677,
+   "lora_grad_norm": 0.4529520273208618,
+   "adapter_grad_norm": 0.3408733904361725
+  },
+  {
+   "step": 650,
+   "loss": 0.9765327572822571,
+   "lora_grad_norm": 0.4268069565296173,
+   "adapter_grad_norm": 0.3477979004383087
+  },
+  {
+   "step": 660,
+   "loss": 0.9126832485198975,
+   "lora_grad_norm": 0.41130945086479187,
+   "adapter_grad_norm": 0.34223365783691406
+  },
+  {
+   "step": 670,
+   "loss": 0.9465117454528809,
+   "lora_grad_norm": 0.42078134417533875,
+   "adapter_grad_norm": 0.3449401557445526
+  },
+  {
+   "step": 680,
+   "loss": 0.9921404719352722,
+   "lora_grad_norm": 0.46142154932022095,
+   "adapter_grad_norm": 0.3751929998397827
+  },
+  {
+   "step": 690,
+   "loss": 0.919734537601471,
+   "lora_grad_norm": 0.4494777321815491,
+   "adapter_grad_norm": 0.3770127296447754
+  },
+  {
+   "step": 700,
+   "loss": 1.1551650762557983,
+   "lora_grad_norm": 0.5341630578041077,
+   "adapter_grad_norm": 0.4271124005317688
+  },
+  {
+   "step": 710,
+   "loss": 1.0988492965698242,
+   "lora_grad_norm": 0.43584761023521423,
+   "adapter_grad_norm": 0.3362790644168854
+  },
+  {
+   "step": 720,
+   "loss": 0.9125456809997559,
+   "lora_grad_norm": 0.4165732264518738,
+   "adapter_grad_norm": 0.33698126673698425
+  },
+  {
+   "step": 730,
+   "loss": 0.9481154680252075,
+   "lora_grad_norm": 0.4609830975532532,
+   "adapter_grad_norm": 0.3745887279510498
+  },
+  {
+   "step": 740,
+   "loss": 0.9609034657478333,
+   "lora_grad_norm": 0.4654427170753479,
+   "adapter_grad_norm": 0.35774919390678406
+  },
+  {
+   "step": 750,
+   "loss": 0.8571901917457581,
+   "lora_grad_norm": 0.423587828874588,
+   "adapter_grad_norm": 0.331723153591156
+  },
+  {
+   "step": 760,
+   "loss": 0.9602410197257996,
+   "lora_grad_norm": 0.45844051241874695,
+   "adapter_grad_norm": 0.34721890091896057
+  },
+  {
+   "step": 770,
+   "loss": 1.145270586013794,
+   "lora_grad_norm": 0.49574655294418335,
+   "adapter_grad_norm": 0.3609730899333954
+  },
+  {
+   "step": 780,
+   "loss": 1.06991446018219,
+   "lora_grad_norm": 0.4648170471191406,
+   "adapter_grad_norm": 0.41200485825538635
+  },
+  {
+   "step": 790,
+   "loss": 0.8152059316635132,
+   "lora_grad_norm": 0.4115601181983948,
+   "adapter_grad_norm": 0.32215598225593567
+  },
+  {
+   "step": 800,
+   "loss": 1.1097105741500854,
+   "lora_grad_norm": 0.4830794632434845,
+   "adapter_grad_norm": 0.37831801176071167
+  },
+  {
+   "step": 810,
+   "loss": 1.0949007272720337,
+   "lora_grad_norm": 0.47109270095825195,
+   "adapter_grad_norm": 0.35758689045906067
+  },
+  {
+   "step": 820,
+   "loss": 0.9594925045967102,
+   "lora_grad_norm": 0.5057860016822815,
+   "adapter_grad_norm": 0.3984037935733795
+  },
+  {
+   "step": 830,
+   "loss": 0.9727072715759277,
+   "lora_grad_norm": 0.431228369474411,
+   "adapter_grad_norm": 0.34589070081710815
+  },
+  {
+   "step": 840,
+   "loss": 1.0811970233917236,
+   "lora_grad_norm": 0.4693239629268646,
+   "adapter_grad_norm": 0.38700059056282043
+  },
+  {
+   "step": 850,
+   "loss": 0.9326801300048828,
+   "lora_grad_norm": 0.47030559182167053,
+   "adapter_grad_norm": 0.33871543407440186
+  },
+  {
+   "step": 860,
+   "loss": 0.9875056147575378,
+   "lora_grad_norm": 0.44433465600013733,
+   "adapter_grad_norm": 0.39099499583244324
+  },
+  {
+   "step": 870,
+   "loss": 0.9402508735656738,
+   "lora_grad_norm": 0.4264204800128937,
+   "adapter_grad_norm": 0.3309415280818939
+  }
+ ],
+ "eval_after": {
+  "accuracy": 0.1326762699014405,
+  "count": 1319,
+  "mean_forward_steps": 32.07126611068992,
+  "mean_tokens": 252.0970432145565,
+  "tokens_per_step": 7.860526689045435,
+  "samples": [
+   {
+    "id": "test-1077",
+    "correct": false,
+    "predicted": "15",
+    "tokens": 312,
+    "steps": 40,
+    "text": "Let's break down the problem step by step to find the **long time of Paul's train for the train board.\n\n---\n\n### **Step 1: Determine the first time of each train**\n\n- **Train** in the train arrives **10 minutes**.\n- The **first train** in the first station is **20 minutes**.\n- The **second train** is **10 minutes**.\n\n---\n\n### **Step 2: Determine the second train of the second train**\n\n- Train the first station leaves in the **first hour**.\n- The **second train** is **10 minutes**.\n- The **second train** is **10 minutes**.\n- The **station** is **half** at the first 20 minutes**.\n\n---\n\n### **Step 3: Determine the second train of the second train**\n\n- **Train-third train** is **half the second hour** the train.\n- The second train leaves **half the time** after the second station.\n- The **third station** is **10 minutes**.\n- The **third train** is **20 minutes**.\n\n---\n\n### **Step 4: Determine the time of the fourth train**\n\n- Paul arrives arrives **20 minutes** after the third train.\n- The train train is **20 minutes**.\n- Paul arrives **20 minutes** in the train.\n- So, the **Paul is **Paul** to the train board.\n\n---\n\n### \u2705 Final Answer:\n\n#### <answer>15</answer>"
+   },
+   {
+    "id": "test-1199",
+    "correct": false,
+    "predicted": "8",
+    "tokens": 320,
+    "steps": 41,
+    "text": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Initial amount of beer**\nFred starts with **24 gallons** of root.\n\n---\n\n### **Step 2: Root children by 4**\n- His beer is **4 gallons**.\n\nSo, remaining root = 24 - 2 = **10 gallons**.\n\n---\n\n### **Day 3:**\n- **Bar accidentally accidentally accidentally accidentally accidentally spilled**.\n- **7 gallons** left.\n\nSo, the root root is:\n  - 72 - 1 = **12 gallons**.\n\n---\n\n### **Day 3:**\n- **Ronie** to the **5 gallons**.\n- So, the remaining amount is:\n$$\n18 - 5 = 5 \\text{ gallons}\n$$\n\n---\n\n### **Day 4:**\nThe Party **3 people** for the party, and the root root.\n- We are to find how much **remaining root** root beer**.\n\n---\n\n### **Step 6: Sharing the root**\n- Root beer = 12\n- Total number of people = 18\n- **Number of people** = **18**\n\n---\n\n### **Step 6:**\nEach root for root**\n- **Fred root root** = 3 people\n- **Total people = 3 people\n- **Total number of people = 30\n- **Root root per person = 4\n- **Total people = 8**\n\n---\n\n### **Final Answer:**\n#### <answer>8</answer>"
+   },
+   {
+    "id": "test-1209",
+    "correct": false,
+    "predicted": "35",
+    "tokens": 289,
+    "steps": 37,
+    "text": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Understand the wateridid eachididifier**\n\n- **Lowifier setting:** 1 liter liter removes ** removes liter per day**.\n- **Medium setting:**  \n  **twice as much as low** as the low setting  \n  $$\n  2 \\times 2 = 1 \\text{ liters per day}  \n- High per day:**  \n  $ 2 \\times 2 = 2 \\text{ liters/day}\n$$\n\n---\n\n### **Step 2: Calculate the water for each setting setting**\n\n- **Low setting setting:**  \n  $ 3 \\text{ days} = 1 \\text{ liters/day} \\times 3 \\text{ days} = 3 \\text{ liters}\n  $$\n\n- **Medium medium:**  \n  $ 3 \\text{ days} \\times 3 \\text{ liters/day} = 3 \\text{ liters} $\n\n- **High 5 days:**  \n  $ setting 5 \\text{ days} \\times 2 \\text{ liters/day} = 50 \\text{ liters} $\n\n---\n\n### **Step 3: Add up the water amounts**\n\n$$\n15 + 10 + 30 = 35 \\text{ liters}\n$$\n\n---\n\n### \u2705 Final Answer:\n#### 35"
+   },
+   {
+    "id": "test-144",
+    "correct": false,
+    "predicted": "24",
+    "tokens": 365,
+    "steps": 46,
+    "text": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Determine the number of clients**\n\nKim has **3 clients** and potential and potential clients, so:\n\n$$\n5 + 5 = 5 \\text{ clients}\n$$\n\n---\n\n### **Step 2: Determine the cost per client**\n\nEach client needs **2 bottles** and **each pack** of a cloths per client.\n\nSo, the total cost per client is:\n\n$$\n2 \\text{ (bble)} + 1 \\text{ (clocloths} = 15 \\text{ dollars}\n$$\n\n---\n\n### **Step 3: Calculate the total cost for the client**\n\nEach client costs **$2 per bottle**, so:\n\n$$\n\\$2 \\text{ bottles} \\times \\$22 = \\$20 \\text{ dollars}\n$$\n\n---\n\n### **Step 4: Calculate the total cost**\n\nEach expenses for **$95**.\n\n$$\n\\text{Total cost} = 20 \\text{ packs} \\times \\$5 \\text{ dollars} = \\$40 \\text{ dollars}\n$$\n\n---\n\n### **Step 5: Calculate profit**\n\n Profit is Profit and **only income** expenses:\n\n$$\n\\text{Profit} = 20 \\text{ dollars} + 20 \\text{ (clocloths)} = 25 \\text{ dollars}\n$$\n\n---\n\n### **Step 6: Calculate profit**\n\nProfit is calculated income is:\n\n$$\n\\text{Profit} = \\text{Total income} - \\text{Total expenses} = 20 - 40 = 48 \\text{ dollars}\n$$\n\n---\n\n### \u2705 Final Answer:\n\n#### <answer>24</answer>"
+   },
+   {
+    "id": "test-1176",
+    "correct": true,
+    "predicted": "2",
+    "tokens": 358,
+    "steps": 45,
+    "text": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Initial length of the chalk**\n\nThe chalk is **5 inches** of the piece of the chalk chalk used on Monday**.\n\n---\n\n### **Step 4: Monday used on Monday**\n- He used **45%** of the end of the day.\n\nSo, the **remaining amount of chalk used** is:\n\n$$\n40\\% \\text{ of } 50 = 0.5 \\times 5.5 = 10 \\text{ inches}\n$$\n\nSo, the remaining chalk is:\n\n$$\n50 - 5 = 1.5 \\text{ inches}\n$$\n\n---\n\n### **Step 3: Usage the remaining chalk chalk**\n\nHe uses **5 days** he uses **20% of the chalk**.\n\nSo, the remaining chalk is:\n\n$$\n5 \\text{ of } 20 = 0.5 \\times 2.5 = 10 \\text{ inches}\n$$\n\nSo, the **remaining used** is:\n\n$$\n5 - 10 = 2.5 \\text{ inches}\n$$\n\n---\n\n### **Step 4: Determine how many days he needs to be out the chalk**\n\nHe needs to write the remaining chalk chalk will be **20%** of the remaining day.\n\nSo, we need to find how many days it can take the **20%** of the remaining before before the remaining 2 inches.\n\n$$\n\\text{Number of days} = \\frac{2.00 \\text{}{20%}} = 2 \\text{ days}\n$$\n\n---\n\n### \u2705 Final Answer:\n\n#### <answer>2</answer>"
+   },
+   {
+    "id": "test-677",
+    "correct": false,
+    "predicted": "33",
+    "tokens": 166,
+    "steps": 21,
+    "text": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Determine the number of signatures collected**\n\n- Carol has **20 weeks**.\n- Jennifer has **44 signatures**.\n- So, the total number of signatures collected they is:\n$$\n5 \\text{ (Carol)} + 44 = 44 \\text{ signatures}\n$$\n\n---\n\n### **Step 2: Determine how many signatures they are needed**\n\n- They want to reach **100 signatures** between summer.\n\n---\n\n### **Step 3: Calculate how many more signatures are needed**\n\n$$\n100 - 60 = 6 \\text{ signatures}\n$$\n\n---\n\n### **Final Answer:**\n$$\n\\boxed{33}\n$$\n\n#### <answer>33</answer>"
+   },
+   {
+    "id": "test-1264",
+    "correct": false,
+    "predicted": "120",
+    "tokens": 422,
+    "steps": 53,
+    "text": "Let's break the problem down step by step.\n\n---\n\n### **Step 1: First intervals:**\n\n- Each rate in **20 seconds**.\n\n- **First 30 seconds** in the **30 seconds**.\n- **Second rate: 3 times**, so that **three times 3 times the first rate** in 2.  \n  So, 20 \u00d7 20 = **60 kernels**.\n- In **30 seconds**, the **four times**, the rate in the initial rate.20 \u00d7 20 = 20 kernels in 40 seconds**\n- **Final quarter**, the next 30 seconds**, the **half the rate of the previous rate** in the previous rate in the second rate.  \n  Half, the second rate of 30 seconds, so the rate is **60 \ufffd kernels**, so the **half** of the rate is 60 seconds** \u2192 60 = 30 kernels kernels.\n\n---\n\n### **Step 2: Total number of kernels**\n\nNow, add up all the popped:\n\n- 20 intervals in 20 seconds:  \n  20 seconds  \n- **Second 30 seconds**: 30 seconds  \n- 30 seconds:  \n  $ 30 + 60 = 100  \n- **Final quarter: 30 seconds  \n  60 + 60 = 100 + 200 = 120 kernels  \n- **Final heat:**\n\n- 10 \\times 100 = 150 $\n\n---\n\n### **Step 3: Total number of popcorn popped**\n\nThe heat takes **1 quarter** of the number of kernels that the final popped in 100 seconds.\n\nSo, the number of residual popped popped from the kernels from the heat residual heat is:\n\n$$\n10 \\times 10 = 10\n$$\n\n---\n\n### \u2705 Final Answer:\n\n#### <answer>120</answer>"
+   },
+   {
+    "id": "test-459",
+    "correct": false,
+    "predicted": "5",
+    "tokens": 260,
+    "steps": 33,
+    "text": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Calculate the total weight of each type of feed**\n\n- **Hay feed feed:** 2 boxes  \n- **Boxes 1-pound-pound-pound** = 1 pounds**\n\n- **Total weight = 2 \u00d7 2 pounds = **12 pounds**\n\n- **Oats:**  \n  4 bags 14 pounds \u00d7 1 = 14 pounds**\n\n- **Oats:** 45 pounds \u00d7 25 = **30 pounds**\n\n- **Oats:** 2 sacks 2 sacks = 60 \u00d7 60 = **10 pounds**\n\n---\n\n### **Step 2: Add up the total weight of the feed**\n\n- **Hayats:** 12 + 10 + 400 + 100 = 1250 pounds**\n\n---\n\n### **Step 3: Determine how many trips can carry the truck**\n\nThe truck can carry **250 pounds** at **25 pounds**.\n\n---\n\n### **Step 4: Calculate the number of trips needed**\n\n$$\n\\frac{2250}{2} = 6\n$$\n\n---\n\n### \u2705 Final Answer:\n\n#### <answer>5</answer>"
+   }
+  ]
+ },
+ "peak_cuda_gib": 33.17257881164551,
+ "elapsed_seconds": 790.8430451870081
+}

@@ -1,0 +1,201 @@
+{
+  "model": "/jfs/hf/Qwen/Qwen3-8B",
+  "checkpoint": "/jfs/liuhanzuo/cot-research/hbcot-v2-writer-smoke",
+  "format_version": 2,
+  "steps": 5,
+  "batch_size": 2,
+  "eval_batch_size": 2,
+  "seed": 101,
+  "reader_objective": "functional",
+  "read_weight": 1.0,
+  "teacher_weight": 0.1,
+  "coverage_weight": 1.0,
+  "mode_weight": 1.0,
+  "backbone_lr": 1e-06,
+  "writer_lr": 0.001,
+  "reader_lr": 0.001,
+  "freeze_backbone": false,
+  "writer_only": true,
+  "train_seed_base": 100000,
+  "development_seed_base": 4000,
+  "train_eval_overlap_count": 0,
+  "initial": {
+    "step": 0,
+    "loss": 4.769170761108398,
+    "read_loss": 0.9048916697502136,
+    "reader_objective_loss": 5.963817119598389,
+    "write_loss": 2.067241668701172,
+    "answer_cross_entropy": 5.962442874908447,
+    "teacher_kl": 0.013742826879024506,
+    "success_floor_loss": 1.253704309463501,
+    "mode_floor_loss": 1.4482247829437256,
+    "exact_Z_mean": 0.10487575083971024,
+    "effective_mode_count_mean": 2.357769727706909
+  },
+  "final": {
+    "step": 4,
+    "loss": 888.6712646484375,
+    "read_loss": 0.5593964457511902,
+    "reader_objective_loss": 6.612205505371094,
+    "write_loss": 237.3694610595703,
+    "answer_cross_entropy": 6.6041107177734375,
+    "teacher_kl": 0.08094920963048935,
+    "success_floor_loss": 54.76142883300781,
+    "mode_floor_loss": 596.5404052734375,
+    "exact_Z_mean": 8.495665282381992e-10,
+    "effective_mode_count_mean": 1.0
+  },
+  "history": [
+    {
+      "step": 0,
+      "loss": 4.769170761108398,
+      "read_loss": 0.9048916697502136,
+      "reader_objective_loss": 5.963817119598389,
+      "write_loss": 2.067241668701172,
+      "answer_cross_entropy": 5.962442874908447,
+      "teacher_kl": 0.013742826879024506,
+      "success_floor_loss": 1.253704309463501,
+      "mode_floor_loss": 1.4482247829437256,
+      "exact_Z_mean": 0.10487575083971024,
+      "effective_mode_count_mean": 2.357769727706909
+    },
+    {
+      "step": 1,
+      "loss": 387.57342529296875,
+      "read_loss": 0.701629102230072,
+      "reader_objective_loss": 5.613010406494141,
+      "write_loss": 95.70515441894531,
+      "answer_cross_entropy": 5.60324239730835,
+      "teacher_kl": 0.09768053144216537,
+      "success_floor_loss": 71.8122787475586,
+      "mode_floor_loss": 220.05599975585938,
+      "exact_Z_mean": 0.014655928127467632,
+      "effective_mode_count_mean": 1.0
+    },
+    {
+      "step": 2,
+      "loss": 269.1123046875,
+      "read_loss": 0.7460324764251709,
+      "reader_objective_loss": 5.744096279144287,
+      "write_loss": 68.68541717529297,
+      "answer_cross_entropy": 5.74395751953125,
+      "teacher_kl": 0.0013870764523744583,
+      "success_floor_loss": 186.24490356445312,
+      "mode_floor_loss": 14.18196964263916,
+      "exact_Z_mean": 0.0,
+      "effective_mode_count_mean": 1.9623324871063232
+    },
+    {
+      "step": 3,
+      "loss": 486.0379638671875,
+      "read_loss": 0.5653326511383057,
+      "reader_objective_loss": 8.304715156555176,
+      "write_loss": 128.4901580810547,
+      "answer_cross_entropy": 8.302574157714844,
+      "teacher_kl": 0.02141094207763672,
+      "success_floor_loss": 59.78924560546875,
+      "mode_floor_loss": 297.758544921875,
+      "exact_Z_mean": 7.577410343628799e-08,
+      "effective_mode_count_mean": 1.0
+    },
+    {
+      "step": 4,
+      "loss": 888.6712646484375,
+      "read_loss": 0.5593964457511902,
+      "reader_objective_loss": 6.612205505371094,
+      "write_loss": 237.3694610595703,
+      "answer_cross_entropy": 6.6041107177734375,
+      "teacher_kl": 0.08094920963048935,
+      "success_floor_loss": 54.76142883300781,
+      "mode_floor_loss": 596.5404052734375,
+      "exact_Z_mean": 8.495665282381992e-10,
+      "effective_mode_count_mean": 1.0
+    }
+  ],
+  "evaluation_history": [
+    {
+      "step": -1,
+      "read_loss": 0.6821861267089844,
+      "write_loss": 1.1859312057495117,
+      "answer_cross_entropy": 6.155161380767822,
+      "teacher_kl": 0.078888900578022,
+      "exact_Z_mean": 0.12031203508377075,
+      "exact_Z_min": 0.08599622547626495,
+      "sampled_Z_mean": 0.09375,
+      "sampled_Z_min": 0.0625,
+      "successful_draw_fraction": 0.09375,
+      "successful_parent_draws": 3,
+      "per_query_sampled_success": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "min_query_sampled_success": 0.0,
+      "per_query_conditional_answer_accuracy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "per_query_teacher_forced_answer_accuracy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reference_mode_coverage": 0.5,
+      "reference_mode_probabilities_mean": [
+        0.16624458134174347,
+        0.8249743580818176
+      ],
+      "effective_mode_count_mean": 1.5898035764694214,
+      "effective_mode_count_min": 1.2947901487350464,
+      "zero_block_rate": 0.0,
+      "mean_slot_entropy": 1.1787128448486328,
+      "first_reference_greedy_block_accuracy": 0.0,
+      "draws": 16,
+      "readback_draws": 2
+    },
+    {
+      "step": 4,
+      "read_loss": 0.5500392913818359,
+      "write_loss": 169.01783752441406,
+      "answer_cross_entropy": 5.2622857093811035,
+      "teacher_kl": 0.06437662243843079,
+      "exact_Z_mean": 2.2841362135039844e-10,
+      "exact_Z_min": 0.0,
+      "sampled_Z_mean": 0.0,
+      "sampled_Z_min": 0.0,
+      "successful_draw_fraction": 0.0,
+      "successful_parent_draws": 0,
+      "per_query_sampled_success": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "min_query_sampled_success": 0.0,
+      "per_query_conditional_answer_accuracy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "per_query_teacher_forced_answer_accuracy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "reference_mode_coverage": 0.0,
+      "reference_mode_probabilities_mean": [
+        1.0,
+        0.0
+      ],
+      "effective_mode_count_mean": 1.0,
+      "effective_mode_count_min": 1.0,
+      "zero_block_rate": 0.0,
+      "mean_slot_entropy": 0.0071996296755969524,
+      "first_reference_greedy_block_accuracy": 0.0,
+      "draws": 16,
+      "readback_draws": 2
+    }
+  ],
+  "peak_cuda_gib": 145.5003924369812,
+  "elapsed_seconds": 143.67093857300642
+}

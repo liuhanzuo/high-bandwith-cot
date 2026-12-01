@@ -1,0 +1,525 @@
+{
+  "checkpoint": "/jfs/liuhanzuo/cot-research/qwen3-8b-sftckpt-1129",
+  "steps": 20,
+  "temperature": 0.2,
+  "reward_scope": "exact DAG block reward; no suffix rollout",
+  "elapsed_seconds": 8.22694728699571,
+  "results": {
+    "ordinary": {
+      "initial": {
+        "z": 0.0,
+        "kappa": null,
+        "per_query_success_rates": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_success": 0.0,
+        "mean_query_success": 0.0,
+        "mean_slot_entropy": 1.171875,
+        "mean_max_probability": 0.439453125
+      },
+      "final": {
+        "z": 0.25,
+        "kappa": 0.0,
+        "per_query_success_rates": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_success": 0.0,
+        "mean_query_success": 0.0,
+        "mean_slot_entropy": 0.427734375,
+        "mean_max_probability": 0.85546875
+      },
+      "history": [
+        {
+          "step": 0,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 1,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 2,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 3,
+          "loss": 1.0833333730697632,
+          "z": 0.16666666666666666,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 4,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 5,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 6,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 7,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 8,
+          "loss": 0.25,
+          "z": 0.16666666666666666,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 9,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 10,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 11,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 12,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 13,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 14,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 15,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 16,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 17,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 18,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 19,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        }
+      ],
+      "blocks_per_update": 3,
+      "total_blocks": 60
+    },
+    "independent": {
+      "initial": {
+        "z": 0.0,
+        "kappa": null,
+        "per_query_success_rates": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_success": 0.0,
+        "mean_query_success": 0.0,
+        "mean_slot_entropy": 1.171875,
+        "mean_max_probability": 0.439453125
+      },
+      "final": {
+        "z": 0.0,
+        "kappa": null,
+        "per_query_success_rates": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_success": 0.0,
+        "mean_query_success": 0.0,
+        "mean_slot_entropy": 1.171875,
+        "mean_max_probability": 0.439453125
+      },
+      "history": [
+        {
+          "step": 0,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 1,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 2,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 3,
+          "loss": -0.0,
+          "z": 0.16666666666666666,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 4,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 5,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 6,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 7,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 8,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 9,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 10,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 11,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 12,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 13,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 14,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 15,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 16,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 17,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 18,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 19,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        }
+      ],
+      "blocks_per_update": 3,
+      "total_blocks": 60
+    },
+    "cross": {
+      "initial": {
+        "z": 0.0,
+        "kappa": null,
+        "per_query_success_rates": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_success": 0.0,
+        "mean_query_success": 0.0,
+        "mean_slot_entropy": 1.171875,
+        "mean_max_probability": 0.439453125
+      },
+      "final": {
+        "z": 0.0,
+        "kappa": null,
+        "per_query_success_rates": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_success": 0.0,
+        "mean_query_success": 0.0,
+        "mean_slot_entropy": 1.171875,
+        "mean_max_probability": 0.439453125
+      },
+      "history": [
+        {
+          "step": 0,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 1,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 2,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 3,
+          "loss": -0.0,
+          "z": 0.16666666666666666,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 4,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 5,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 6,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 7,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 8,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 9,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 10,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 11,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 12,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 13,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 14,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 15,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 16,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 17,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 18,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        },
+        {
+          "step": 19,
+          "loss": -0.0,
+          "z": 0.0,
+          "j_cross": 0.0,
+          "j_independent": 0.0
+        }
+      ],
+      "blocks_per_update": 3,
+      "total_blocks": 60
+    }
+  }
+}

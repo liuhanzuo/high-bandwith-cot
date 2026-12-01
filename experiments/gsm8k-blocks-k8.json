@@ -1,0 +1,629 @@
+{
+ "args": {
+  "model": "/jfs/hf/Qwen/Qwen3-8B",
+  "k": 8,
+  "traces": "/jfs/liuhanzuo/cot-research/gsm8k/qwen3-8b-nothink-train.jsonl",
+  "test": "/jfs/liuhanzuo/datasets/gsm8k/test.jsonl",
+  "output_dir": "/jfs/liuhanzuo/cot-research/gsm8k/blocks-k8",
+  "epochs": 2.0,
+  "batch_size": 16,
+  "lora_rank": 64,
+  "adapter_rank": 64,
+  "lora_lr": 0.0002,
+  "adapter_lr": 0.001,
+  "max_train": null,
+  "max_steps": null,
+  "eval_limit": null,
+  "eval_batch_size": 64,
+  "max_new_tokens": 512,
+  "eval_before": false,
+  "seed": 0
+ },
+ "train_examples": 7026,
+ "mean_completion_tokens": 255.8808710503843,
+ "history": [
+  {
+   "step": 0,
+   "loss": 10.500606536865234,
+   "lora_grad_norm": 9.006731033325195,
+   "adapter_grad_norm": 2.3668768405914307
+  },
+  {
+   "step": 10,
+   "loss": 5.76182746887207,
+   "lora_grad_norm": 1.5219084024429321,
+   "adapter_grad_norm": 0.5267437100410461
+  },
+  {
+   "step": 20,
+   "loss": 4.500972747802734,
+   "lora_grad_norm": 1.1344026327133179,
+   "adapter_grad_norm": 1.1566427946090698
+  },
+  {
+   "step": 30,
+   "loss": 4.007228851318359,
+   "lora_grad_norm": 0.8162744045257568,
+   "adapter_grad_norm": 0.7010063529014587
+  },
+  {
+   "step": 40,
+   "loss": 3.847714424133301,
+   "lora_grad_norm": 0.6448979377746582,
+   "adapter_grad_norm": 0.6553133130073547
+  },
+  {
+   "step": 50,
+   "loss": 3.7216551303863525,
+   "lora_grad_norm": 1.399195909500122,
+   "adapter_grad_norm": 0.8990023136138916
+  },
+  {
+   "step": 60,
+   "loss": 3.275571346282959,
+   "lora_grad_norm": 0.7759310603141785,
+   "adapter_grad_norm": 0.6673177480697632
+  },
+  {
+   "step": 70,
+   "loss": 3.4010677337646484,
+   "lora_grad_norm": 0.7591383457183838,
+   "adapter_grad_norm": 0.6385160684585571
+  },
+  {
+   "step": 80,
+   "loss": 3.429584264755249,
+   "lora_grad_norm": 0.8740708827972412,
+   "adapter_grad_norm": 0.6722734570503235
+  },
+  {
+   "step": 90,
+   "loss": 3.1277387142181396,
+   "lora_grad_norm": 0.7857610583305359,
+   "adapter_grad_norm": 0.6800754070281982
+  },
+  {
+   "step": 100,
+   "loss": 3.327665090560913,
+   "lora_grad_norm": 0.8390932083129883,
+   "adapter_grad_norm": 0.7185177803039551
+  },
+  {
+   "step": 110,
+   "loss": 2.9895830154418945,
+   "lora_grad_norm": 0.9763477444648743,
+   "adapter_grad_norm": 0.9504941701889038
+  },
+  {
+   "step": 120,
+   "loss": 2.963264226913452,
+   "lora_grad_norm": 0.7880558371543884,
+   "adapter_grad_norm": 0.6241574287414551
+  },
+  {
+   "step": 130,
+   "loss": 3.259251356124878,
+   "lora_grad_norm": 1.0926017761230469,
+   "adapter_grad_norm": 3.901447057723999
+  },
+  {
+   "step": 140,
+   "loss": 2.959371328353882,
+   "lora_grad_norm": 0.8945791125297546,
+   "adapter_grad_norm": 0.6934495568275452
+  },
+  {
+   "step": 150,
+   "loss": 3.0144784450531006,
+   "lora_grad_norm": 2.1917049884796143,
+   "adapter_grad_norm": 1.5957438945770264
+  },
+  {
+   "step": 160,
+   "loss": 2.6275954246520996,
+   "lora_grad_norm": 0.856261134147644,
+   "adapter_grad_norm": 0.7086756825447083
+  },
+  {
+   "step": 170,
+   "loss": 2.9699249267578125,
+   "lora_grad_norm": 0.8048118948936462,
+   "adapter_grad_norm": 0.6507485508918762
+  },
+  {
+   "step": 180,
+   "loss": 2.8994791507720947,
+   "lora_grad_norm": 0.8111920952796936,
+   "adapter_grad_norm": 0.6688810586929321
+  },
+  {
+   "step": 190,
+   "loss": 2.820608615875244,
+   "lora_grad_norm": 0.8183934688568115,
+   "adapter_grad_norm": 0.9083816409111023
+  },
+  {
+   "step": 200,
+   "loss": 2.617163896560669,
+   "lora_grad_norm": 0.8622592091560364,
+   "adapter_grad_norm": 1.0101101398468018
+  },
+  {
+   "step": 210,
+   "loss": 2.6582672595977783,
+   "lora_grad_norm": 0.7294707894325256,
+   "adapter_grad_norm": 0.7590855956077576
+  },
+  {
+   "step": 220,
+   "loss": 2.847360849380493,
+   "lora_grad_norm": 0.8440163731575012,
+   "adapter_grad_norm": 0.840260922908783
+  },
+  {
+   "step": 230,
+   "loss": 2.8089168071746826,
+   "lora_grad_norm": 0.8977023959159851,
+   "adapter_grad_norm": 0.8931412100791931
+  },
+  {
+   "step": 240,
+   "loss": 2.9270730018615723,
+   "lora_grad_norm": 1.0068659782409668,
+   "adapter_grad_norm": 1.0502599477767944
+  },
+  {
+   "step": 250,
+   "loss": 2.6254262924194336,
+   "lora_grad_norm": 0.8944882750511169,
+   "adapter_grad_norm": 0.8366239070892334
+  },
+  {
+   "step": 260,
+   "loss": 2.631964683532715,
+   "lora_grad_norm": 1.1123046875,
+   "adapter_grad_norm": 1.1258631944656372
+  },
+  {
+   "step": 270,
+   "loss": 2.5005054473876953,
+   "lora_grad_norm": 0.8422771692276001,
+   "adapter_grad_norm": 0.8047436475753784
+  },
+  {
+   "step": 280,
+   "loss": 2.576730966567993,
+   "lora_grad_norm": 0.9042887091636658,
+   "adapter_grad_norm": 0.9902685880661011
+  },
+  {
+   "step": 290,
+   "loss": 2.7815070152282715,
+   "lora_grad_norm": 0.8832156658172607,
+   "adapter_grad_norm": 0.7964945435523987
+  },
+  {
+   "step": 300,
+   "loss": 2.6050362586975098,
+   "lora_grad_norm": 0.900496780872345,
+   "adapter_grad_norm": 0.8262947797775269
+  },
+  {
+   "step": 310,
+   "loss": 2.625319242477417,
+   "lora_grad_norm": 0.8869566917419434,
+   "adapter_grad_norm": 0.6949761509895325
+  },
+  {
+   "step": 320,
+   "loss": 2.696694850921631,
+   "lora_grad_norm": 0.9781506657600403,
+   "adapter_grad_norm": 0.8087165355682373
+  },
+  {
+   "step": 330,
+   "loss": 2.6790645122528076,
+   "lora_grad_norm": 0.8114990592002869,
+   "adapter_grad_norm": 0.6730911135673523
+  },
+  {
+   "step": 340,
+   "loss": 2.6574127674102783,
+   "lora_grad_norm": 0.7321323752403259,
+   "adapter_grad_norm": 0.7246125936508179
+  },
+  {
+   "step": 350,
+   "loss": 2.3256654739379883,
+   "lora_grad_norm": 0.7617233395576477,
+   "adapter_grad_norm": 0.5903025269508362
+  },
+  {
+   "step": 360,
+   "loss": 2.4439361095428467,
+   "lora_grad_norm": 0.8389531373977661,
+   "adapter_grad_norm": 0.7700021266937256
+  },
+  {
+   "step": 370,
+   "loss": 2.5506374835968018,
+   "lora_grad_norm": 0.8161256313323975,
+   "adapter_grad_norm": 0.6158272624015808
+  },
+  {
+   "step": 380,
+   "loss": 2.4483416080474854,
+   "lora_grad_norm": 0.8297094106674194,
+   "adapter_grad_norm": 0.6900362968444824
+  },
+  {
+   "step": 390,
+   "loss": 2.5583529472351074,
+   "lora_grad_norm": 0.8314965963363647,
+   "adapter_grad_norm": 0.6063843369483948
+  },
+  {
+   "step": 400,
+   "loss": 2.553770065307617,
+   "lora_grad_norm": 0.7182416915893555,
+   "adapter_grad_norm": 0.5584728717803955
+  },
+  {
+   "step": 410,
+   "loss": 2.34421443939209,
+   "lora_grad_norm": 0.7526693344116211,
+   "adapter_grad_norm": 0.6747444868087769
+  },
+  {
+   "step": 420,
+   "loss": 2.6685009002685547,
+   "lora_grad_norm": 0.7043914198875427,
+   "adapter_grad_norm": 0.5639978051185608
+  },
+  {
+   "step": 430,
+   "loss": 2.0889153480529785,
+   "lora_grad_norm": 0.7990955710411072,
+   "adapter_grad_norm": 0.5927116274833679
+  },
+  {
+   "step": 440,
+   "loss": 2.263230562210083,
+   "lora_grad_norm": 0.734222412109375,
+   "adapter_grad_norm": 0.532264769077301
+  },
+  {
+   "step": 450,
+   "loss": 2.0275723934173584,
+   "lora_grad_norm": 0.812218964099884,
+   "adapter_grad_norm": 0.5716570615768433
+  },
+  {
+   "step": 460,
+   "loss": 1.8126780986785889,
+   "lora_grad_norm": 0.6740131974220276,
+   "adapter_grad_norm": 0.5565016269683838
+  },
+  {
+   "step": 470,
+   "loss": 2.209592580795288,
+   "lora_grad_norm": 0.8662791848182678,
+   "adapter_grad_norm": 0.578987717628479
+  },
+  {
+   "step": 480,
+   "loss": 2.2047171592712402,
+   "lora_grad_norm": 0.7484097480773926,
+   "adapter_grad_norm": 0.5926728248596191
+  },
+  {
+   "step": 490,
+   "loss": 2.0860514640808105,
+   "lora_grad_norm": 0.7324686050415039,
+   "adapter_grad_norm": 0.5636669397354126
+  },
+  {
+   "step": 500,
+   "loss": 2.1529476642608643,
+   "lora_grad_norm": 0.7278720736503601,
+   "adapter_grad_norm": 0.5825806260108948
+  },
+  {
+   "step": 510,
+   "loss": 2.190382957458496,
+   "lora_grad_norm": 0.8349876999855042,
+   "adapter_grad_norm": 0.738646388053894
+  },
+  {
+   "step": 520,
+   "loss": 2.0386228561401367,
+   "lora_grad_norm": 0.6973584890365601,
+   "adapter_grad_norm": 0.5287367105484009
+  },
+  {
+   "step": 530,
+   "loss": 2.008283853530884,
+   "lora_grad_norm": 0.8004270792007446,
+   "adapter_grad_norm": 0.6551151871681213
+  },
+  {
+   "step": 540,
+   "loss": 2.061159610748291,
+   "lora_grad_norm": 0.6959741711616516,
+   "adapter_grad_norm": 0.6085457801818848
+  },
+  {
+   "step": 550,
+   "loss": 1.9839755296707153,
+   "lora_grad_norm": 0.7253472805023193,
+   "adapter_grad_norm": 0.5579355955123901
+  },
+  {
+   "step": 560,
+   "loss": 1.9861235618591309,
+   "lora_grad_norm": 0.6365393400192261,
+   "adapter_grad_norm": 0.49957120418548584
+  },
+  {
+   "step": 570,
+   "loss": 2.1715404987335205,
+   "lora_grad_norm": 0.7966269254684448,
+   "adapter_grad_norm": 0.6052088737487793
+  },
+  {
+   "step": 580,
+   "loss": 1.97925865650177,
+   "lora_grad_norm": 0.7682055234909058,
+   "adapter_grad_norm": 0.5776718854904175
+  },
+  {
+   "step": 590,
+   "loss": 1.980518102645874,
+   "lora_grad_norm": 0.7269672751426697,
+   "adapter_grad_norm": 0.5631589293479919
+  },
+  {
+   "step": 600,
+   "loss": 2.098940372467041,
+   "lora_grad_norm": 0.7172309756278992,
+   "adapter_grad_norm": 0.548732578754425
+  },
+  {
+   "step": 610,
+   "loss": 1.8303141593933105,
+   "lora_grad_norm": 0.6960566639900208,
+   "adapter_grad_norm": 0.5342229008674622
+  },
+  {
+   "step": 620,
+   "loss": 1.8702688217163086,
+   "lora_grad_norm": 0.7797852158546448,
+   "adapter_grad_norm": 0.5395764112472534
+  },
+  {
+   "step": 630,
+   "loss": 1.9439036846160889,
+   "lora_grad_norm": 0.7824292778968811,
+   "adapter_grad_norm": 0.5554001331329346
+  },
+  {
+   "step": 640,
+   "loss": 1.8229179382324219,
+   "lora_grad_norm": 0.7455375790596008,
+   "adapter_grad_norm": 0.5335260033607483
+  },
+  {
+   "step": 650,
+   "loss": 1.9523886442184448,
+   "lora_grad_norm": 0.7928599119186401,
+   "adapter_grad_norm": 0.5961681604385376
+  },
+  {
+   "step": 660,
+   "loss": 1.7566195726394653,
+   "lora_grad_norm": 0.7882607579231262,
+   "adapter_grad_norm": 0.5789307951927185
+  },
+  {
+   "step": 670,
+   "loss": 1.86580228805542,
+   "lora_grad_norm": 0.6895831227302551,
+   "adapter_grad_norm": 0.5598769783973694
+  },
+  {
+   "step": 680,
+   "loss": 1.9616771936416626,
+   "lora_grad_norm": 0.7598881125450134,
+   "adapter_grad_norm": 0.5754311084747314
+  },
+  {
+   "step": 690,
+   "loss": 1.8188493251800537,
+   "lora_grad_norm": 0.8441600799560547,
+   "adapter_grad_norm": 0.743200957775116
+  },
+  {
+   "step": 700,
+   "loss": 2.0495917797088623,
+   "lora_grad_norm": 0.8787493705749512,
+   "adapter_grad_norm": 0.6826955080032349
+  },
+  {
+   "step": 710,
+   "loss": 2.1010959148406982,
+   "lora_grad_norm": 0.7248324155807495,
+   "adapter_grad_norm": 0.5574163794517517
+  },
+  {
+   "step": 720,
+   "loss": 1.8970136642456055,
+   "lora_grad_norm": 0.828228235244751,
+   "adapter_grad_norm": 0.6130564212799072
+  },
+  {
+   "step": 730,
+   "loss": 1.876099705696106,
+   "lora_grad_norm": 0.7807285189628601,
+   "adapter_grad_norm": 0.5740983486175537
+  },
+  {
+   "step": 740,
+   "loss": 1.9626528024673462,
+   "lora_grad_norm": 0.7636287808418274,
+   "adapter_grad_norm": 0.5678958892822266
+  },
+  {
+   "step": 750,
+   "loss": 1.7575031518936157,
+   "lora_grad_norm": 0.774680495262146,
+   "adapter_grad_norm": 0.5464643836021423
+  },
+  {
+   "step": 760,
+   "loss": 1.9561108350753784,
+   "lora_grad_norm": 0.7236191630363464,
+   "adapter_grad_norm": 0.5647318959236145
+  },
+  {
+   "step": 770,
+   "loss": 2.152402639389038,
+   "lora_grad_norm": 0.7971127033233643,
+   "adapter_grad_norm": 0.5487073063850403
+  },
+  {
+   "step": 780,
+   "loss": 2.0925209522247314,
+   "lora_grad_norm": 0.742560863494873,
+   "adapter_grad_norm": 0.5340103507041931
+  },
+  {
+   "step": 790,
+   "loss": 1.697334885597229,
+   "lora_grad_norm": 0.7558335065841675,
+   "adapter_grad_norm": 0.6981197595596313
+  },
+  {
+   "step": 800,
+   "loss": 2.0818769931793213,
+   "lora_grad_norm": 0.8007643818855286,
+   "adapter_grad_norm": 0.5956337451934814
+  },
+  {
+   "step": 810,
+   "loss": 2.0574440956115723,
+   "lora_grad_norm": 0.7984068393707275,
+   "adapter_grad_norm": 0.5488702654838562
+  },
+  {
+   "step": 820,
+   "loss": 1.9373289346694946,
+   "lora_grad_norm": 0.7631359696388245,
+   "adapter_grad_norm": 0.5756934881210327
+  },
+  {
+   "step": 830,
+   "loss": 1.963095784187317,
+   "lora_grad_norm": 0.7544370293617249,
+   "adapter_grad_norm": 0.5335063934326172
+  },
+  {
+   "step": 840,
+   "loss": 2.028024435043335,
+   "lora_grad_norm": 0.7593806982040405,
+   "adapter_grad_norm": 0.6118596196174622
+  },
+  {
+   "step": 850,
+   "loss": 1.7969638109207153,
+   "lora_grad_norm": 0.9368783235549927,
+   "adapter_grad_norm": 0.6543459892272949
+  },
+  {
+   "step": 860,
+   "loss": 1.8935749530792236,
+   "lora_grad_norm": 0.6774925589561462,
+   "adapter_grad_norm": 0.5203741192817688
+  },
+  {
+   "step": 870,
+   "loss": 1.8785654306411743,
+   "lora_grad_norm": 0.7351633310317993,
+   "adapter_grad_norm": 0.5928580164909363
+  }
+ ],
+ "eval_after": {
+  "accuracy": 0.06823351023502654,
+  "count": 1319,
+  "mean_forward_steps": 36.879454131918116,
+  "mean_tokens": 291.2319939347991,
+  "tokens_per_step": 7.896862922457035,
+  "samples": [
+   {
+    "id": "test-1077",
+    "correct": false,
+    "predicted": "0",
+    "tokens": 512,
+    "steps": 64,
+    "text": "Let's break down the down step by step to find. ** muchPaulPaul's to his.\n\n.\n\n his.\n\n Step 1: Train 11:**\n--- ** **10 minutes**-- The- ** **station0** station for the2 the station**-200 minutes0 minutes**-### Step ** **: Train**\n---- train **30 minutes**** the the train leaves the the the- the the the first train **10000 minutes**--- ** **00**** the the the the the train station the station station **100 minutes-0- ** ** **second**** the the the00 minutes minutes.\n\n the Step **  10 minutes000. 00 = 00.00 minutes minutes-### ** ** 3: Train-- Train Train arrives after the **00** the immediately after the the third train-  ** immediately** the the0000 minutes minutes- the Step **  0.000   0.0000 000  0000 minutes**\n\n---\n\n### ** :: Train- Train-- train train ** train00 minutes0 the the the train train train train train ** 0.0000  **000 minutes - ** ** 20 minutes000..00 minutes0 minutes0 ** 0.0000 ** **after****.\n\n0 **  **Paul****.0000 minutes** 000 000 00000 minutes**\n\n---\n\n### Step ** : Determine how long**\n\n Paul Paul**\n\n Paul is the the ** ** the the **four******** the train **after..000** **minutes**** the the the the **first**********000****.\n\n, ** ** **Paul**** the Paul the000****. ** ** **00****** Paul the ** **Paul****0** the000****.\n\n ** ** ** **Paul******** the000****0 ** ** **000**** Paul the ** **Paul****000000**---\n\n0### ** **04**** Paul Paul Paul Paul0.0000 ** **000**. Paul ** ** **"
+   },
+   {
+    "id": "test-1199",
+    "correct": false,
+    "predicted": "1",
+    "tokens": 512,
+    "steps": 64,
+    "text": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Initial amount of**\n Fred**\nFredFred made **2 gallons gallons of** root beer**.\n\n the the.\n\n : **22 gallons gallons{2 2 gallons---\n\n### **  : Rob the**\n**\n**\n**\n **4 gallons of root root root root root root beer.\n\nSo-,: amount:  \n2 $     2 = 20**\n\n**\n\n### **Step3::**\n**\n**\nBar accidentally accidentally accidentally accidentally accidentally gallons accidentally root 7 gallons gallons root root root beer.\n\n  \n- Remaining::: 7 -     7 = 77**\n\n ### **Step44:**\n**\n**\n-Fred drank to **555 root** root root root root root root beer.\n\n  \n- Remaining::: 5 -     5 gallons 55**\n\n**\n\n**\n\n### ** ** 5::**\n  **3 people people people people3 people** the the the the the **equally****.\n\n the  3 people, the    3 people      3 people  \n     3 people  \n     3 people  \n     3 people  \n     3 people      3 people      3 people      3:      3:      3:      3:      1:      1:      1:      1:      1:       :      1:       :       :       :       :       :       :       :       :       :       :       :       :       :       :       :       :      "
+   },
+   {
+    "id": "test-1209",
+    "correct": false,
+    "predicted": "34",
+    "tokens": 313,
+    "steps": 40,
+    "text": "Let's solve the problem step by step.\n\n---\n\n### **  : Determine the water of settingididid\n\n- ** setting setting setting setting setting1 water per per per day-- **Medium setting** removes removes removestw as much low as low  \n $\n$\n    \\   = = 2 \\ 22 = 2 \\text{ liters}\n day $$\n\n- ** **High setting setting setting** twicetw as much as as as the medium medium:\n  \n$\n$\n$\n2  \\timestimes  = 2 = 22 = {4 \\text{ liters}\n}\n\n\n---\n\n### Step 2: Calculate the amount amount each setting setting setting setting\n\n- **Low setting**  3 days at  :   3 \\      5 days   $   5 days \n\n$$   3 \\times     3 days   =   3 literstimes     3:   $   5 liters   = =  5 literstimes ---\n\n =  5 liters  ---\n\n   5:   $ =  5 \u00d7times  = =  15 liters**\n\n---\n\n### Step 3: Add up amounts amounts\n\n\n\n$$\n1text{   = 1 + +   + 30 = 30 \\$$\n\n---\n\n### \u2705 Final Answer:\n\n#### <answer>34</answer>"
+   },
+   {
+    "id": "test-144",
+    "correct": false,
+    "predicted": "28",
+    "tokens": 317,
+    "steps": 40,
+    "text": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Determine the number number of**\n\n**\n\n**\n\nKim Kim has ** ** clients clients clients** and potential ** ** **** potential clients**,**, So total total total total number of clients is is\n\n + 5 =  **5 $**\n\n---\n\n### **Step 2: Determine the client per**\n\n**\n\n**\n\n**\n\n**\n\nEach ** needs ** ** **22 bottles**--- ** of of bleach costs = **222- **Clo**\n\nClo = ** $ of 5**\n\n-5 ** ** **clo clo****\n\n- ** ** **cloths****\n\n**\n\n ****\n\n **Total per per per =**\n\n $**\n\nSo, **text Total per \u00d7  = = =  $ $ \u00d7 8 = = 288**\n\n---\n\n### **Step **2: Calculate the**\n\n**\n\n**\n\n**\n\n ** **B income income = = **  \n  \n- **Clo = = \u00d7 \u00d7 \u00d7 $8 = = **88 **$**\n\n**\n\n ** ** ** ** of cloths** $ $ $ \u00d7 \u00d7 5 = = **8 $**\n\n- ** **Total expensesTotal $ $88 + +  = = = **14 ****\n\n---\n\n ** **Step 4: Calculate**\n\n profit**\n\n- ** ** = = $ $92  \n  \n- ** =220**\n\n- Profit ** = = = $28 - -2 = = **$6**\n\n---\n\n---\n\n \ufffd \u2705 Final Answer######## <####>28</answer>"
+   },
+   {
+    "id": "test-1176",
+    "correct": false,
+    "predicted": "5",
+    "tokens": 512,
+    "steps": 64,
+    "text": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Initial the of of--- **Length piece of of = inches inches inches  \n- ** ** ** ** ** **40%**** of the chalk** day the day-- ** **Monday chalk****** the ** chalk than than ** than2** inches**.\n- ** ** ** the ** chalk** when ** 2 inches inches chalk**- ****\n\n ** ** ** **5 chalk******** piece chalk**- ** each ** ** ** **20****** chalk chalk chalk** day day day- ** ** **20****0% the to use the20 chalk chalk chalk chalk each day day**\n\n###### ** **Step 2:- the the to Monday the chalk chalk chalk chalk chalk chalk**- 5  ** ** chalk used used   % inches% =    =   0.50 =  ** **Ch left**  - ** **Remaining  =  00% \u00d7  5 = = = =2200. ** ** **Remaining****  - inches 2.0000 ** **in******\n\n---\n\n- ** **Monday day**:  - ** 2000 0 ** **in******\n\n - ** **Day day**:   ** ** 5 inches inches**  ** ** **not chalk****** ** ** **2 chalk******** ** chalk**---\n\n######### ** ** **Step how days:**\n\n the the days before chalk chalk chalk chalk chalk chalk chalk before before before before  inches inches chalk**---\n\n **   ** chalk chalk** day   -  chalk used  5 inches- inches **in used   - inches 2.   0 ** **in****  - ** 2.     ** 2 inches    ** ** **Ch****  - ** **Day      ** 20    ** ** **Ch****   ** ** **2 chalk****  chalk chalk chalk**\n\n---\n\n### \ufffd  ** chalk chalk chalk chalk chalk**\n\n**\n\n chalk chalk chalk is  5 inches- inches inches  \n- **  ** ** ** chalk**     inches inches **in chalk**  - inches **Ch chalk   - inches 2 inches    ** ** **"
+   },
+   {
+    "id": "test-677",
+    "correct": false,
+    "predicted": "16",
+    "tokens": 224,
+    "steps": 29,
+    "text": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Determine the total of signatures signatures**\n\n have collected ** **2 **000 signatures**** the the.\n\n.\n\n **Step 22: of signatures have collected**\n- have collected far55 weeks,- Jennifer Carol has:\n24  \n Jennifer Jennifer Jennifer Jennifer Jennifer44  \n\nSo, total total total4 far collected far :\n\n$$5 20 +  = = 24 + \n\n signatures,  4 weeks + 44  4 = = 4 $ signatures###\n\nSo### **  ::  \n  $ 2 22 =  **6**\n\n**\n\n**\n\n### **Step 2: Determine how many more left needed have**\n\n**\n\n**\n\n the goal of have ** **100 signatures**** the the the total the summer of.\n\n1 **00  signatures** so so total total  100  0  10 = 16 signatures**\n\n---\n\n### **Final Answer::#### <answer>16</answer>"
+   },
+   {
+    "id": "test-1264",
+    "correct": false,
+    "predicted": "0",
+    "tokens": 284,
+    "steps": 36,
+    "text": "Let's solve the the step step step.\n\n---\n\n### **Step 1: First  in -- ****\n\n- **200000 seconds - ** **  seconds30 times  \n    0 \u00d7 3   20 =  **000-- **33330 seconds0 \u00d7   ** seconds  0. 0   20 \u00d7  00 = **0000**\n\n- ** ** **30 seconds  0  40   0 00   **0000 seconds-- ** ** ** **:30 seconds seconds  ** ** 6000 0 00 0000000 ---\n\n### ** ** **04 residual of residual residual the heat takes the heat heat**\n\n heat heat heat heat:- quarter0 quarter000 \ufffd  000 **000  **---\n\n0 **000****\n\n---\n\n### ** Final total:**\n\n number of up add up all all of:\n\n:\n\n000 +  00 + 000000000 + 100000 + 100000 +$$\n\n######0\ufffd#### Final Answer**\n\n#### <0000</answer>"
+   },
+   {
+    "id": "test-459",
+    "correct": false,
+    "predicted": "1",
+    "tokens": 285,
+    "steps": 36,
+    "text": "Let's solve the problem step by step.\n\n---\n\n### **Step 1: Calculate the total weight of type type feed**\n\n- type ****\n\n-:1-pound boxes of-pound   -pound \u00d7  2  pounds  2 = 2 ** pounds pounds- pounds  \n   4  1 \u00d7  1 =118 pounds pounds- ** ** Oats:**   4  75   75times 55 = 75 pounds  \n- **Oats4 4 \u00d7-pound      44 \u00d7 14 = = 500 pounds**\n\n-- **Total **: 2  pounds \u00d7  2    pounds =  2  pounds  pounds**\n\n---\n\n###Total 2: Add all all weights**\n\n$$$$\n$$\n18 +   + + 100 +  500 = 1000 \\text{ pounds}\n$$\n\n---\n\n### **Step 2: Determine how many trips the carry the the trips2250 pounds**\n\n**\n\n**\n\n truck capacity carry22220 pounds**.\n\n\n **  number trips trips** = $fracfrac{2250}{25}} 1 = $$\n\n---\n\n### \u2705 Final Answer:\n\n#### <answer>1</answeranswer>"
+   }
+  ]
+ },
+ "peak_cuda_gib": 32.77926826477051,
+ "elapsed_seconds": 829.6807916940015
+}

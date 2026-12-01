@@ -1,0 +1,75 @@
+{
+  "model": "/jfs/hf/Qwen/Qwen3-8B",
+  "adapter": "/jfs/liuhanzuo/cot-research/v3/teacher-lora-rw-r16",
+  "split": "sealed",
+  "count": 512,
+  "results": {
+    "sealed9000/shots0/no_block": {
+      "per_query_accuracy": [
+        1.0,
+        1.0,
+        0.873046875
+      ],
+      "min_query_accuracy": 0.873046875,
+      "mean_digit_mass": 0.9999980330467224,
+      "prefix_tokens": 0,
+      "shot_config_overlap": 0
+    },
+    "sealed9000/shots0/block_mode1": {
+      "per_query_accuracy": [
+        1.0,
+        1.0,
+        0.880859375
+      ],
+      "min_query_accuracy": 0.880859375,
+      "mean_digit_mass": 0.9999971389770508,
+      "prefix_tokens": 0,
+      "shot_config_overlap": 0
+    },
+    "sealed9000/shots0/block_mode2": {
+      "per_query_accuracy": [
+        1.0,
+        1.0,
+        0.87890625
+      ],
+      "min_query_accuracy": 0.87890625,
+      "mean_digit_mass": 0.9999973773956299,
+      "prefix_tokens": 0,
+      "shot_config_overlap": 0
+    },
+    "sealed19000/shots0/no_block": {
+      "per_query_accuracy": [
+        1.0,
+        1.0,
+        0.869140625
+      ],
+      "min_query_accuracy": 0.869140625,
+      "mean_digit_mass": 0.9999973177909851,
+      "prefix_tokens": 0,
+      "shot_config_overlap": 0
+    },
+    "sealed19000/shots0/block_mode1": {
+      "per_query_accuracy": [
+        1.0,
+        1.0,
+        0.87109375
+      ],
+      "min_query_accuracy": 0.87109375,
+      "mean_digit_mass": 0.9999971389770508,
+      "prefix_tokens": 0,
+      "shot_config_overlap": 0
+    },
+    "sealed19000/shots0/block_mode2": {
+      "per_query_accuracy": [
+        1.0,
+        1.0,
+        0.876953125
+      ],
+      "min_query_accuracy": 0.876953125,
+      "mean_digit_mass": 0.9999966621398926,
+      "prefix_tokens": 0,
+      "shot_config_overlap": 0
+    }
+  },
+  "elapsed_seconds": 92.87516765698092
+}

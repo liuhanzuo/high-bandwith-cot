@@ -1,0 +1,29 @@
+{
+  "args": {
+    "model": "/jfs/hf/Qwen/Qwen3.8-27B",
+    "traces": "/jfs/liuhanzuo/cot-research/gsm8k-27b/traces-test-1024.jsonl",
+    "output": "/jfs/liuhanzuo/cot-research/gsm8k-27b/mtp-eval.json",
+    "limit": null,
+    "accept_batch": 16,
+    "decode_batch": 128,
+    "max_new_tokens": 1024,
+    "wandb_project": "high-bandwidth-cot"
+  },
+  "count": 1319,
+  "lossless": {
+    "draft_acceptance": 0.9652298615732471,
+    "main_greedy_agreement_approx": 0.9983693371269314,
+    "accuracy": 0.9567854435178166,
+    "ar_mean_forward_steps": 390.62699014404853,
+    "spec_mean_forward_steps": 199.3093252463988,
+    "step_reduction": 1.9599032291195144
+  },
+  "noverify_k2": {
+    "accuracy": 0.9567854435178166,
+    "mean_forward_steps": 197.91281273692192,
+    "mean_tokens": 394.3510235026535,
+    "identical_to_ar_fraction": 0.015163002274450341,
+    "tokens_per_step": 1.992549234429049
+  },
+  "elapsed_seconds": 874.2659806740121
+}
