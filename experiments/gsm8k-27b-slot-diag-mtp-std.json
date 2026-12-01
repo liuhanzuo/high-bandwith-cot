@@ -1,0 +1,10 @@
+{
+  "compressed_slot1_acc": 0.9451961427778058,
+  "compressed_slot2_acc": 0.936804008908686,
+  "first_block_slot1_acc": 0.955,
+  "first_block_slot2_acc": 0.93,
+  "slots": [
+    39614,
+    39512
+  ]
+}

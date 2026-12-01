@@ -118,10 +118,13 @@ class Backfill:
             steps = report["eval_after"]["mean_forward_steps"]
             model_name = Path(args.get("model", "Qwen3-8B")).name
             self.frontier.append((directory.name, model_name, fmt, writer, k, "sft", accuracy, steps))
+            if "peak_cuda_gib" in report and report["peak_cuda_gib"] is None:
+                report["peak_cuda_gib"] = 0.0
             tag = "" if model_name == "Qwen3-8B" else f"{model_name}-"
             name = f"gsm8k-sft-{tag}{fmt}-{writer}-k{k}" + ("-mixreader" if args.get("reader") == "mixing" else "")
             if "metamath" in str(args.get("traces", "")):
                 name += "-metamath"
+            name = args.get("wandb_name") or name   # match the live-logged run when there is one
             run = self.start(name, "gsm8k-sft",
                              {**args, "writer": writer, "format": fmt, "train_examples": report["train_examples"],
                               "mean_completion_tokens": report["mean_completion_tokens"],
