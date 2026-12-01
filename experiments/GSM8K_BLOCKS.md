@@ -297,3 +297,9 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
 ### 事故记录：/jfs 文件数配额
 
 12-01 约 09:50，用户账号的 /jfs 文件数配额满了（每人上限 1000 万个文件和目录，大头不在本项目）。K=2 大数据作业因此没能写出逐题预测文件；其指标已从日志中恢复，`report.json` 由 train.log 加 `eval-report.json` 重建，又用 `scripts/gsm8k_block_eval.py` 从 checkpoint 重新评测，得到同样的 0.940。为避免 K=3/K=4 在保存时失败，先在它们的输出路径上放了占位文件：把本会话产生的分片日志改名过去，并借用两个 v3 玩具实验的目录（里面的文件已移到 `v3/writer-readteacher--*.pt` 和 `v3/writer-rwteacher-cov--*.pt`，没有删除）。保存时覆盖写入，不需要新建 inode。唯一删除的是权重已被 NaN 损坏的 `blocks-27b-eqserial-k4-nan-diverged`。
+
+## 自主推进记录（cron）
+
+每小时自动推进一轮，每轮记录一行（UTC 时间）。
+
+- 12-01 14:37：第一次吞吐测试作业（hbcot-27b-bench）在 bf16 的混合 reader 上报 dtype 错误；因为命令接了 `| tee`，作业被误判为成功。已修：`MixingBlockReader` 会把输入转成权重的 dtype，作业命令加 `set -o pipefail`；改为 hbcot-27b-bench2 重跑。K=2 自然语言 RL 在第 38/150 步，dev 起点 0.945，约 85 秒/步，还需约 2.7 小时。第二批 MetaMath 蒸馏还在跑。/jfs 配额正常。

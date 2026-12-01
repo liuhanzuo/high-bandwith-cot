@@ -140,8 +140,9 @@ class MixingBlockReader(nn.Module):
             raise ValueError("block width does not match the reader")
         embedded = self.embedding(tokens).float()
         scale = embedded.pow(2).mean(-1, keepdim=True).add(1e-6).rsqrt()   # RMS-normalise inputs to the mixers
-        flat = (embedded * scale).flatten(-2)
-        return embedded[..., -1, :] + self.mix(flat) + self.down(F.silu(self.gate(flat)) * self.up(flat))
+        flat = (embedded * scale).flatten(-2).to(self.mix.weight.dtype)   # bf16 when deployed in bf16
+        mixed = self.mix(flat) + self.down(F.silu(self.gate(flat)) * self.up(flat))
+        return embedded[..., -1, :] + mixed.float()
 
 
 def build_reader(kind, embedding, slots, hidden_size, rank=64):
