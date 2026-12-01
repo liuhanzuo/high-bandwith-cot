@@ -1,0 +1,79 @@
+{
+  "args": {
+    "model": "/jfs/hf/Qwen/Qwen3.8-27B",
+    "output": "/jfs/liuhanzuo/cot-research/gsm8k-27b/throughput-bench3-long.json",
+    "tokens": 2048,
+    "batches": [
+      32
+    ],
+    "ks": [
+      2,
+      3,
+      4
+    ],
+    "spec_accept": [
+      1.96,
+      2.833,
+      3.573
+    ],
+    "methods": [
+      "ar",
+      "ar-chain",
+      "compressed-2",
+      "compressed-4"
+    ],
+    "run_name": "throughput-bench3-long",
+    "wandb_project": "high-bandwidth-cot"
+  },
+  "weights_gib": 50.89076805114746,
+  "results": [
+    {
+      "method": "ar",
+      "k": 1,
+      "batch": 32,
+      "seconds": 213.7578114559874,
+      "tokens_per_second": 306.5899653145252,
+      "mean_forward_steps": 2048.0,
+      "seconds_per_step": 0.10437393137499384,
+      "peak_gib": 61.4523229598999,
+      "peak_minus_weights_gib": 10.561554908752441,
+      "speedup_vs_ar": 1.0
+    },
+    {
+      "method": "ar-chain",
+      "k": 1,
+      "batch": 32,
+      "seconds": 133.97972921596374,
+      "tokens_per_second": 489.1486225827613,
+      "mean_forward_steps": 2047.0,
+      "seconds_per_step": 0.06545174851781325,
+      "peak_gib": 61.45177507400513,
+      "peak_minus_weights_gib": 10.561007022857666,
+      "speedup_vs_ar": 1.595448898925809
+    },
+    {
+      "method": "compressed-2",
+      "k": 2,
+      "batch": 32,
+      "seconds": 70.61618911102414,
+      "tokens_per_second": 928.0591437320843,
+      "mean_forward_steps": 1024.0,
+      "seconds_per_step": 0.06896112217873451,
+      "peak_gib": 59.5309271812439,
+      "peak_minus_weights_gib": 8.640159130096436,
+      "speedup_vs_ar": 3.0270369181196286
+    },
+    {
+      "method": "compressed-4",
+      "k": 4,
+      "batch": 32,
+      "seconds": 37.83898490801221,
+      "tokens_per_second": 1731.9703517237613,
+      "mean_forward_steps": 512.0,
+      "seconds_per_step": 0.07390426739846134,
+      "peak_gib": 58.62869167327881,
+      "peak_minus_weights_gib": 7.737923622131348,
+      "speedup_vs_ar": 5.64914233232312
+    }
+  ]
+}
