@@ -52,6 +52,8 @@ def main():
     parser.add_argument("--ks", type=int, nargs="+", default=[2, 3, 4])
     parser.add_argument("--spec-accept", type=float, nargs="+", default=[1.960, 2.833, 3.573],
                         help="tokens per target forward of lossless MTP speculative decoding with 1,2,3 drafts")
+    parser.add_argument("--methods", nargs="+", help="subset of method names to run (default: all)")
+    parser.add_argument("--run-name", default="throughput-bench-Qwen3.8-27B")
     parser.add_argument("--wandb-project")
     args = parser.parse_args()
     tok = AutoTokenizer.from_pretrained(args.model)
@@ -69,13 +71,17 @@ def main():
     block_modules = {k: (MTPBlockWriter(mtp, slots=k),
                          MixingBlockReader(model.get_input_embeddings(), k, hidden).cuda().to(torch.bfloat16))
                      for k in args.ks}
-    methods = [("ar", 1, lambda p: block_generate(model, ar_writer, ar_reader, p, 1, no_eos, pad, args.tokens, "cuda"))]
+    methods = [("ar", 1, lambda p: block_generate(model, ar_writer, ar_reader, p, 1, no_eos, pad, args.tokens, "cuda")),
+               # AR through the same input_ids code path as the uncompressed-K / speculative proxy
+               ("ar-chain", 1, lambda p: mtp_chain_generate(model, mtp, p, 1, no_eos, pad, args.tokens, "cuda"))]
     for k in args.ks:
         writer, reader = block_modules[k]
         methods.append((f"compressed-{k}", k, lambda p, k=k, w=writer, r=reader:
                         block_generate(model, w, r, p, k, no_eos, pad, args.tokens, "cuda")))
         methods.append((f"uncompressed-{k}", k, lambda p, k=k:
                         mtp_chain_generate(model, mtp, p, k, no_eos, pad, args.tokens, "cuda")))
+    if args.methods:
+        methods = [m for m in methods if m[0] in args.methods]
     results = []
     with torch.no_grad():
         methods[0][2](prompts_all[:2])                                     # warm up kernels / autotune
@@ -92,7 +98,8 @@ def main():
                 results.append(entry)
                 print(json.dumps(entry), flush=True)
             # Optimistic speculative-decoding estimate: steps = tokens / accept, step cost = uncompressed-(d+1)
-            ar = next(r for r in results if r["batch"] == batch and r["method"] == "ar")
+            ar = next((r for r in results if r["batch"] == batch and r["method"] == "ar"), None) or \
+                next(r for r in results if r["batch"] == batch)
             for drafts, accept in enumerate(args.spec_accept, start=1):
                 proxy = next((r for r in results if r["batch"] == batch and r["method"] == f"uncompressed-{drafts + 1}"), None)
                 if proxy is None:
@@ -109,7 +116,7 @@ def main():
                     r["speedup_vs_ar"] = r["tokens_per_second"] / ar["tokens_per_second"]
     report = {"args": vars(args), "weights_gib": weights_gib, "results": results}
     Path(args.output).write_text(json.dumps(report, indent=2) + "\n")
-    live = Live(args.wandb_project, "throughput-bench-Qwen3.8-27B", "throughput", vars(args), "bench")
+    live = Live(args.wandb_project, args.run_name, "throughput", vars(args), "bench")
     if live.run is not None:
         import wandb
         table = wandb.Table(columns=["method", "k", "batch", "tokens_per_second", "speedup_vs_ar", "peak_minus_weights_gib",
