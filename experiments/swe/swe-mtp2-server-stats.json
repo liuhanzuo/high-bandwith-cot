@@ -1,0 +1,17 @@
+{
+  "requests": 7451,
+  "generated_tokens": 917548,
+  "forward_steps": 464471,
+  "prompt_tokens": 128604468,
+  "prefill_tokens": 3142071,
+  "prefix_hits": 7348,
+  "prefix_misses": 0,
+  "evictions": 0,
+  "engine_steps": 30491,
+  "max_rows": 24,
+  "oom_recoveries": 1,
+  "errors": 0,
+  "nonfinite_rows": 0,
+  "peak_gib": 253.0,
+  "fatal": null
+}
