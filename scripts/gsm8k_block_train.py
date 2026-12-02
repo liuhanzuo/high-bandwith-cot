@@ -39,10 +39,54 @@ TARGETS = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down
 
 
 def encode(tokenizer, row, with_completion=True, instruction=INSTRUCTIONS["standard"]):
-    prompt = tokenizer(build_prompt(tokenizer, row["question"], instruction), add_special_tokens=False)["input_ids"]
+    """GSM8K rows (question + instruction), chat rows ({"messages", "tools"?}; non-thinking chat template) or raw
+    pretraining continuation rows ({"prompt_ids", "completion_ids"}, no template)."""
+    if "prompt_ids" in row:
+        return row["prompt_ids"] if not with_completion else (row["prompt_ids"], row["completion_ids"])
+    if "messages" in row:
+        text = tokenizer.apply_chat_template(row["messages"], tools=row.get("tools") or None, tokenize=False,
+                                             add_generation_prompt=True, enable_thinking=False)
+        prompt = tokenizer(text, add_special_tokens=False)["input_ids"]
+    else:
+        prompt = tokenizer(build_prompt(tokenizer, row["question"], instruction), add_special_tokens=False)["input_ids"]
     if not with_completion:
         return prompt
     return prompt, tokenizer(row["completion"], add_special_tokens=False)["input_ids"]
+
+
+def load_traces(entries, seed):
+    """Each entry is `path` or `path::N` (N rows after a seeded shuffle)."""
+    rows = []
+    for entry in entries:
+        path, _, count = entry.partition("::")
+        part = [json.loads(line) for line in open(path)]
+        part = [r for r in part if r.get("correct", True) and not r.get("truncated", False)]
+        if count:
+            random.Random(seed).shuffle(part)
+            part = part[:int(count)]
+        rows.extend(part)
+    return rows
+
+
+def token_budget_batches(examples, batch_size, budget, rng):
+    """Length-bucketed batches with batch_size * longest_sequence <= budget (one epoch)."""
+    order = list(range(len(examples)))
+    rng.shuffle(order)
+    batches = []
+    for start in range(0, len(order), 512):
+        window = sorted(order[start:start + 512], key=lambda i: len(examples[i][0]) + len(examples[i][1]))
+        batch, longest = [], 0
+        for i in window:
+            length = len(examples[i][0]) + len(examples[i][1]) + 1
+            if batch and (len(batch) >= batch_size or (len(batch) + 1) * max(longest, length) > budget):
+                batches.append(batch)
+                batch, longest = [], 0
+            batch.append(i)
+            longest = max(longest, length)
+        if batch:
+            batches.append(batch)
+    rng.shuffle(batches)
+    return batches
 
 
 def evaluate(backbone, writer, reader, tokenizer, rows, k, batch_size, max_tokens, device, limit=None,
@@ -76,7 +120,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default="/jfs/hf/Qwen/Qwen3-8B")
     parser.add_argument("--k", type=int, required=True)
-    parser.add_argument("--traces", default="/jfs/liuhanzuo/cot-research/gsm8k/qwen3-8b-nothink-train.jsonl")
+    parser.add_argument("--traces", nargs="+", default=["/jfs/liuhanzuo/cot-research/gsm8k/qwen3-8b-nothink-train.jsonl"],
+                        help="one or more trace files, each optionally `path::N`")
+    parser.add_argument("--max-batch-tokens", type=int, default=0, help="token-budget batching (0: fixed batch size)")
+    parser.add_argument("--max-seq-tokens", type=int, default=0, help="drop examples longer than this (0: keep all)")
     parser.add_argument("--test", default="/jfs/liuhanzuo/datasets/gsm8k/test.jsonl")
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--epochs", type=float, default=2.0)
@@ -135,11 +182,12 @@ def main():
                                                target_modules=LORA_TARGETS))
     backbone = student.get_base_model()
 
-    traces = [json.loads(line) for line in open(args.traces)]
-    traces = [t for t in traces if t["correct"] and not t["truncated"]]
+    traces = load_traces(args.traces, args.seed)
     if args.max_train:
         traces = traces[:args.max_train]
     examples = [encode(tokenizer, t, instruction=instruction) for t in traces]
+    if args.max_seq_tokens:
+        examples = [e for e in examples if len(e[0]) + len(e[1]) + 1 <= args.max_seq_tokens]
     test_rows = [json.loads(line) for line in open(args.test)]
     report["train_examples"] = len(examples)
     report["mean_completion_tokens"] = sum(len(c) for _, c in examples) / len(examples)
@@ -178,7 +226,10 @@ def main():
         groups = [{"params": lora_params, "lr": args.lora_lr},
                   {"params": adapter_params, "lr": args.adapter_lr}]
     optimizer = torch.optim.AdamW(groups, weight_decay=0.0)
-    steps_per_epoch = math.ceil(len(examples) / args.batch_size)
+    batch_rng = random.Random(args.seed + 1)
+    epoch_batches = token_budget_batches(examples, args.batch_size, args.max_batch_tokens, batch_rng) \
+        if args.max_batch_tokens else None
+    steps_per_epoch = len(epoch_batches) if epoch_batches else math.ceil(len(examples) / args.batch_size)
     total_steps = args.max_steps or int(args.epochs * steps_per_epoch)
     warmup = max(10, total_steps // 30)
     scheduler = torch.optim.lr_scheduler.LambdaLR(
@@ -187,10 +238,17 @@ def main():
     order = []
     student.train()
     for step in range(total_steps):
-        if not order:
-            order = list(range(len(examples)))
-            random.shuffle(order)
-        chunk = [examples[order.pop()] for _ in range(min(args.batch_size, len(order)))]
+        if epoch_batches is not None:
+            if not order:
+                order = epoch_batches if step == 0 else token_budget_batches(examples, args.batch_size,
+                                                                             args.max_batch_tokens, batch_rng)
+                order = list(order)
+            chunk = [examples[i] for i in order.pop()]
+        else:
+            if not order:
+                order = list(range(len(examples)))
+                random.shuffle(order)
+            chunk = [examples[order.pop()] for _ in range(min(args.batch_size, len(order)))]
         batch = collate_blocks(chunk, args.k, tokenizer.eos_token_id, tokenizer.pad_token_id, device)
         if args.writer == "mtp":
             from neural.mtp import mtp_block_logits
