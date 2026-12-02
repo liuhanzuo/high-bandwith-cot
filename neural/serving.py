@@ -35,6 +35,13 @@ from .mtp import _choose, _head
 
 _FLAGS = ("is_conv_states_initialized", "is_recurrent_states_initialized", "has_previous_state", "conv_kernel_size")
 
+# cuDNN SDPA (picked by default with torch 2.14 on B300) returns wrong values -- sometimes NaN -- for multi-token
+# queries that continue from a KV cache with an explicit mask (found 2026-12-02: continued prefill of a real agent
+# prompt, logit error up to 28 / NaN, which crashed the first full SWE runs with a device-side assert in sampling).
+# The efficient and math kernels are correct there; square prefill, q=1 and q=2 decode were within bf16 noise.
+# Every process that uses this engine (block_server, distill_chat) therefore runs without cuDNN attention.
+torch.backends.cuda.enable_cudnn_sdp(False)
+
 
 def _pad_left(t, n):
     if n == 0:
@@ -139,13 +146,21 @@ class Engine:
         self.inbox = queue.Queue()
         self.sessions = {}
         self.rows, self.caches, self.mask, self.block = [], None, None, None
+        self.row_ok = None          # per-row flag: all logits of the last step were finite
+        self._ok = None
+        self.fatal = None           # set on an unrecoverable CUDA error; the server then refuses requests
         self.stats = {"requests": 0, "generated_tokens": 0, "forward_steps": 0, "prompt_tokens": 0,
                       "prefill_tokens": 0, "prefix_hits": 0, "prefix_misses": 0, "evictions": 0, "engine_steps": 0,
-                      "max_rows": 0, "oom_recoveries": 0, "errors": 0}
+                      "max_rows": 0, "oom_recoveries": 0, "errors": 0, "nonfinite_rows": 0}
 
     # ------------------------------------------------------------------ helpers
     def _choose(self, logits):
-        return _choose(logits.float(), self.temperature, self.generator, self.top_k, self.top_p)
+        """Sample; rows with non-finite logits are sampled from zeros (never a device assert) and flagged."""
+        logits = logits.float()
+        finite = torch.isfinite(logits).all(-1)
+        self._ok = finite if self._ok is None else self._ok & finite
+        logits = torch.where(finite[..., None], logits, torch.zeros_like(logits))
+        return _choose(logits, self.temperature, self.generator, self.top_k, self.top_p)
 
     def _new_caches(self):
         caches = [DynamicCache(config=self.backbone.config)]
@@ -216,11 +231,19 @@ class Engine:
     def _admit(self, items):
         parts, new_rows, snaps = [], [], []
         for item in items:
+            self._ok = None
             caches, block, bounds = self._prefill(item.get("sid"), item["ids"])
+            if not bool(self._ok.all()):                   # corrupt prefill: fail this request only
+                self.stats["nonfinite_rows"] += 1
+                self.sessions.pop(item.get("sid"), None)
+                self._finish(Row(item=item, plen=len(item["ids"]), last=0), "non-finite logits in prefill")
+                continue
             parts.append((caches, len(item["ids"]), block))
             new_rows.append(Row(item=item, plen=len(item["ids"]), last=len(item["ids"]) - 1,
                                 started=time.monotonic()))
             snaps.append((item.get("sid"), item["ids"], caches, bounds))
+        if not parts:
+            return
         old = [(self.caches, self.mask.shape[1], self.block)] if self.rows else []
         everything = old + parts
         lmax = max(length for _, length, _ in everything)
@@ -234,6 +257,8 @@ class Engine:
             masks.append(m)
         self.mask = torch.cat(masks)
         self.block = torch.cat([blk for _, _, blk in everything])
+        if self.row_ok is not None:
+            self.row_ok = torch.cat([self.row_ok, torch.ones(len(parts), dtype=torch.bool, device=self.device)])
         self.rows += new_rows
         for sid, ids, caches, bounds in snaps:            # after stacking: the batch holds its own copies
             self._snapshot(sid, ids, caches, bounds)
@@ -245,7 +270,7 @@ class Engine:
             return
         self.rows = [self.rows[i] for i in keep]
         if not self.rows:
-            self.caches = self.mask = self.block = None
+            self.caches = self.mask = self.block = self.row_ok = None
             return
         index = torch.tensor(keep, device=self.device)
         mask = self.mask[index]
@@ -254,6 +279,8 @@ class Engine:
             select_rows(cache, index, trim)
         self.mask = mask[:, trim:]
         self.block = self.block[index]
+        if self.row_ok is not None:
+            self.row_ok = self.row_ok[index]
 
     def _finish(self, row, error=None):
         self.stats["requests"] += 1
@@ -270,8 +297,14 @@ class Engine:
     def _step(self):
         self.stats["engine_steps"] += 1
         blocks = self.block.tolist()
+        oks = self.row_ok.tolist() if self.row_ok is not None else [True] * len(self.rows)
         keep = []
         for i, row in enumerate(self.rows):
+            if not oks[i]:                                  # its state went non-finite: fail this row only
+                self.stats["nonfinite_rows"] += 1
+                self.sessions.pop(row.item.get("sid"), None)
+                self._finish(row, "non-finite logits in decoding")
+                continue
             row.steps += 1
             done = False
             if self.mode == "chain":
@@ -297,6 +330,7 @@ class Engine:
         if not self.rows:
             return
         bsz, dev, k = len(self.rows), self.device, self.k
+        self._ok = None
         if self.mode == "chain":
             last = torch.tensor([r.last for r in self.rows], device=dev)
             positions = last[:, None] + torch.arange(1, k + 1, device=dev)[None]
@@ -323,6 +357,7 @@ class Engine:
                 state = self.mtp(state, slots[-1][:, None], positions, attention_mask=self.mask, cache=self.caches[d])
                 slots.append(self._choose(_head(self.mtp, state[:, -1])))
         self.block = torch.stack(slots, 1)
+        self.row_ok = self._ok
 
     # ------------------------------------------------------------------ scheduler
     def submit(self, item):
@@ -345,7 +380,7 @@ class Engine:
         """Drop the running batch and restart its requests from scratch (the client only sees latency)."""
         for row in reversed(self.rows):
             pending.appendleft(row.item)
-        self.rows, self.caches, self.mask, self.block = [], None, None, None
+        self.rows, self.caches, self.mask, self.block, self.row_ok = [], None, None, None, None
 
     def _take(self, item, pending):
         if "release" in item:
@@ -400,5 +435,17 @@ class Engine:
                         self._finish(Row(item=item, plen=len(item["ids"]), last=0), message)
                 for row in self.rows:
                     self._finish(row, message)
-                self.rows, self.caches, self.mask, self.block = [], None, None, None
-                torch.cuda.empty_cache()
+                self.rows, self.caches, self.mask, self.block, self.row_ok = [], None, None, None, None
+                try:
+                    torch.cuda.empty_cache()
+                except Exception as sticky:              # the CUDA context is gone (e.g. device-side assert)
+                    self.fatal = f"{message} / {type(sticky).__name__}"
+                if isinstance(error, getattr(torch, "AcceleratorError", ())) or self.fatal:
+                    self.fatal = self.fatal or message
+                    for item in pending:
+                        self._finish(Row(item=item, plen=len(item["ids"]), last=0), "server fatal: " + message)
+                    pending.clear()
+                    while True:                          # refuse everything from now on
+                        item = self.inbox.get()
+                        if "release" not in item:
+                            self._finish(Row(item=item, plen=len(item["ids"]), last=0), "server fatal: " + self.fatal)

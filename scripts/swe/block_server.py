@@ -96,6 +96,8 @@ def make_handler(args, tok, engine):
                 return self.reply(200, {"ok": True})
             if path != "/v1/chat/completions":
                 return self.reply(404, {"error": "unknown path"})
+            if engine.fatal:
+                return self.reply(503, {"error": "server fatal: " + engine.fatal})
             ids = encode(body)
             if len(ids) > args.max_context:
                 return self.reply(400, {"error": f"context full: {len(ids)} > {args.max_context} tokens"})
@@ -157,13 +159,21 @@ def main():
     print(json.dumps({"ready": f"http://{host}:{args.port}", "mode": args.mode, "k": engine.k}), flush=True)
     stop = ready.parent / "STOP"
     last = time.monotonic()
-    while not stop.exists():
+    while not stop.exists() and not engine.fatal:
         time.sleep(10)
         if time.monotonic() - last > 600:
             print(json.dumps({"stats": engine.stats, "rows": len(engine.rows), "sessions": len(engine.sessions),
                               "peak_gib": round(torch.cuda.max_memory_allocated() / 2**30, 1)}), flush=True)
             last = time.monotonic()
-    final = {**engine.stats, "peak_gib": round(torch.cuda.max_memory_allocated() / 2**30, 1)}
+    if engine.fatal:                      # unrecoverable CUDA error: leave a marker and end the job
+        (ready.parent / "FATAL.json").write_text(json.dumps({"error": engine.fatal, "stats": engine.stats}) + "\n")
+        print(json.dumps({"fatal": engine.fatal}), flush=True)
+        time.sleep(60)                    # let in-flight requests get their 503
+    try:
+        peak = round(torch.cuda.max_memory_allocated() / 2**30, 1)
+    except Exception:
+        peak = None
+    final = {**engine.stats, "peak_gib": peak, "fatal": engine.fatal}
     print(json.dumps({"stopping": True, "stats": final}), flush=True)
     (ready.parent / "FINAL_STATS.json").write_text(json.dumps(final, indent=2) + "\n")
 

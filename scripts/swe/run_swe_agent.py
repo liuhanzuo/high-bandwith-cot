@@ -102,6 +102,7 @@ def run_task(inst, args, out_root):
     if (out/'RESULT.json').exists():
         return json.loads((out/'RESULT.json').read_text())
     out.mkdir(parents=True, exist_ok=True)
+    (out/'INFRA_ERROR.json').unlink(missing_ok=True)
     run_dir = swe_box.ROOT/'runs'/args.output/iid
     shutil.rmtree(run_dir, ignore_errors=True)
     sid = args.session_prefix + (f'swe:{iid}' if args.arm == 'dense' else f'swe-{args.tag}:{iid}')
@@ -109,7 +110,7 @@ def run_task(inst, args, out_root):
     system = SYSTEM_BASE if args.tool_format == 'native' else SYSTEM.format(tools=json.dumps(TOOLS[0], ensure_ascii=False))
     msgs = [dict(role='system', content=system),
             dict(role='user', content=TASK.format(problem=inst['problem_statement']))]
-    calls, t0, err, done = [], time.time(), None, False
+    calls, t0, err, done, infra = [], time.time(), None, False, False
     try:
         box = swe_box.Box(iid, run_dir)
         for n in (itertools.count() if args.max_calls <= 0 else range(args.max_calls)):
@@ -122,9 +123,13 @@ def run_task(inst, args, out_root):
             if args.tool_format == 'native':
                 body['tools'] = TOOLS
             try:
-                v = post(args.url+'/v1/chat/completions', body)
+                v = post(args.url+'/v1/chat/completions', body, timeout=args.request_timeout or None)
             except urllib.error.HTTPError as e:
-                err = f'HTTP {e.code}: {e.read()[:300].decode(errors="replace")}'; break
+                err = f'HTTP {e.code}: {e.read()[:300].decode(errors="replace")}'
+                infra = e.code >= 500                 # server failure, not the model's: retry on rerun
+                break
+            except (urllib.error.URLError, OSError) as e:  # connection refused / timeout: server gone
+                err = f'connection: {type(e).__name__}: {str(e)[:200]}'; infra = True; break
             ch = v['choices'][0]; raw = ch['message']['content'] or ''
             before, sep, after = raw.rpartition('</think>')
             visible = after.strip() if sep else raw.strip()
@@ -163,6 +168,12 @@ def run_task(inst, args, out_root):
             pass
     (out/'messages.json').write_text(json.dumps(msgs, ensure_ascii=False))
     (out/'patch.diff').write_text(patch)
+    if infra:   # not graded and no RESULT.json: a rerun with the same --output retries this task from scratch
+        info = dict(instance_id=iid, repo=inst['repo'], arm=args.arm, error=err, n_calls=len(calls), infra_error=True,
+                    wall_seconds=round(time.time()-t0, 1))
+        (out/'INFRA_ERROR.json').write_text(json.dumps(info, indent=1))
+        shutil.rmtree(run_dir, ignore_errors=True)
+        return dict(info, resolved=False, eval_error='infra', generated_tokens=0, patch_lines=0)
     try:
         rep = swe_box.evaluate(inst, patch, swe_box.ROOT/'runs'/args.output/(iid+'__eval'))
         shutil.copy(swe_box.ROOT/'runs'/args.output/(iid+'__eval')/'test_output.txt', out/'test_output.txt')
@@ -191,6 +202,7 @@ def main():
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--session-prefix', default='')
     ap.add_argument('--tool-format', choices=['native', 'json'], default='native')
+    ap.add_argument('--request-timeout', type=float, default=3600, help='seconds per model call (0 = none)')
     args = ap.parse_args()
     assert args.arm == 'dense' or args.tag, '--tag needed for the coagent arm'
     want = json.load(open(args.ids))
@@ -216,10 +228,12 @@ def main():
     with ThreadPoolExecutor(args.concurrency) as ex:
         list(ex.map(one, insts))
     ok = [r for r in rows if r['eval_error'] is None]
+    infra = [r['instance_id'] for r in rows if r.get('infra_error')]
     summ = dict(arm=args.arm, tag=args.tag, n=len(insts), graded=len(ok), resolved=sum(r['resolved'] for r in ok),
                 resolved_rate=round(sum(r['resolved'] for r in ok)/max(1, len(ok)), 4), submitted=sum(r['submitted'] for r in ok),
                 errors=dict(sorted({e: sum(1 for r in ok if (r['error'] or '').split(':')[0] == e) for e in {(r['error'] or '').split(':')[0] for r in ok}}.items())),
-                eval_errors=len(rows)-len(ok), wall_seconds=round(time.time()-t0))
+                eval_errors=len(rows)-len(ok)-len(infra), infra_errors=len(infra), infra_ids=infra,
+                wall_seconds=round(time.time()-t0))
     (out_root/'SUMMARY.json').write_text(json.dumps(summ, indent=1))
     print(json.dumps(summ))
 
