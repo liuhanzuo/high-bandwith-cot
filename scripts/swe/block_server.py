@@ -1,19 +1,23 @@
-"""OpenAI-style chat server for Qwen3.8-27B with block decoding, compatible with run_swe_agent.py
-(POST /v1/chat/completions, POST /release). One GPU, static batching of concurrent requests.
+"""OpenAI-style chat server for Qwen3.8-27B block decoding, for scripts/swe/run_swe_agent.py
+(POST /v1/chat/completions with optional `tools` and `session_id`, POST /release, GET / for stats). One GPU.
 
-Modes (same server code and sampling for every arm, so the comparison is fair):
-  ar            K=1 block decoder at identity init (exactly autoregressive sampling)
-  mtp-noverify  K tokens per step: backbone token + K-1 chained pretrained-MTP tokens, all fed back as K
-                positions (no verification, no compression, no training)
+Engine: neural/serving.py -- continuous batching (rows join after their own prefill and leave when done) and a
+per-session prompt-prefix cache (an agent call only prefills the new suffix of its history). Decoding is
+token-for-token the offline algorithm of each mode (verified in fp32 by scripts/swe/test_engine.py).
+
+Modes (same server code and sampling for every arm):
+  ar            plain autoregressive decoding
+  mtp-noverify  K tokens per step: backbone token + K-1 chained pretrained-MTP tokens, fed back as K positions
+                (no verification, no compression, no training)
   compressed    trained K-block checkpoint (LoRA + MTP writer + reader): K tokens per backbone position
 
-Thinking is off by default (enable_thinking=False), matching how the block checkpoints were trained.
-Sampling defaults follow Qwen's non-thinking recommendation and override the request (applied to all arms).
-Writes {"url": ...} to --ready-file once loaded; exits when <ready-file dir>/STOP appears.
+Thinking is off by default (enable_thinking=False), matching how the block checkpoints were trained. Tools are
+rendered with the model's own chat template (native XML tool calls). Sampling defaults follow Qwen's non-thinking
+recommendation and override the request (applied to all arms).
+Writes {"url": ...} to --ready-file once loaded; exits when <ready-file dir>/STOP appears (stats in FINAL_STATS.json).
 """
 import argparse
 import json
-import queue
 import socket
 import sys
 import threading
@@ -26,121 +30,49 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import torch
 from transformers import AutoTokenizer
 
-from neural.block_interface import CalibratedSlotWriter
 from neural.model_loading import load_causal_lm
-from neural.mtp import MTPBlockWriter, MTPHead, mtp_chain_generate
-from neural.text_blocks import ResidualBlockReader, block_generate, build_reader
+from neural.mtp import MTPBlockWriter, MTPHead
+from neural.serving import Engine
+from neural.text_blocks import build_reader
 
 
-class Engine:
-    def __init__(self, args):
-        self.args = args
-        self.tok = AutoTokenizer.from_pretrained(args.model)
-        self.eos = self.tok.eos_token_id
-        self.pad = self.tok.pad_token_id
-        model = load_causal_lm(args.model).eval()
-        hidden = model.config.hidden_size
-        self.k = args.k
-        if args.mode == "compressed":
-            from peft import PeftModel
-            adapters = torch.load(Path(args.checkpoint) / "adapters.pt", map_location="cuda")
-            self.k = adapters["k"]
-            model = PeftModel.from_pretrained(model, Path(args.checkpoint) / "lora").merge_and_unload().eval()
-            writer = MTPBlockWriter(MTPHead.from_checkpoint(args.model, model, dtype=torch.bfloat16), slots=self.k).eval()
-            writer.load_state_dict({k: v.to(torch.bfloat16) for k, v in adapters["writer"].items()}, strict=False)
-            kind = adapters.get("reader_kind", "residual")
-            rank = adapters["reader"]["down"].shape[-1] if kind == "residual" else 0
-            reader = build_reader(kind, model.get_input_embeddings(), self.k, hidden, rank=rank).cuda()
-            reader.load_state_dict(adapters["reader"], strict=False)
-            self.generate = lambda prompts, gen: block_generate(model, writer, reader, prompts, self.k, self.eos, self.pad,
-                                                                args.max_new_tokens, "cuda", args.temperature, gen,
-                                                                args.top_k, args.top_p)[:2]
-        elif args.mode == "mtp-noverify":
-            mtp = MTPHead.from_checkpoint(args.model, model).eval()
-            self.generate = lambda prompts, gen: mtp_chain_generate(model, mtp, prompts, self.k, self.eos, self.pad,
-                                                                    args.max_new_tokens, "cuda", args.temperature, gen,
-                                                                    args.top_k, args.top_p)
-        else:
-            self.k = 1
-            writer = CalibratedSlotWriter(model.get_output_embeddings(), 1, hidden, rank=1).cuda()
-            reader = ResidualBlockReader(model.get_input_embeddings(), 1, hidden, rank=1).cuda()
-            self.generate = lambda prompts, gen: block_generate(model, writer, reader, prompts, 1, self.eos, self.pad,
-                                                                args.max_new_tokens, "cuda", args.temperature, gen,
-                                                                args.top_k, args.top_p)[:2]
-        for p in model.parameters():
-            p.requires_grad = False
-        self.generator = torch.Generator(device="cuda").manual_seed(args.seed)
-        self.queue = queue.Queue()
-        self.stats = {"requests": 0, "batches": 0, "generated_tokens": 0, "forward_steps": 0, "prompt_tokens": 0}
-
-    def encode(self, messages):
-        text = self.tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True,
-                                            enable_thinking=self.args.thinking)
-        return self.tok(text, add_special_tokens=False)["input_ids"]
-
-    def loop(self):
-        while True:
-            first = self.queue.get()
-            time.sleep(self.args.gather_seconds)
-            pending = [first]
-            while True:
-                try:
-                    pending.append(self.queue.get_nowait())
-                except queue.Empty:
-                    break
-            pending.sort(key=lambda item: len(item["ids"]))
-            while pending:
-                batch, longest = [], 0
-                while pending and len(batch) < self.args.max_batch:
-                    nxt = max(longest, len(pending[0]["ids"]))
-                    if batch and nxt * (len(batch) + 1) > self.args.token_budget:
-                        break
-                    longest = nxt
-                    batch.append(pending.pop(0))
-                self.run(batch)
-
-    @torch.no_grad()
-    def run(self, batch):
-        started = time.monotonic()
-        try:
-            tokens, steps = self.generate([item["ids"] for item in batch], self.generator)
-        except torch.OutOfMemoryError:
-            torch.cuda.empty_cache()
-            if len(batch) > 1:          # retry in halves instead of failing the requests
-                half = len(batch) // 2
-                self.run(batch[:half])
-                self.run(batch[half:])
-                return
-            batch[0]["error"] = "OutOfMemoryError on a single request"
-            batch[0]["done"].set()
-            return
-        except Exception as error:  # report the failure to every waiting request instead of hanging them
-            for item in batch:
-                item["error"] = f"{type(error).__name__}: {error}"
-                item["done"].set()
-            torch.cuda.empty_cache()
-            return
-        for item, toks, n in zip(batch, tokens, steps):
-            finish = "length" if len(toks) >= self.args.max_new_tokens else "stop"
-            item["result"] = {
-                "choices": [{"index": 0, "message": {"role": "assistant", "content": self.tok.decode(toks, skip_special_tokens=True)},
-                             "finish_reason": finish}],
-                "usage": {"prompt_tokens": len(item["ids"]), "completion_tokens": len(toks),
-                          "total_tokens": len(item["ids"]) + len(toks)},
-                "hbcot_metrics": {"mode": self.args.mode, "k": self.k, "forward_steps": n, "batch_size": len(batch),
-                                  "batch_seconds": round(time.monotonic() - started, 2)},
-            }
-            self.stats["generated_tokens"] += len(toks)
-            self.stats["forward_steps"] += n
-            self.stats["prompt_tokens"] += len(item["ids"])
-            item["done"].set()
-        self.stats["requests"] += len(batch)
-        self.stats["batches"] += 1
+def build_engine(args):
+    model = load_causal_lm(args.model).eval()
+    hidden = model.config.hidden_size
+    tok = AutoTokenizer.from_pretrained(args.model)
+    common = dict(max_new_tokens=args.max_new_tokens, temperature=args.temperature, top_k=args.top_k,
+                  top_p=args.top_p, seed=args.seed, max_batch=args.max_batch, token_budget=args.token_budget,
+                  prefill_chunk=args.prefill_chunk, session_budget_bytes=int(args.session_budget_gib * 2**30))
+    if args.mode == "compressed":
+        from peft import PeftModel
+        adapters = torch.load(Path(args.checkpoint) / "adapters.pt", map_location="cuda")
+        k = adapters["k"]
+        model = PeftModel.from_pretrained(model, Path(args.checkpoint) / "lora").merge_and_unload().eval()
+        writer = MTPBlockWriter(MTPHead.from_checkpoint(args.model, model, dtype=torch.bfloat16), slots=k).eval()
+        writer.load_state_dict({key: v.to(torch.bfloat16) for key, v in adapters["writer"].items()}, strict=False)
+        kind = adapters.get("reader_kind", "residual")
+        rank = adapters["reader"]["down"].shape[-1] if kind == "residual" else 0
+        reader = build_reader(kind, model.get_input_embeddings(), k, hidden, rank=rank).cuda()
+        reader.load_state_dict(adapters["reader"], strict=False)
+        engine = Engine(model, "compressed", k, tok.eos_token_id, mtp=writer.mtp, reader=reader.eval(), **common)
+    elif args.mode == "mtp-noverify":
+        mtp = MTPHead.from_checkpoint(args.model, model).eval()
+        engine = Engine(model, "chain", args.k, tok.eos_token_id, mtp=mtp, **common)
+    else:
+        engine = Engine(model, "chain", 1, tok.eos_token_id, **common)
+    for p in model.parameters():
+        p.requires_grad = False
+    return tok, engine
 
 
-def make_handler(engine):
+def make_handler(args, tok, engine):
+    def encode(body):
+        text = tok.apply_chat_template(body["messages"], tools=body.get("tools") or None, tokenize=False,
+                                       add_generation_prompt=True, enable_thinking=args.thinking)
+        return tok(text, add_special_tokens=False)["input_ids"]
+
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, *a):
             return
 
         def reply(self, code, payload):
@@ -152,25 +84,44 @@ def make_handler(engine):
             self.wfile.write(data)
 
         def do_GET(self):
-            self.reply(200, {"ok": True, "mode": engine.args.mode, "k": engine.k, **engine.stats})
+            self.reply(200, {"ok": True, "mode": args.mode, "k": engine.k, "rows": len(engine.rows),
+                             "sessions": len(engine.sessions), **engine.stats})
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-            if self.path.rstrip("/") == "/release":
+            path = self.path.rstrip("/")
+            if path == "/release":
+                if body.get("session_id"):
+                    engine.release(body["session_id"])
                 return self.reply(200, {"ok": True})
-            if self.path.rstrip("/") != "/v1/chat/completions":
+            if path != "/v1/chat/completions":
                 return self.reply(404, {"error": "unknown path"})
-            ids = engine.encode(body["messages"])
-            if len(ids) > engine.args.max_context:
-                return self.reply(400, {"error": f"context full: {len(ids)} > {engine.args.max_context} tokens"})
-            item = {"ids": ids, "done": threading.Event()}
-            engine.queue.put(item)
-            item["done"].wait()
-            if "error" in item:
+            ids = encode(body)
+            if len(ids) > args.max_context:
+                return self.reply(400, {"error": f"context full: {len(ids)} > {args.max_context} tokens"})
+            item = {"ids": ids, "sid": body.get("session_id"), "event": threading.Event(), "t0": time.monotonic()}
+            engine.submit(item)
+            item["event"].wait()
+            if item.get("error"):
                 return self.reply(500, {"error": item["error"]})
-            self.reply(200, item["result"])
+            row = item["row"]
+            self.reply(200, {
+                "choices": [{"index": 0, "message": {"role": "assistant",
+                                                     "content": tok.decode(row.tokens, skip_special_tokens=True)},
+                             "finish_reason": "stop" if row.finished else "length"}],
+                "usage": {"prompt_tokens": len(ids), "completion_tokens": len(row.tokens),
+                          "total_tokens": len(ids) + len(row.tokens)},
+                "hbcot_metrics": {"mode": args.mode, "k": engine.k, "forward_steps": row.steps,
+                                  "queue_seconds": round(row.started - item["t0"], 2),
+                                  "request_seconds": round(time.monotonic() - item["t0"], 2)},
+            })
 
     return Handler
+
+
+def on_done(row, error):
+    row.item["row"], row.item["error"] = row, error
+    row.item["event"].set()
 
 
 def main():
@@ -187,14 +138,16 @@ def main():
     parser.add_argument("--top-p", type=float, default=0.8)
     parser.add_argument("--max-new-tokens", type=int, default=8192)
     parser.add_argument("--max-context", type=int, default=131072)
-    parser.add_argument("--max-batch", type=int, default=16)
-    parser.add_argument("--token-budget", type=int, default=600000, help="max (batch size x longest prompt)")
-    parser.add_argument("--gather-seconds", type=float, default=1.0)
+    parser.add_argument("--max-batch", type=int, default=24)
+    parser.add_argument("--token-budget", type=int, default=1_200_000, help="max rows x padded KV length")
+    parser.add_argument("--prefill-chunk", type=int, default=8192)
+    parser.add_argument("--session-budget-gib", type=float, default=80.0, help="GPU memory for session snapshots")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
-    engine = Engine(args)
+    tok, engine = build_engine(args)
+    engine.on_done = on_done
     threading.Thread(target=engine.loop, daemon=True).start()
-    server = ThreadingHTTPServer(("0.0.0.0", args.port), make_handler(engine))
+    server = ThreadingHTTPServer(("0.0.0.0", args.port), make_handler(args, tok, engine))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     host = socket.gethostbyname(socket.gethostname())
     ready = Path(args.ready_file)
@@ -207,10 +160,12 @@ def main():
     while not stop.exists():
         time.sleep(10)
         if time.monotonic() - last > 600:
-            print(json.dumps({"stats": engine.stats, "queue": engine.queue.qsize()}), flush=True)
+            print(json.dumps({"stats": engine.stats, "rows": len(engine.rows), "sessions": len(engine.sessions),
+                              "peak_gib": round(torch.cuda.max_memory_allocated() / 2**30, 1)}), flush=True)
             last = time.monotonic()
-    print(json.dumps({"stopping": True, "stats": engine.stats}), flush=True)
-    (ready.parent / "FINAL_STATS.json").write_text(json.dumps(engine.stats, indent=2) + "\n")
+    final = {**engine.stats, "peak_gib": round(torch.cuda.max_memory_allocated() / 2**30, 1)}
+    print(json.dumps({"stopping": True, "stats": final}), flush=True)
+    (ready.parent / "FINAL_STATS.json").write_text(json.dumps(final, indent=2) + "\n")
 
 
 if __name__ == "__main__":

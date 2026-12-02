@@ -7,6 +7,10 @@ Agent (mini-swe-agent style): the model sees the issue and works in the task's o
 or when the service refuses (context full). Whatever the run leaves in /testbed (git diff against HEAD) is the
 submitted patch and is graded with the official SWE-bench eval script and grader in a fresh sandbox (swe_box.evaluate).
 Sampling as in the other agent runs: temperature 1, top_p .95, top_k 20, thinking on, no max_tokens.
+hbcot (2026-12-02): --tool-format native (default here) passes `tools` to the server, which renders them with the
+model's own chat template (Qwen3.8 native XML calls: <function=bash><parameter=command>...); the CoAgent JSON
+prompt (--tool-format json) made the non-thinking model emit unescaped quotes / mixed formats (smoke: 1 of 3 runs
+had 100/100 invalid calls). Both formats are parsed in either mode. Per-call server metrics (hbcot_metrics) are kept.
 K12V: --arm coagent --tag v6top12 | v6top24 | ... (session tag picks the selector policy; coagent_boundary multi_tool).
 Results: C/bench_results/<output>/<instance_id>/RESULT.json (+ messages.json, patch.diff, test_output.txt),
 <output>/SUMMARY.json. Rerun-safe (finished tasks are skipped).
@@ -40,7 +44,8 @@ For each function call, return a json object with function name and arguments wi
 <tool_call>
 {{"name": <function-name>, "arguments": <args-json-object>}}
 </tool_call>"""
-SYSTEM = "You are an expert software engineer who fixes bugs in real code repositories by working in a shell.\n\n"+TOOL_BLOCK
+SYSTEM_BASE = "You are an expert software engineer who fixes bugs in real code repositories by working in a shell."
+SYSTEM = SYSTEM_BASE+"\n\n"+TOOL_BLOCK
 TASK = """<issue>
 {problem}
 </issue>
@@ -59,6 +64,25 @@ Rules:
 - Each command runs in a fresh shell in /testbed; the project's Python environment is already active.
 - When you are done, reply with a short summary of the change and no tool call."""
 TOOL_CALL = re.compile(r'<tool_call>\s*(.*?)\s*</tool_call>', re.S)
+XML_FUNCTION = re.compile(r'<function=([^>\s]+)>\s*(.*?)\s*</function>', re.S)
+XML_PARAMETER = re.compile(r'<parameter=([^>\s]+)>\n?(.*?)\n?</parameter>', re.S)
+
+
+def parse_call(blob):
+    """Return the bash command of one <tool_call> body (native XML or JSON); raise ValueError otherwise."""
+    m = XML_FUNCTION.search(blob)
+    if m:
+        name, params = m.group(1), dict(XML_PARAMETER.findall(m.group(2)))
+    else:
+        call = json.loads(blob)
+        name, params = call.get('name'), call.get('arguments') or {}
+        if isinstance(params, str):
+            params = json.loads(params)
+    if name != 'bash':
+        raise ValueError(f'unknown tool {name!r}; the only tool is bash')
+    if not isinstance(params.get('command'), str):
+        raise ValueError('missing string parameter "command"')
+    return params['command']
 lock = threading.Lock()
 
 
@@ -82,7 +106,8 @@ def run_task(inst, args, out_root):
     shutil.rmtree(run_dir, ignore_errors=True)
     sid = args.session_prefix + (f'swe:{iid}' if args.arm == 'dense' else f'swe-{args.tag}:{iid}')
     model = 'dense-qwen38-27b' if args.arm == 'dense' else 'comem-k12v'
-    msgs = [dict(role='system', content=SYSTEM.format(tools=json.dumps(TOOLS[0], ensure_ascii=False))),
+    system = SYSTEM_BASE if args.tool_format == 'native' else SYSTEM.format(tools=json.dumps(TOOLS[0], ensure_ascii=False))
+    msgs = [dict(role='system', content=system),
             dict(role='user', content=TASK.format(problem=inst['problem_statement']))]
     calls, t0, err, done = [], time.time(), None, False
     try:
@@ -94,6 +119,8 @@ def run_task(inst, args, out_root):
             body = dict(model=model, messages=msgs, temperature=1., top_k=20, top_p=.95, seed=seed, stream=False, session_id=sid)
             if args.arm == 'coagent':
                 body['coagent_boundary'] = 'multi_tool'
+            if args.tool_format == 'native':
+                body['tools'] = TOOLS
             try:
                 v = post(args.url+'/v1/chat/completions', body)
             except urllib.error.HTTPError as e:
@@ -107,7 +134,8 @@ def run_task(inst, args, out_root):
                               chunks=mt.get('candidate_history_chunks'), picked=mt.get('selected_chunks'),
                               prompt_tokens_read=mt.get('prompt_tokens'), request_s=mt.get('request_wall_seconds'),
                               full_history_tokens=mt.get('full_history_tokens'), selected_history_tokens=mt.get('selected_history_tokens'),
-                              selector=mt.get('selector'), selector_policy=mt.get('selector_policy')))
+                              selector=mt.get('selector'), selector_policy=mt.get('selector_policy'),
+                              hbcot=v.get('hbcot_metrics')))
             msgs.append(dict(role='assistant', content=raw))
             if ch['finish_reason'] != 'stop':
                 err = f"finish_reason={ch['finish_reason']}"; break
@@ -115,7 +143,7 @@ def run_task(inst, args, out_root):
                 done = True; break
             for blob in tool_calls:
                 try:
-                    cmd = json.loads(blob)['arguments']['command']
+                    cmd = parse_call(blob)
                     code, text = box.run(cmd, timeout=args.cmd_timeout or None)
                     res = f'exit_code: {code}\n{clip(text)}'
                 except Exception as exc:
@@ -162,6 +190,7 @@ def main():
     ap.add_argument('--cmd-timeout', type=int, default=180); ap.add_argument('--task-hours', type=float, default=4.0)
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--session-prefix', default='')
+    ap.add_argument('--tool-format', choices=['native', 'json'], default='native')
     args = ap.parse_args()
     assert args.arm == 'dense' or args.tag, '--tag needed for the coagent arm'
     want = json.load(open(args.ids))

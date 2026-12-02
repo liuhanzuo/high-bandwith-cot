@@ -360,3 +360,14 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
 - 12-02 04:20：没有新的完成结果。K=2 的种子 1、2 都在第 375/7106 步；K=3 RL 在第 21/150 步（dev 起点 0.940，200 题）。SWE-bench：沙箱镜像已拉 96/100；离线迁移评测（hbcot-27b-swe-offline）和端到端冒烟服务（hbcot-swe-smoke-ar）都在排队，因为用户组 navers-model-rsi-others 的卡已满（32/31，用户本人的其他项目占了约 19 张）。/jfs 配额正常。
 - 12-02 04:32：SWE 离线迁移评测完成（见上面的“SWE-bench 离线迁移评测”一节）：MTP 在 SWE 上的相对一致率和 GSM8K 相同（0.968）；只用数学数据训练的压缩 K=2/3/4 在 SWE 上的槽位一致率只有 0.64 / 0.53–0.56 / 0.42–0.49，迁移失败。端到端只跑 AR 和 MTP 免训练 K=2。
 - 12-02 05:22：没有新的完成结果。K=2 种子 1、2 在第 1400/7106 步；K=3 RL 在第 79/150 步（dev 为 0.940 → 0.945）。通用数据蒸馏（hbcot-27b-distill-general，2 卡）04:50 开始。SWE 冒烟测试的服务 04:40 就绪，已处理 211 次请求（3 题，每题约 70 轮），还在跑。发现一次 10.5 GB 的显存 OOM，现在会让同批请求返回 500，已改为显存不够时把这一批对半拆开重试，并打开 expandable_segments（对之后启动的服务生效）。冒烟测试每批平均只有 2.7 个请求，时间主要花在 decode 的单步延迟上（每批约 33 秒）；正式跑每组 24 路并发，预计 3–4 小时。用户组 31/31 满载。/jfs 配额正常。
+- 12-02 06:30：**SWE 冒烟测试 1（3 题 astropy，AR，非 thinking）0/3 解决，三题都用满 100 次调用。** 链路本身正常（没有 HTTP 错误或 traceback，都已评分），问题出在 harness：
+  1. 工具调用格式。CoAgent 的 runner 在 system prompt 里要求 Hermes 风格的 JSON 调用，而 Qwen3.8 原生用 XML 调用（`<function=bash><parameter=command>…`，参数是原文，不需要转义）。非 thinking 模式下，模型写 JSON 时经常不转义 bash 里的引号，或者混进 `function=bash` 写法。14369 这一题 100/100 次调用全部是 JSONDecodeError，模型照着历史里自己的错误格式一直重复。CoAgent 开 thinking 的运行里，无效调用也占 24%。
+  2. 服务太慢。静态批处理要等一批里最长的那条生成完，而且每轮都把整个历史重新 prefill 一遍；3 题并发时，每次调用要 35–43 秒。
+  - 修复（已验证）：
+    - runner 默认改用 `--tool-format native`：请求带 `tools`，服务用模型自己的 chat template 渲染；XML 和 JSON 两种调用都能解析。用 2B 模型试了 2 题、各 6 轮，12/12 次调用都有效。
+    - 新的服务引擎 `neural/serving.py`：
+      - 连续批处理：请求各自 prefill 后加入批，生成完马上离开。
+      - 按会话缓存 prompt 前缀：在 prompt 末尾给线性注意力状态和 KV 做快照；MTP 第 d 层只缓存到 P−d，并保存第 d−1 层在 P−d 处的边界状态。每轮只需 prefill 新增的工具输出。
+      - 新 prompt 不是旧 prompt 的严格延续时，退回完整 prefill。27B 的 chat template 实测前缀稳定（30 轮里 0 次不稳定）。
+      - 正确性：`scripts/swe/test_engine.py` 在 Qwen3.5-2B 上用 fp32 贪心解码，AR、MTP K=2、压缩 K=2 三种模式下，单条、交错到达的批处理、前缀缓存 vs 从头 prefill vs 离线函数，**60/60 逐 token 一致**。bf16 下 43/60 一致，剩下的分叉来自同分 argmax 的数值翻转，单条请求在 bf16 下也是 18/18 一致。
+  - 已提交冒烟测试 2：hbcot-swe-smoke2-ar，6 题（3 题是 CoAgent 解决过的容易题，另有 2 题 astropy 和 1 题 flask），用新服务和原生工具格式。正式跑两组等它的结果再决定。
