@@ -122,3 +122,19 @@ class MixingReaderTest(unittest.TestCase):
             reader.mix.weight.normal_()
         changed = tokens.clone(); changed[:, 0] = (changed[:, 0] + 1) % 11
         self.assertFalse(torch.allclose(reader(tokens), reader(changed)))
+
+
+class TopKTopPTest(unittest.TestCase):
+    def test_filters(self):
+        from neural.text_blocks import _choose
+        logits = torch.tensor([[5.0, 4.0, 1.0, 0.0, -1.0]]).expand(4000, -1)
+        g = torch.Generator().manual_seed(0)
+        top1 = _choose(logits, 1.0, g, top_k=1)
+        self.assertTrue((top1 == 0).all())
+        top2 = _choose(logits, 1.0, g, top_k=2)
+        self.assertEqual(set(top2.tolist()), {0, 1})
+        nucleus = _choose(logits, 1.0, g, top_p=0.5)        # p(token0) ~0.70 already exceeds 0.5
+        self.assertTrue((nucleus == 0).all())
+        full = _choose(logits, 1.0, g)
+        self.assertGreater(len(set(full.tolist())), 2)
+        torch.testing.assert_close(_choose(logits, 0.0, g, top_k=3), logits.argmax(-1))

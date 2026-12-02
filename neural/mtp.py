@@ -220,12 +220,9 @@ class MTPBlockWriter(nn.Module):
         return None
 
 
-def _choose(logits, temperature, generator):
-    if temperature <= 0:
-        return logits.argmax(-1)
-    probabilities = (logits.float() / temperature).softmax(-1)
-    return torch.multinomial(probabilities.reshape(-1, probabilities.shape[-1]), 1,
-                             generator=generator).reshape(probabilities.shape[:-1])
+def _choose(logits, temperature, generator, top_k=0, top_p=1.0):
+    from .text_blocks import _choose as choose
+    return choose(logits, temperature, generator, top_k, top_p)
 
 
 def _head(mtp, state):
@@ -281,23 +278,23 @@ def _left_pad(prompt_ids_list, pad_id, device):
     return ids, mask
 
 
-def _prefill_chain(backbone, mtp, ids, mask, positions, depths, temperature, generator, caches):
+def _prefill_chain(backbone, mtp, ids, mask, positions, depths, temperature, generator, caches, top_k=0, top_p=1.0):
     """Backbone + chained-MTP prefill over the prompt. Returns (hidden, first block tokens [B, depths+1])."""
     hidden = backbone.model(input_ids=ids, attention_mask=mask, position_ids=positions, cache=caches[0],
                             use_cache=True).last_hidden_state
-    slots = [_choose(backbone.lm_head(hidden[:, -1]).float(), temperature, generator)]
+    slots = [_choose(backbone.lm_head(hidden[:, -1]).float(), temperature, generator, top_k, top_p)]
     state = hidden
     for depth in range(1, depths + 1):
         # prompt position t reads token_{t+depth}; the last `depth` of those are freshly chosen slots
         tokens = torch.cat([ids[:, depth:]] + [s[:, None] for s in slots[:depth]], dim=1)[:, :ids.shape[1]]
         state = mtp(state, tokens, positions, attention_mask=mask, cache=caches[depth])
-        slots.append(_choose(_head(mtp, state[:, -1]), temperature, generator))
+        slots.append(_choose(_head(mtp, state[:, -1]), temperature, generator, top_k, top_p))
     return hidden, torch.stack(slots, dim=1)
 
 
 @torch.no_grad()
 def mtp_block_generate(backbone, writer, reader, prompt_ids_list, k, eos_id, pad_id, max_tokens, device,
-                       temperature=0.0, generator=None):
+                       temperature=0.0, generator=None, top_k=0, top_p=1.0):
     """Compressed K-token block decoding with chained MTP slots. Same return signature as
     ``text_blocks.block_generate``: (tokens, forward_steps, raw_blocks, finished)."""
     from transformers import DynamicCache
@@ -308,7 +305,8 @@ def mtp_block_generate(backbone, writer, reader, prompt_ids_list, k, eos_id, pad
     lengths = mask.sum(1)
     positions = (mask.cumsum(1) - 1).clamp(min=0)
     caches = [DynamicCache(config=backbone.config)] + [DynamicCache(config=mtp.config) for _ in range(k - 1)]
-    hidden, block = _prefill_chain(backbone, mtp, ids, mask, positions, k - 1, temperature, generator, caches)
+    hidden, block = _prefill_chain(backbone, mtp, ids, mask, positions, k - 1, temperature, generator, caches,
+                                   top_k, top_p)
     tokens = [[] for _ in range(bsz)]
     blocks = [[] for _ in range(bsz)]
     done = [False] * bsz
@@ -335,11 +333,11 @@ def mtp_block_generate(backbone, writer, reader, prompt_ids_list, k, eos_id, pad
         position = (lengths - 1 + k * step).unsqueeze(1)
         hidden = backbone.model(inputs_embeds=macro, position_ids=position, attention_mask=mask,
                                 cache=caches[0], use_cache=True).last_hidden_state
-        slots = [_choose(backbone.lm_head(hidden[:, -1]).float(), temperature, generator)]
+        slots = [_choose(backbone.lm_head(hidden[:, -1]).float(), temperature, generator, top_k, top_p)]
         state = hidden
         for depth in range(1, k):
             state = mtp(state, slots[-1][:, None], position, attention_mask=mask, cache=caches[depth])
-            slots.append(_choose(_head(mtp, state[:, -1]), temperature, generator))
+            slots.append(_choose(_head(mtp, state[:, -1]), temperature, generator, top_k, top_p))
         block = torch.stack(slots, dim=1)
     return tokens, steps, blocks, finished
 
@@ -394,7 +392,8 @@ def speculative_steps_chain(flags, completion_length, drafts):
 
 
 @torch.no_grad()
-def mtp_chain_generate(backbone, mtp, prompt_ids_list, k, eos_id, pad_id, max_tokens, device):
+def mtp_chain_generate(backbone, mtp, prompt_ids_list, k, eos_id, pad_id, max_tokens, device,
+                       temperature=0.0, generator=None, top_k=0, top_p=1.0):
     """Training-free K-token decoding without verification and WITHOUT compression: each step emits
     the backbone token and k-1 chained MTP tokens, then feeds all k tokens (k positions) back."""
     from transformers import DynamicCache
@@ -403,7 +402,7 @@ def mtp_chain_generate(backbone, mtp, prompt_ids_list, k, eos_id, pad_id, max_to
     bsz = ids.shape[0]
     positions = (mask.cumsum(1) - 1).clamp(min=0)
     caches = [DynamicCache(config=backbone.config)] + [DynamicCache(config=mtp.config) for _ in range(k - 1)]
-    _, block = _prefill_chain(backbone, mtp, ids, mask, positions, k - 1, 0.0, None, caches)
+    _, block = _prefill_chain(backbone, mtp, ids, mask, positions, k - 1, temperature, generator, caches, top_k, top_p)
     last = positions[:, -1]
     tokens = [[] for _ in range(bsz)]
     done = [False] * bsz
@@ -430,14 +429,14 @@ def mtp_chain_generate(backbone, mtp, prompt_ids_list, k, eos_id, pad_id, max_to
         mask = torch.cat([mask, torch.ones((bsz, k), dtype=torch.long, device=device)], dim=1)
         hidden = backbone.model(input_ids=block, attention_mask=mask, position_ids=new_positions, cache=caches[0],
                                 use_cache=True).last_hidden_state                       # states of the k new tokens
-        slots = [backbone.lm_head(hidden[:, -1]).float().argmax(-1)]
+        slots = [_choose(backbone.lm_head(hidden[:, -1]).float(), temperature, generator, top_k, top_p)]
         stream = block                                                                    # tokens at the new positions
         state = hidden
         for depth in range(1, k):
             # new position p_i reads token at p_i + depth: inside the block, then the freshly chosen slots
             nxt = torch.cat([stream[:, depth:]] + [s[:, None] for s in slots[:depth]], dim=1)[:, :k]
             state = mtp(state, nxt, new_positions, attention_mask=mask, cache=caches[depth])
-            slots.append(_head(mtp, state[:, -1]).argmax(-1))
+            slots.append(_choose(_head(mtp, state[:, -1]), temperature, generator, top_k, top_p))
         block = torch.stack(slots, dim=1)
         last = new_positions[:, -1]
     return tokens, steps

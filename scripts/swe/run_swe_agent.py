@@ -1,0 +1,199 @@
+"""SWE-bench Verified with a bash-tool agent (copied from the CoAgent harness, 2026-11-26; used here to drive
+scripts/swe/block_server.py — results go to /jfs/liuhanzuo/cot-research/swe/results/<output>).
+
+Agent (mini-swe-agent style): the model sees the issue and works in the task's official environment
+(swe_box.Box: rootless singularity, /testbed, per-run overlay) through one `bash` tool; every call is a fresh shell
+(files persist, shell state does not). It stops when it replies without a tool call, after --max-calls model calls,
+or when the service refuses (context full). Whatever the run leaves in /testbed (git diff against HEAD) is the
+submitted patch and is graded with the official SWE-bench eval script and grader in a fresh sandbox (swe_box.evaluate).
+Sampling as in the other agent runs: temperature 1, top_p .95, top_k 20, thinking on, no max_tokens.
+K12V: --arm coagent --tag v6top12 | v6top24 | ... (session tag picks the selector policy; coagent_boundary multi_tool).
+Results: C/bench_results/<output>/<instance_id>/RESULT.json (+ messages.json, patch.diff, test_output.txt),
+<output>/SUMMARY.json. Rerun-safe (finished tasks are skipped).
+Usage: run_swe_agent.py --arm dense|coagent --url URL --output swe1126_dense --ids ids.json [--tag v6top12] [--concurrency 64]
+"""
+import argparse, hashlib, itertools, json, os, re, shutil, sys, threading, time, traceback, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+C = HERE.parent
+sys.path.insert(0, str(HERE))
+import swe_box  # noqa: E402
+
+DATA = Path('/jfs/liuhanzuo/datasets/swebench_verified/test.jsonl')
+OUT_CHARS = 10000
+TOOLS = [dict(type='function', function=dict(
+    name='bash', description='Run a bash command in /testbed and return its exit code and output (stdout and stderr together). '
+                             'Each call starts a fresh shell: files you write persist, but cd, variables and activated environments do not.',
+    parameters=dict(type='object', properties=dict(command=dict(type='string', description='The bash command to run.')), required=['command'])))]
+TOOL_BLOCK = """# Tools
+
+You may call one or more functions to assist with the user query.
+
+You are provided with function signatures within <tools></tools> XML tags:
+<tools>
+{tools}
+</tools>
+
+For each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:
+<tool_call>
+{{"name": <function-name>, "arguments": <args-json-object>}}
+</tool_call>"""
+SYSTEM = "You are an expert software engineer who fixes bugs in real code repositories by working in a shell.\n\n"+TOOL_BLOCK
+TASK = """<issue>
+{problem}
+</issue>
+
+The repository with this issue is checked out at /testbed, which is the working directory of every command. Change non-test source files in /testbed so that the issue is resolved.
+
+Recommended workflow:
+1. Find and read the relevant code.
+2. Write a small script that reproduces the issue and run it.
+3. Edit the source code to fix the issue.
+4. Run your script again to confirm the fix, and think about edge cases.
+
+Rules:
+- Do not modify, add or delete test files; hidden tests will check your change.
+- Commands must not be interactive (no vim, nano, less, or anything waiting for input). Edit files with sed, python, or cat <<'EOF' > file.
+- Each command runs in a fresh shell in /testbed; the project's Python environment is already active.
+- When you are done, reply with a short summary of the change and no tool call."""
+TOOL_CALL = re.compile(r'<tool_call>\s*(.*?)\s*</tool_call>', re.S)
+lock = threading.Lock()
+
+
+def post(url, body, timeout=None):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def clip(s):
+    return s if len(s) <= OUT_CHARS else s[:OUT_CHARS//2]+f'\n...[{len(s)-OUT_CHARS} characters cut]...\n'+s[-OUT_CHARS//2:]
+
+
+def run_task(inst, args, out_root):
+    iid = inst['instance_id']
+    out = out_root/iid
+    if (out/'RESULT.json').exists():
+        return json.loads((out/'RESULT.json').read_text())
+    out.mkdir(parents=True, exist_ok=True)
+    run_dir = swe_box.ROOT/'runs'/args.output/iid
+    shutil.rmtree(run_dir, ignore_errors=True)
+    sid = args.session_prefix + (f'swe:{iid}' if args.arm == 'dense' else f'swe-{args.tag}:{iid}')
+    model = 'dense-qwen38-27b' if args.arm == 'dense' else 'comem-k12v'
+    msgs = [dict(role='system', content=SYSTEM.format(tools=json.dumps(TOOLS[0], ensure_ascii=False))),
+            dict(role='user', content=TASK.format(problem=inst['problem_statement']))]
+    calls, t0, err, done = [], time.time(), None, False
+    try:
+        box = swe_box.Box(iid, run_dir)
+        for n in (itertools.count() if args.max_calls <= 0 else range(args.max_calls)):
+            if args.task_hours > 0 and time.time()-t0 > args.task_hours*3600:
+                err = f'task time limit {args.task_hours} h'; break
+            seed = (20261126+int(hashlib.sha256(f'{sid}:{n}'.encode()).hexdigest()[:8], 16)) % 2**31
+            body = dict(model=model, messages=msgs, temperature=1., top_k=20, top_p=.95, seed=seed, stream=False, session_id=sid)
+            if args.arm == 'coagent':
+                body['coagent_boundary'] = 'multi_tool'
+            try:
+                v = post(args.url+'/v1/chat/completions', body)
+            except urllib.error.HTTPError as e:
+                err = f'HTTP {e.code}: {e.read()[:300].decode(errors="replace")}'; break
+            ch = v['choices'][0]; raw = ch['message']['content'] or ''
+            before, sep, after = raw.rpartition('</think>')
+            visible = after.strip() if sep else raw.strip()
+            tool_calls = TOOL_CALL.findall(visible)
+            mt = v.get('coagent_metrics') or {}
+            calls.append(dict(index=n, finish=ch['finish_reason'], usage=v.get('usage'), reasoning_chars=len(before), tool_calls=len(tool_calls),
+                              chunks=mt.get('candidate_history_chunks'), picked=mt.get('selected_chunks'),
+                              prompt_tokens_read=mt.get('prompt_tokens'), request_s=mt.get('request_wall_seconds'),
+                              full_history_tokens=mt.get('full_history_tokens'), selected_history_tokens=mt.get('selected_history_tokens'),
+                              selector=mt.get('selector'), selector_policy=mt.get('selector_policy')))
+            msgs.append(dict(role='assistant', content=raw))
+            if ch['finish_reason'] != 'stop':
+                err = f"finish_reason={ch['finish_reason']}"; break
+            if not tool_calls:
+                done = True; break
+            for blob in tool_calls:
+                try:
+                    cmd = json.loads(blob)['arguments']['command']
+                    code, text = box.run(cmd, timeout=args.cmd_timeout or None)
+                    res = f'exit_code: {code}\n{clip(text)}'
+                except Exception as exc:
+                    res = f'error: invalid tool call ({type(exc).__name__}: {exc})'
+                msgs.append(dict(role='tool', content=res))
+        else:
+            err = f'max calls {args.max_calls}'
+        patch = box.diff()
+    except Exception as exc:
+        err = f'{type(exc).__name__}: {str(exc)[:300]}'
+        patch = ''
+        (out/'traceback.txt').write_text(traceback.format_exc())
+    finally:
+        try:
+            post(args.url+'/release', dict(model=model, session_id=sid), timeout=60)
+        except Exception:
+            pass
+    (out/'messages.json').write_text(json.dumps(msgs, ensure_ascii=False))
+    (out/'patch.diff').write_text(patch)
+    try:
+        rep = swe_box.evaluate(inst, patch, swe_box.ROOT/'runs'/args.output/(iid+'__eval'))
+        shutil.copy(swe_box.ROOT/'runs'/args.output/(iid+'__eval')/'test_output.txt', out/'test_output.txt')
+        eval_err = None
+    except Exception as exc:
+        rep, eval_err = {}, f'{type(exc).__name__}: {str(exc)[:300]}'
+    res = dict(instance_id=iid, repo=inst['repo'], difficulty=inst.get('difficulty'), arm=args.arm, tag=args.tag,
+               resolved=bool(rep.get('resolved')), patch_applied=rep.get('patch_applied'), patch_lines=len(patch.splitlines()),
+               submitted=done, error=err, eval_error=eval_err, calls=calls, n_calls=len(calls), wall_seconds=round(time.time()-t0, 1),
+               generated_tokens=sum((c['usage'] or {}).get('completion_tokens', 0) for c in calls),
+               final_prompt_tokens=(calls[-1]['usage'] or {}).get('prompt_tokens') if calls else None,
+               report={k: v for k, v in rep.items() if k != 'tests_status'})
+    if eval_err is None:
+        (out/'RESULT.json').write_text(json.dumps(res, ensure_ascii=False, indent=1))
+    shutil.rmtree(run_dir, ignore_errors=True)
+    shutil.rmtree(swe_box.ROOT/'runs'/args.output/(iid+'__eval'), ignore_errors=True)
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--arm', choices=['dense', 'coagent'], required=True); ap.add_argument('--url', required=True)
+    ap.add_argument('--output', required=True); ap.add_argument('--ids', required=True); ap.add_argument('--tag', default='')
+    ap.add_argument('--concurrency', type=int, default=64); ap.add_argument('--max-calls', type=int, default=100)
+    ap.add_argument('--cmd-timeout', type=int, default=180); ap.add_argument('--task-hours', type=float, default=4.0)
+    ap.add_argument('--limit', type=int, default=0)
+    ap.add_argument('--session-prefix', default='')
+    args = ap.parse_args()
+    assert args.arm == 'dense' or args.tag, '--tag needed for the coagent arm'
+    want = json.load(open(args.ids))
+    byid = {json.loads(l)['instance_id']: json.loads(l) for l in open(DATA)}
+    insts = [byid[i] for i in want][:args.limit or None]
+    out_root = Path('/jfs/liuhanzuo/cot-research/swe/results')/args.output   # this project's results, not CoAgent's
+    out_root.mkdir(parents=True, exist_ok=True)
+    run_path = out_root/'RUN.json'
+    run_info = dict(vars(args), n=len(insts), started=time.time())
+    if run_path.exists():
+        run_info['started'] = min(json.loads(run_path.read_text())['started'], run_info['started'])
+        run_info['resumed_at'] = time.time()
+    run_path.write_text(json.dumps(run_info, indent=1))
+    t0, rows = time.time(), []
+
+    def one(inst):
+        r = run_task(inst, args, out_root)
+        with lock:
+            rows.append(r)
+            print(f"[{len(rows)}/{len(insts)}] {r['instance_id']} {'RESOLVED' if r['resolved'] else 'no'} calls={r['n_calls']} "
+                  f"gen={r['generated_tokens']} patch={r['patch_lines']} err={r['error']} eval_err={r['eval_error']} {r['wall_seconds']}s", flush=True)
+        return r
+    with ThreadPoolExecutor(args.concurrency) as ex:
+        list(ex.map(one, insts))
+    ok = [r for r in rows if r['eval_error'] is None]
+    summ = dict(arm=args.arm, tag=args.tag, n=len(insts), graded=len(ok), resolved=sum(r['resolved'] for r in ok),
+                resolved_rate=round(sum(r['resolved'] for r in ok)/max(1, len(ok)), 4), submitted=sum(r['submitted'] for r in ok),
+                errors=dict(sorted({e: sum(1 for r in ok if (r['error'] or '').split(':')[0] == e) for e in {(r['error'] or '').split(':')[0] for r in ok}}.items())),
+                eval_errors=len(rows)-len(ok), wall_seconds=round(time.time()-t0))
+    (out_root/'SUMMARY.json').write_text(json.dumps(summ, indent=1))
+    print(json.dumps(summ))
+
+
+if __name__ == '__main__':
+    main()

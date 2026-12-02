@@ -72,10 +72,21 @@ class SerialSlotWriter(CalibratedSlotWriter):
         return self.decode_block(hidden_states)
 
 
-def _choose(logits: torch.Tensor, temperature: float, generator=None) -> torch.Tensor:
+def _choose(logits: torch.Tensor, temperature: float, generator=None, top_k: int = 0, top_p: float = 1.0) -> torch.Tensor:
+    """Greedy when temperature <= 0; otherwise temperature sampling with optional top-k / nucleus filtering."""
     if temperature <= 0:
         return logits.argmax(-1)
-    probabilities = (logits.float() / temperature).softmax(-1)
+    scores = logits.float() / temperature
+    if top_k and top_k > 0:
+        kth = scores.topk(min(top_k, scores.shape[-1]), dim=-1).values[..., -1:]
+        scores = scores.masked_fill(scores < kth, float("-inf"))
+    if top_p < 1.0:
+        ordered, index = scores.sort(dim=-1, descending=True)
+        probs = ordered.softmax(-1)
+        drop = probs.cumsum(-1) - probs > top_p          # keep the smallest prefix reaching top_p
+        ordered = ordered.masked_fill(drop, float("-inf"))
+        scores = torch.full_like(scores, float("-inf")).scatter(-1, index, ordered)
+    probabilities = scores.softmax(-1)
     flat = probabilities.reshape(-1, probabilities.shape[-1])
     return torch.multinomial(flat, 1, generator=generator).reshape(probabilities.shape[:-1])
 
@@ -90,10 +101,10 @@ def greedy_block(writer, hidden):
     return decode_block(writer, hidden)
 
 
-def decode_block(writer, hidden, temperature: float = 0.0, generator=None):
+def decode_block(writer, hidden, temperature: float = 0.0, generator=None, top_k: int = 0, top_p: float = 1.0):
     if getattr(writer, "serial", False):
         return writer.decode_block(hidden, temperature, generator)
-    return _choose(writer(hidden), temperature, generator)
+    return _choose(writer(hidden), temperature, generator, top_k, top_p)
 
 
 class ResidualBlockReader(nn.Module):
@@ -240,7 +251,7 @@ def block_loss(writer, hidden, targets, blocks=None):
 
 @torch.no_grad()
 def block_generate(backbone, writer, reader, prompt_ids_list, k: int, eos_id: int, pad_id: int, max_tokens: int,
-                   device, temperature: float = 0.0, generator=None):
+                   device, temperature: float = 0.0, generator=None, top_k: int = 0, top_p: float = 1.0):
     """Block decoding with a KV cache (greedy if temperature == 0, else sampling at that temperature).
 
     Returns (tokens_before_eos, forward_steps, raw_blocks, finished) per sequence, where raw_blocks
@@ -252,7 +263,7 @@ def block_generate(backbone, writer, reader, prompt_ids_list, k: int, eos_id: in
     if getattr(writer, "kind", None) == "mtp":
         from .mtp import mtp_block_generate
         return mtp_block_generate(backbone, writer, reader, prompt_ids_list, k, eos_id, pad_id, max_tokens, device,
-                                  temperature, generator)
+                                  temperature, generator, top_k, top_p)
     embed = backbone.get_input_embeddings()
     bsz = len(prompt_ids_list)
     lmax = max(len(p) for p in prompt_ids_list)
@@ -274,7 +285,7 @@ def block_generate(backbone, writer, reader, prompt_ids_list, k: int, eos_id: in
     steps = [0] * bsz
     max_blocks = -(-max_tokens // k) + 1
     for step in range(1, max_blocks + 1):
-        rows = decode_block(writer, hidden, temperature, generator).tolist()  # [B, K]
+        rows = decode_block(writer, hidden, temperature, generator, top_k, top_p).tolist()  # [B, K]
         for i in range(bsz):
             if done[i]:
                 continue
