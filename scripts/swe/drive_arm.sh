@@ -9,8 +9,11 @@ log(){ echo "$(date -u +%FT%H:%M:%S) $*"; }
 JOB=hbcot-swe-$NAME
 cmd="bash /home/high-bandwith-cot/scripts/jobs/swe_server.sh $NAME $MODE $*"
 python3 -c "import json,sys;print(json.dumps({'name':sys.argv[1],'nodes':1,'gpus':1,'retries':0,'idle_minutes':240,'group':'navers-model-rsi-others','image':sys.argv[2],'command':['bash','-c',sys.argv[3]]}))" "$JOB" "$IMG" "$cmd" > /tmp/$JOB.json
-log "submit $(curl -s --max-time 30 -X POST -H "Authorization: Bearer $(cat /var/run/ml/token)" -H 'Content-Type: application/json' $URL/api/v1/jobs --data @/tmp/$JOB.json | head -c 200)"
-for i in $(seq 1 1440); do [ -f $D/READY.json ] && break; sleep 30; done
+rm -f $D/READY.json $D/STOP $D/FATAL.json          # never pick up a previous run's server
+resp=$(curl -s --max-time 30 -X POST -H "Authorization: Bearer $(cat /var/run/ml/token)" -H 'Content-Type: application/json' $URL/api/v1/jobs --data @/tmp/$JOB.json)
+log "submit $(echo "$resp" | head -c 200)"
+echo "$resp" | grep -q '"state"' || { log "submission failed; not starting the agent"; exit 1; }
+for i in $(seq 1 1440); do [ -f $D/READY.json ] && break; [ -f $D/FATAL.json ] && { log "server fatal before ready"; exit 1; }; sleep 30; done
 [ -f $D/READY.json ] || { log "server never became ready"; exit 1; }
 U=$(python3 -c "import json;print(json.load(open('$D/READY.json'))['url'])"); log "server ready at $U"
 for i in $(seq 1 20); do curl -s --max-time 10 $U >/dev/null && break; sleep 15; done

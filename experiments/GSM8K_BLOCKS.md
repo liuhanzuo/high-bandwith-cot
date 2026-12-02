@@ -391,3 +391,4 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
     - 注入 NaN 测试：只有被注入的预填充请求和那一行 decode 失败，其余 3 个请求正常完成。
     - runner 连不上服务时只写 INFRA_ERROR.json。
   - 两组已重新提交（swe-ar、swe-mtp2，各 100 题，并发 24）。
+  - 重启时又发现驱动的一个问题：旧作业名在结束后 1 小时内仍被占用，提交失败；驱动却读到了上一轮留下的 READY.json，去连已经停掉的旧服务。在 runner 启动前就已停掉，没有写入任何结果。`drive_arm.sh` 已改为提交前先删除 READY/STOP/FATAL，提交失败就退出。删除了两条已结束的旧作业记录后，11:13 重新提交了 hbcot-swe-swe-ar 和 hbcot-swe-swe-mtp2，都在排队。
