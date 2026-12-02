@@ -347,20 +347,23 @@ class Engine:
             pending.appendleft(row.item)
         self.rows, self.caches, self.mask, self.block = [], None, None, None
 
+    def _take(self, item, pending):
+        if "release" in item:
+            self.sessions.pop(item["release"], None)
+        else:
+            pending.append(item)
+
     def loop(self):
         pending = deque()
         hold = False                      # after an OOM: admit nothing new until the batch shrinks
         while True:
             try:
                 if not self.rows and not pending:
-                    pending.append(self.inbox.get())
+                    self._take(self.inbox.get(), pending)
                 while True:
-                    pending.append(self.inbox.get_nowait())
+                    self._take(self.inbox.get_nowait(), pending)
             except queue.Empty:
                 pass
-            for item in [i for i in pending if "release" in i]:
-                pending.remove(item)
-                self.sessions.pop(item["release"], None)
             admit = []
             if not hold or not self.rows:
                 while pending and self._fits(admit, pending[0]):

@@ -1,6 +1,8 @@
 """Self-distil the next assistant turn for chat-format rows ({"messages": [...], "tools": [...]?}) with
-Qwen3.8-27B in non-thinking mode (greedy, K=1 block decoder at identity = exact greedy AR, much faster than
-HF generate on the hybrid model). Rows whose prompt exceeds --max-context are dropped. Shardable.
+Qwen3.8-27B in non-thinking mode (greedy AR). Rows whose prompt exceeds --max-context are dropped. Shardable.
+
+Default decoder: neural/serving.py continuous batching (a row leaves as soon as it ends, so a batch never waits
+for its longest completion); --static uses the original static K=1 block decoder (same greedy algorithm).
 
 Output rows keep id/source/messages/tools and add completion, completion_tokens, truncated, prompt_tokens,
 and correct=True (no verifier for general data; the trainer only drops truncated rows)."""
@@ -38,6 +40,8 @@ def main():
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--num-shards", type=int, default=1)
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--static", action="store_true", help="original static batching")
+    parser.add_argument("--kv-budget", type=int, default=2_000_000, help="engine: max rows x padded KV length")
     args = parser.parse_args()
     started = time.monotonic()
     tok = AutoTokenizer.from_pretrained(args.model)
@@ -56,8 +60,44 @@ def main():
     writer = CalibratedSlotWriter(model.get_output_embeddings(), 1, hidden, rank=1).cuda()
     reader = ResidualBlockReader(model.get_input_embeddings(), 1, hidden, rank=1).cuda()
     out = open(args.output, "w")
+
+    def write(row, toks):
+        record = {k: v for k, v in row.items() if k != "_ids"}
+        record.update({"completion": tok.decode(toks, skip_special_tokens=True), "completion_tokens": len(toks),
+                       "prompt_tokens": len(row["_ids"]), "truncated": len(toks) >= args.max_new_tokens,
+                       "correct": True})
+        out.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    if not args.static:
+        import threading
+        from neural.serving import Engine
+        engine = Engine(model, "chain", 1, tok.eos_token_id, max_new_tokens=args.max_new_tokens, temperature=0.0,
+                        max_batch=args.max_batch, token_budget=args.kv_budget, session_budget_bytes=0)
+        finished = threading.Semaphore(0)
+
+        def on_done(row, error):
+            if error is not None:
+                print(json.dumps({"error": error, "id": row.item["row"].get("id")}), flush=True)
+            else:
+                write(row.item["row"], row.tokens)
+            finished.release()
+
+        engine.on_done = on_done
+        threading.Thread(target=engine.loop, daemon=True).start()
+        for row in kept:                                   # sorted by prompt length: little padding waste
+            engine.submit({"ids": row["_ids"], "sid": None, "row": row})
+        for done in range(1, len(kept) + 1):
+            finished.acquire()
+            if done % 500 == 0 or done == len(kept):
+                out.flush()
+                print(json.dumps({"done": done, "of": len(kept), "rows_in_batch": len(engine.rows),
+                                  "generated": engine.stats["generated_tokens"],
+                                  "elapsed": round(time.monotonic() - started)}), flush=True)
+        kept_done = len(kept)
+    else:
+        kept_done = 0
     done = 0
-    position = 0
+    position = kept_done
     while position < len(kept):
         batch = [kept[position]]
         while (position + len(batch) < len(kept) and len(batch) < args.max_batch and
@@ -68,12 +108,7 @@ def main():
             tokens, _, _, _ = block_generate(model, writer, reader, [r["_ids"] for r in batch], 1, tok.eos_token_id,
                                              tok.pad_token_id, args.max_new_tokens, "cuda")
         for row, toks in zip(batch, tokens):
-            toks = [t for t in toks if t != tok.pad_token_id]
-            record = {k: v for k, v in row.items() if k != "_ids"}
-            record.update({"completion": tok.decode(toks, skip_special_tokens=True), "completion_tokens": len(toks),
-                           "prompt_tokens": len(row["_ids"]), "truncated": len(toks) >= args.max_new_tokens,
-                           "correct": True})
-            out.write(json.dumps(record, ensure_ascii=False) + "\n")
+            write(row, [t for t in toks if t != tok.pad_token_id])
         done += len(batch)
         print(json.dumps({"done": done, "of": len(kept), "batch": len(batch), "longest_prompt": len(batch[-1]["_ids"]),
                           "elapsed": round(time.monotonic() - started)}), flush=True)
