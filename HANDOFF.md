@@ -23,6 +23,7 @@
 - /jfs 文件数配额曾经满过（见 GSM8K_BLOCKS.md 的事故记录）。
 - K=2 自然语言 RL（150 步）：test 0.937，和 SFT 起点 0.940 持平（−0.3 [−1.4, +0.9]），在这个设置下 RL 没有带来提升。
 - 数据翻倍到 11.4 万条后：K=2 **0.942**（与 AR 之差 −1.5，基本饱和）；K=3 **0.904**（+2.0，提升显著）；K=4 **0.838**。正在跑 K=2 的种子 1 和 2，用来估计方差。注意：现在提交带卡作业需要 `"group": "navers-model-rsi-others"`。
+- SWE-bench 离线迁移评测：预训练 MTP 头在 SWE agent 输出上的相对一致率和 GSM8K 相同（0.968）；只用数学数据训练的压缩块在 SWE 上一致率只有 0.42–0.65，迁移失败，需要通用训练数据。端到端 SWE harness 已搭好（`scripts/swe/`：块解码服务，加上从 CoAgent 复制来的 agent 和 singularity 沙箱），正在等卡运行 AR 和 MTP 免训练 K=2。
 - 吞吐实测（27B，未优化的 HF 实现，相对公平的 AR 基线）：压缩 K=2/K=4 的吞吐为 1.9×/3.5×（batch 1 和 32 都是）。长生成（batch 32，2048 token）时显存比 AR 少 1.9/2.8 GiB，和 KV 减为 1/K 的理论一致。投机解码估算在同一实现下为 1.2–2.1×。
 - 详细记录见 `experiments/GSM8K_BLOCKS.md` 最后几节；W&B 项目为 `forge.coreweave.com` 上的 `lhz24-tsinghua-university/high-bandwidth-cot`。
 
