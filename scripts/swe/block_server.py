@@ -104,6 +104,16 @@ class Engine:
         started = time.monotonic()
         try:
             tokens, steps = self.generate([item["ids"] for item in batch], self.generator)
+        except torch.OutOfMemoryError:
+            torch.cuda.empty_cache()
+            if len(batch) > 1:          # retry in halves instead of failing the requests
+                half = len(batch) // 2
+                self.run(batch[:half])
+                self.run(batch[half:])
+                return
+            batch[0]["error"] = "OutOfMemoryError on a single request"
+            batch[0]["done"].set()
+            return
         except Exception as error:  # report the failure to every waiting request instead of hanging them
             for item in batch:
                 item["error"] = f"{type(error).__name__}: {error}"

@@ -3,7 +3,7 @@
 set -euo pipefail
 NAME=${1:?NAME}; MODE=${2:?MODE}; shift 2
 cd /home/high-bandwith-cot
-export HOME=/home PYTHONPATH=/jfs/liuhanzuo/venvs/hbcot-extra PYTHONDONTWRITEBYTECODE=1
+export HOME=/home PYTHONPATH=/jfs/liuhanzuo/venvs/hbcot-extra PYTHONDONTWRITEBYTECODE=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 D=/jfs/liuhanzuo/cot-research/swe/serve/$NAME
 mkdir -p "$D"; rm -f "$D/READY.json" "$D/STOP"
 /jfs/liuhanzuo/venvs/a3/bin/python -u scripts/swe/block_server.py --mode "$MODE" --ready-file "$D/READY.json" "$@" 2>&1 \
