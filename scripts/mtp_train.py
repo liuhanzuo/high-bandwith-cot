@@ -69,7 +69,11 @@ def chain_losses(backbone, head, ids, mask, positions, completion, depths, with_
     for d in range(1, depths + 1):
         tokens = torch.roll(ids, -d, dims=1)                        # token_{t+d}
         with torch.autocast("cuda", dtype=torch.bfloat16):              # fp32 master weights, bf16 compute
-            state = head(state, tokens, positions, attention_mask=mask)
+            if with_grad:                                                # recompute the head in backward: its
+                state = checkpoint(lambda s, tk: head(s, tk, positions, attention_mask=mask),   # activations over
+                                   state, tokens, use_reentrant=False)   # 3 depths x long batches dominate memory
+            else:
+                state = head(state, tokens, positions, attention_mask=mask)
         # position t predicts token_{t+d+1}: both t+1 .. t+d+1 must exist and the target must be a completion token
         target_ok = torch.zeros_like(completion)
         target_ok[:, :-(d + 1)] = completion[:, d + 1:] & (mask[:, d + 1:] > 0)
