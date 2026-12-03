@@ -42,10 +42,11 @@ def main():
     parser.add_argument("--max-new-tokens", type=int, default=1024)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--max-memory-gib", type=float, help="split the model over all visible GPUs (shared dev box)")
     parser.add_argument("--mtp-weights", help="trained MTP head from scripts/mtp_train.py (default: pretrained)")
     args = parser.parse_args()
     tok = AutoTokenizer.from_pretrained(args.model)
-    model = load_causal_lm(args.model).eval()
+    model = load_causal_lm(args.model, max_memory_gib=args.max_memory_gib).eval()
     for p in model.parameters():
         p.requires_grad = False
     mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()

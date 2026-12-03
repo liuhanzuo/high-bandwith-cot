@@ -83,7 +83,7 @@ class AdaptiveMTPDecoder:
         slots, confs, bounds = [tok], [conf], []
         for d in range(1, depths + 1):
             bounds.append(state[:, length - d].clone())                 # s_{d-1} at P-d
-            tokens = torch.cat([t[:, d:], torch.stack(slots[:d], 1)], 1)
+            tokens = torch.cat([t[:, d:], torch.stack(slots[:d], 1).to(t.device)], 1)
             state = self.mtp(state, tokens, pos, cache=caches[d])
             tok, conf = _greedy(_head(self.mtp, state[:, -1]))
             slots.append(tok)
@@ -117,9 +117,9 @@ class AdaptiveMTPDecoder:
         slots, confs, new_bounds = [tok], [conf], []
         for d in range(1, depths + 1):
             new_bounds.append(state[:, n - 1].clone())                  # s_{d-1} at P'-d (next step's bound)
-            bound = torch.stack([r.bounds[d - 1][0] for r in rows])     # s_{d-1} at P-d
+            bound = torch.stack([r.bounds[d - 1][0] for r in rows]).to(state.device)   # s_{d-1} at P-d
             state_in = torch.cat([bound[:, None], state], 1)            # s_{d-1} over [P-d, P+n)
-            tokens = torch.cat([x, torch.stack(slots[:d], 1)], 1)       # token at pos+d for pos in [P-d, P+n)
+            tokens = torch.cat([x, torch.stack(slots[:d], 1).to(x.device)], 1)  # token at pos+d, pos in [P-d, P+n)
             pos_d = base - d + torch.arange(n + d, device=dev)[None]
             state = self.mtp(state_in, tokens, pos_d, attention_mask=mask, cache=caches[d])
             tok, conf = _greedy(_head(self.mtp, state[:, -1]))
