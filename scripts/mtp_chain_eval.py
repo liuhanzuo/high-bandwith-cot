@@ -102,11 +102,16 @@ def main():
                                              tok.pad_token_id, args.max_new_tokens, "cuda")
             for i, t, n in zip(chunk, toks, steps):
                 predicted = extract_answer(tok.decode(t, skip_special_tokens=True))
-                results.append({"correct": predicted == normalize(rows[i]["final"]), "tokens": len(t), "steps": n + 1})
+                results.append({"id": rows[i]["id"], "correct": predicted == normalize(rows[i]["final"]),
+                                "tokens": len(t), "steps": n + 1})
         entry = {"accuracy": sum(r["correct"] for r in results) / len(results),
                  "mean_forward_steps": sum(r["steps"] for r in results) / len(results),
                  "mean_tokens": sum(r["tokens"] for r in results) / len(results)}
         report["noverify"][str(kk)] = entry
+        out = Path(args.output)
+        with open(out.with_name(out.stem + f"-noverify-k{kk}.predictions.jsonl"), "w") as handle:   # for paired CIs
+            for r in sorted(results, key=lambda r: r["id"]):
+                handle.write(json.dumps(r) + "\n")
         print(json.dumps({"noverify_k": kk, **entry, "elapsed": round(time.monotonic() - started)}), flush=True)
     report["elapsed_seconds"] = time.monotonic() - started
     Path(args.output).write_text(json.dumps(report, indent=2) + "\n")
