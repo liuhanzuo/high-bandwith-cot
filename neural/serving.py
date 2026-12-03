@@ -112,6 +112,25 @@ def _install_short_query_recurrent(max_tokens=4):
 SHORT_QUERY_RECURRENT = _install_short_query_recurrent()
 
 
+def _install_contiguous_kv_update():
+    """For q_len > 1 the new key/value states reach DynamicLayer.update as a transposed, non-contiguous view
+    ([B, KV, q, D] from [B, q, KV, D]); torch.cat then copies the WHOLE cached KV with its slow generic kernel.
+    That was most of the remaining MTP K=2 step cost on 27B (cat 167 ms vs 24 ms per step for AR; 2026-12-03).
+    Making the few new rows contiguous first keeps cat on the fast path (q_len == 1 views are already contiguous)."""
+    from transformers.cache_utils import DynamicLayer
+
+    original = DynamicLayer.update
+
+    def update(self, key_states, value_states, *args, **kwargs):
+        return original(self, key_states.contiguous(), value_states.contiguous(), *args, **kwargs)
+
+    DynamicLayer.update = update
+    return original
+
+
+_ORIGINAL_KV_UPDATE = _install_contiguous_kv_update()
+
+
 def _pad_left(t, n):
     if n == 0:
         return t
