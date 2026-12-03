@@ -1,0 +1,43 @@
+{
+  "args": {
+    "model": "/jfs/hf/Qwen/Qwen3.8-27B",
+    "test": "/jfs/liuhanzuo/datasets/gsm8k/test.jsonl",
+    "ar_predictions": "/jfs/liuhanzuo/cot-research/gsm8k-27b/traces-test-1024.jsonl",
+    "kmax": 4,
+    "taus": [
+      0.9,
+      0.7
+    ],
+    "batch_size": 32,
+    "max_new_tokens": 1024,
+    "limit": null,
+    "output": "/jfs/liuhanzuo/cot-research/mtp-train/L1/adaptive-k4.json",
+    "max_memory_gib": null,
+    "mtp_weights": "/jfs/liuhanzuo/cot-research/mtp-train/L1/mtp_head.pt"
+  },
+  "results": [
+    {
+      "tau": 0.9,
+      "kmax": 4,
+      "accuracy": 0.935557240333586,
+      "mean_steps": 120.72554965883245,
+      "mean_tokens": 393.7445034116755,
+      "accept_hist": {
+        "1": 20288,
+        "2": 19083,
+        "3": 17257,
+        "4": 102609
+      },
+      "seconds": 4087,
+      "tokens_per_step": 3.2614844539899646,
+      "vs_ar": {
+        "diff": -2.1,
+        "ci95": [
+          -3.2,
+          -1.1
+        ]
+      },
+      "ar_accuracy": 0.9567854435178166
+    }
+  ]
+}
