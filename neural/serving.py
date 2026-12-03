@@ -79,6 +79,39 @@ def _install_packed_gqa_sdpa(max_packed_query=64):
 _ORIGINAL_SDPA = _install_packed_gqa_sdpa()
 
 
+def _install_short_query_recurrent(max_tokens=4):
+    """Route short multi-token continuations of the Gated DeltaNet layers through the decode kernels.
+
+    transformers uses the fused per-step conv update and the recurrent delta rule only for seq_len == 1; a 2-token
+    MTP step falls into the chunked prefill kernels (padded to 64-token chunks) in all 48 linear-attention layers of
+    the 27B model. Both decode functions handle seq_len > 1 (the conv update concatenates the state, the recurrent
+    rule loops over time), so with a cached state, seq_len <= max_tokens now takes that path. Mathematically the
+    same computation; returns False (and leaves transformers untouched) if the source does not match.
+    """
+    import inspect
+    import textwrap
+    import warnings
+    from transformers.models.qwen3_5 import modeling_qwen3_5 as module
+
+    cls = module.Qwen3_5GatedDeltaNet
+    source = textwrap.dedent(inspect.getsource(cls.forward))
+    conv = "if conv_state is not None and seq_len == 1 and not cache.is_recording_past(self.layer_idx):"
+    recurrent = "if recurrent_state is not None and seq_len == 1:"
+    if source.count(conv) != 1 or source.count(recurrent) != 1:
+        warnings.warn("Qwen3_5GatedDeltaNet.forward changed; short-query recurrent path not installed")
+        return False
+    source = source.replace(conv, conv.replace("seq_len == 1", f"seq_len <= {max_tokens}"))
+    source = source.replace(recurrent, recurrent.replace("seq_len == 1", f"seq_len <= {max_tokens}"))
+    namespace = {}
+    exec(compile(source, module.__file__, "exec"), module.__dict__, namespace)
+    cls._original_forward = cls.forward
+    cls.forward = namespace["forward"]
+    return True
+
+
+SHORT_QUERY_RECURRENT = _install_short_query_recurrent()
+
+
 def _pad_left(t, n):
     if n == 0:
         return t
