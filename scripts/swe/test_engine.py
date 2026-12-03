@@ -94,15 +94,16 @@ def main():
                                                    "command": {"type": "string"}}, "required": ["command"]}}}]
     totals = [0, 0]
     for mode in args.modes:
-        k = 1 if mode == "ar" else 2
+        k = 1 if mode == "ar" else int(mode.lstrip("mtpcomp"))       # ar | mtpK | compK
         reader = None
-        if mode == "comp2":
-            writer = MTPBlockWriter(mtp, slots=2)
-            reader = MixingBlockReader(model.get_input_embeddings(), 2, hidden).cuda().to(dtype)
-            offline = lambda ps: mtp_block_generate(model, writer, reader, ps, 2, eos, pad, args.max_new, "cuda")[0]
+        if mode.startswith("comp"):
+            writer = MTPBlockWriter(mtp, slots=k)
+            reader = MixingBlockReader(model.get_input_embeddings(), k, hidden).cuda().to(dtype)
+            offline = lambda ps, k=k, w=writer, r=reader: mtp_block_generate(model, w, r, ps, k, eos, pad, args.max_new,
+                                                                             "cuda")[0]
         else:
             offline = lambda ps, k=k: mtp_chain_generate(model, mtp, ps, k, eos, pad, args.max_new, "cuda")[0]
-        engine = Engine(model, "compressed" if mode == "comp2" else "chain", k, eos, mtp=mtp if k > 1 else None,
+        engine = Engine(model, "compressed" if mode.startswith("comp") else "chain", k, eos, mtp=mtp if k > 1 else None,
                         reader=reader, max_new_tokens=args.max_new, temperature=0.0, max_batch=8,
                         token_budget=400_000, prefill_chunk=1024)     # small chunk: exercises chunked prefill
         run = Runner(engine)

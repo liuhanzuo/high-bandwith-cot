@@ -28,7 +28,7 @@ def main():
     parser.add_argument("--min-len", type=int, default=10000)
     parser.add_argument("--max-len", type=int, default=50000)
     parser.add_argument("--steps", type=int, default=20)
-    parser.add_argument("--modes", nargs="+", default=["ar", "mtp2", "comp2"])
+    parser.add_argument("--modes", nargs="+", default=["ar", "mtp2", "comp2"], help="ar | mtpK | compK")
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--output")
     parser.add_argument("--repeat-kv", action="store_true",
@@ -50,12 +50,12 @@ def main():
     prompts = [[rng.randint(1000, 50000) for _ in range(n)] for n in lengths]
     report = {"args": vars(args), "lengths": lengths, "modes": {}}
     for mode in args.modes:
-        if mode == "comp2":
-            reader = MixingBlockReader(model.get_input_embeddings(), 2, hidden).cuda().to(torch.bfloat16)
-            engine = Engine(model, "compressed", 2, -1, mtp=MTPBlockWriter(mtp, 2).mtp, reader=reader,
+        k = 1 if mode == "ar" else int(mode.lstrip("mtpcomp"))       # ar | mtpK | compK
+        if mode.startswith("comp"):
+            reader = MixingBlockReader(model.get_input_embeddings(), k, hidden).cuda().to(torch.bfloat16)
+            engine = Engine(model, "compressed", k, -1, mtp=MTPBlockWriter(mtp, k).mtp, reader=reader,
                             max_new_tokens=10**6, max_batch=args.rows, token_budget=10**9)
         else:
-            k = 1 if mode == "ar" else 2
             engine = Engine(model, "chain", k, -1, mtp=mtp if k > 1 else None, max_new_tokens=10**6,
                             max_batch=args.rows, token_budget=10**9)
         torch.cuda.synchronize()
