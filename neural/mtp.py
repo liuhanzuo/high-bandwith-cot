@@ -87,11 +87,15 @@ class MTPHead(nn.Module):
         Returns the MTP output state [B,T,H] (post norm); ``self.lm_head`` of it predicts token_{t+2}.
         """
         dtype = self.fc.weight.dtype  # float32 when the head is trained, bf16 when frozen
-        embeds = self.pre_fc_norm_embedding(self.embed_tokens(next_tokens).to(dtype))
-        states = self.pre_fc_norm_hidden(hidden.to(dtype))
+        device = self.fc.weight.device  # shared embedding / lm_head / rotary may live on other GPUs (split model)
+        embeds = self.embed_tokens(next_tokens.to(self.embed_tokens.weight.device))
+        embeds = self.pre_fc_norm_embedding(embeds.to(device=device, dtype=dtype))
+        states = self.pre_fc_norm_hidden(hidden.to(device=device, dtype=dtype))
         pair = [embeds, states] if order == "embed_first" else [states, embeds]
         x = self.fc(torch.cat(pair, dim=-1))
-        position_embeddings = self.rotary_emb(x, position_ids)
+        position_ids = position_ids.to(device)
+        attention_mask = attention_mask.to(device) if attention_mask is not None else None
+        position_embeddings = tuple(t.to(device) for t in self.rotary_emb(x, position_ids))
         mask = create_causal_mask(config=self.config, inputs_embeds=x, attention_mask=attention_mask,
                                   cache=cache, position_ids=position_ids)
         x = self.layer(x, position_embeddings=position_embeddings, attention_mask=mask,
@@ -244,7 +248,7 @@ def _choose(logits, temperature, generator, top_k=0, top_p=1.0):
 
 
 def _head(mtp, state):
-    return mtp.lm_head(state.to(mtp.lm_head.weight.dtype)).float()
+    return mtp.lm_head(state.to(device=mtp.lm_head.weight.device, dtype=mtp.lm_head.weight.dtype)).float()
 
 
 def mtp_block_logits(backbone, reader, writer, batch, k=2):

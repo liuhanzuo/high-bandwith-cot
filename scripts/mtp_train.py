@@ -49,13 +49,14 @@ def collate(examples, pad, device):
     return ids.to(device), mask.to(device), positions.to(device), completion.to(device)
 
 
-def chunked_ce(head, states, targets, chunk=4096):
+def chunked_ce(head, states, targets, chunk=2048):
     """Sum of cross-entropy of lm_head(states) vs targets; logits are recomputed in backward chunk by chunk."""
     total = states.new_zeros((), dtype=torch.float32)
     for start in range(0, states.shape[0], chunk):
         s, t = states[start:start + chunk], targets[start:start + chunk]
         total = total + checkpoint(lambda x, y: F.cross_entropy(
-            head.lm_head(x.to(head.lm_head.weight.dtype)).float(), y, reduction="sum"), s, t, use_reentrant=False)
+            head.lm_head(x.to(device=head.lm_head.weight.device, dtype=head.lm_head.weight.dtype)).float(),
+            y.to(head.lm_head.weight.device), reduction="sum").to(total.device), s, t, use_reentrant=False)
     return total
 
 
@@ -74,7 +75,7 @@ def chain_losses(backbone, head, ids, mask, positions, completion, depths, with_
         target_ok[:, :-(d + 1)] = completion[:, d + 1:] & (mask[:, d + 1:] > 0)
         sel = target_ok.nonzero(as_tuple=True)
         targets = torch.roll(ids, -(d + 1), dims=1)[sel]               # never wraps: t + d + 1 < T is enforced
-        states = state[sel]
+        states = state[tuple(i.to(state.device) for i in sel)]
         if with_grad:
             loss = chunked_ce(head, states, targets)
             hits = None
@@ -83,9 +84,11 @@ def chain_losses(backbone, head, ids, mask, positions, completion, depths, with_
                 loss = states.new_zeros((), dtype=torch.float32)
                 hits = 0
                 for start in range(0, states.shape[0], 4096):
-                    logits = head.lm_head(states[start:start + 4096].to(head.lm_head.weight.dtype)).float()
-                    loss = loss + F.cross_entropy(logits, targets[start:start + 4096], reduction="sum")
-                    hits += int((logits.argmax(-1) == targets[start:start + 4096]).sum())
+                    logits = head.lm_head(states[start:start + 4096].to(device=head.lm_head.weight.device,
+                                                                         dtype=head.lm_head.weight.dtype)).float()
+                    tgt = targets[start:start + 4096].to(logits.device)
+                    loss = loss + F.cross_entropy(logits, tgt, reduction="sum").to(loss.device)
+                    hits += int((logits.argmax(-1) == tgt).sum())
         out.append((loss, hits, int(targets.numel())))
     return out
 
@@ -121,6 +124,8 @@ def main():
     parser.add_argument("--max-steps", type=int)
     parser.add_argument("--eval-samples", type=int, default=300)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--max-memory-gib", type=float,
+                        help="split the backbone over all visible GPUs (shared dev-box GPUs); head goes to the last")
     args = parser.parse_args()
     started = time.monotonic()
     torch.manual_seed(args.seed)
@@ -128,10 +133,12 @@ def main():
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     tok = AutoTokenizer.from_pretrained(args.model)
-    backbone = load_causal_lm(args.model).eval()
+    backbone = load_causal_lm(args.model, max_memory_gib=args.max_memory_gib).eval()
     for p in backbone.parameters():
         p.requires_grad_(False)
-    head = MTPHead.from_checkpoint(args.model, backbone, dtype=torch.float32, num_layers=args.num_layers).train()
+    head_device = backbone.lm_head.weight.device
+    head = MTPHead.from_checkpoint(args.model, backbone, device=head_device, dtype=torch.float32,
+                                   num_layers=args.num_layers).train()
 
     def log(entry):
         print(json.dumps(entry), flush=True)
