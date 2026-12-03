@@ -1,0 +1,66 @@
+{
+  "args": {
+    "model": "/jfs/hf/Qwen/Qwen3.8-27B",
+    "test": "/jfs/liuhanzuo/datasets/gsm8k/test.jsonl",
+    "ar_predictions": "/jfs/liuhanzuo/cot-research/gsm8k-27b/traces-test-1024.jsonl",
+    "kmax": 4,
+    "taus": [
+      0.99,
+      0.999
+    ],
+    "batch_size": 32,
+    "max_new_tokens": 1024,
+    "limit": null,
+    "output": "/jfs/liuhanzuo/cot-research/gsm8k-27b/adaptive/adaptive-k4-strict.json",
+    "max_memory_gib": null,
+    "mtp_weights": null
+  },
+  "results": [
+    {
+      "tau": 0.99,
+      "kmax": 4,
+      "accuracy": 0.7907505686125853,
+      "mean_steps": 153.43972706595906,
+      "mean_tokens": 410.91811978771796,
+      "accept_hist": {
+        "1": 58306,
+        "2": 32441,
+        "3": 26430,
+        "4": 85210
+      },
+      "seconds": 5155,
+      "tokens_per_step": 2.6780425620222643,
+      "vs_ar": {
+        "diff": -16.6,
+        "ci95": [
+          -18.7,
+          -14.6
+        ]
+      },
+      "ar_accuracy": 0.9567854435178166
+    },
+    {
+      "tau": 0.999,
+      "kmax": 4,
+      "accuracy": 0.868081880212282,
+      "mean_steps": 171.56709628506445,
+      "mean_tokens": 398.20849128127367,
+      "accept_hist": {
+        "1": 87872,
+        "2": 41847,
+        "3": 31338,
+        "4": 65240
+      },
+      "seconds": 5875,
+      "tokens_per_step": 2.3210073487496516,
+      "vs_ar": {
+        "diff": -8.9,
+        "ci95": [
+          -10.5,
+          -7.2
+        ]
+      },
+      "ar_accuracy": 0.9567854435178166
+    }
+  ]
+}
