@@ -1,0 +1,98 @@
+{
+  "args": {
+    "model": "/jfs/hf/Qwen/Qwen3.8-27B",
+    "rows": 24,
+    "min_len": 10000,
+    "max_len": 50000,
+    "steps": 15,
+    "modes": [
+      "ar",
+      "mtp2",
+      "mtp3",
+      "mtp4",
+      "comp2",
+      "comp3",
+      "comp4"
+    ],
+    "profile": false,
+    "output": "/jfs/liuhanzuo/cot-research/swe/bench-engine-27b/k-long.json",
+    "repeat_kv": false
+  },
+  "lengths": [
+    12653,
+    14832,
+    16214,
+    16472,
+    19127,
+    19158,
+    19631,
+    24315,
+    26417,
+    26968,
+    28470,
+    29877,
+    30325,
+    33465,
+    35247,
+    36537,
+    37562,
+    41234,
+    41845,
+    43075,
+    43506,
+    44902,
+    48232,
+    49446
+  ],
+  "modes": {
+    "ar": {
+      "admit_seconds": 121.35,
+      "step_ms": 105.6,
+      "tokens_per_step": 1,
+      "ms_per_token_per_row": 105.6,
+      "peak_gib": 177.6
+    },
+    "mtp2": {
+      "admit_seconds": 87.99,
+      "step_ms": 117.4,
+      "tokens_per_step": 2,
+      "ms_per_token_per_row": 58.7,
+      "peak_gib": 184.9
+    },
+    "mtp3": {
+      "admit_seconds": 91.3,
+      "step_ms": 129.4,
+      "tokens_per_step": 3,
+      "ms_per_token_per_row": 43.1,
+      "peak_gib": 192.3
+    },
+    "mtp4": {
+      "admit_seconds": 94.54,
+      "step_ms": 138.9,
+      "tokens_per_step": 4,
+      "ms_per_token_per_row": 34.7,
+      "peak_gib": 199.6
+    },
+    "comp2": {
+      "admit_seconds": 88.08,
+      "step_ms": 112.3,
+      "tokens_per_step": 2,
+      "ms_per_token_per_row": 56.1,
+      "peak_gib": 185.3
+    },
+    "comp3": {
+      "admit_seconds": 91.41,
+      "step_ms": 120.6,
+      "tokens_per_step": 3,
+      "ms_per_token_per_row": 40.2,
+      "peak_gib": 192.8
+    },
+    "comp4": {
+      "admit_seconds": 94.51,
+      "step_ms": 127.2,
+      "tokens_per_step": 4,
+      "ms_per_token_per_row": 31.8,
+      "peak_gib": 200.3
+    }
+  }
+}
