@@ -43,6 +43,42 @@ _FLAGS = ("is_conv_states_initialized", "is_recurrent_states_initialized", "has_
 torch.backends.cuda.enable_cudnn_sdp(False)
 
 
+def _install_packed_gqa_sdpa(max_packed_query=64):
+    """GQA without repeat_kv for short multi-token queries.
+
+    transformers' sdpa path packs the query onto the KV heads only for q_len == 1; with a mask and 1 < q_len it
+    calls repeat_kv, which copies the whole KV cache num_key_value_groups times in every full-attention layer at
+    every step (27B: 6x). That made MTP K=2 decoding (q_len = 2) ~5x slower per step than AR on long agent contexts
+    (found 2026-12-03). Here a (B, H, q, D) query becomes (B, KV, n_rep*q, D) -- rows ordered (group, position), the
+    same head order as repeat_kv -- and the (B, 1, q, L) mask is tiled n_rep times along the query axis.
+    """
+    import torch.nn.functional as F
+    from transformers.integrations import sdpa_attention
+    from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
+
+    original = sdpa_attention.sdpa_attention_forward
+
+    def forward(module, query, key, value, attention_mask, dropout=0.0, scaling=None, is_causal=None, **kwargs):
+        n_rep = getattr(module, "num_key_value_groups", 1)
+        bsz, heads, q_len, dim = query.shape
+        if (n_rep > 1 and 1 < q_len <= max_packed_query and attention_mask is not None
+                and attention_mask.dim() == 4 and attention_mask.shape[1] == 1 and key.shape[1] * n_rep == heads
+                and not kwargs.get("output_attentions") and kwargs.get("position_bias") is None):
+            packed = query.reshape(bsz, heads // n_rep, n_rep * q_len, dim)
+            mask = attention_mask.repeat(1, 1, n_rep, 1)
+            out = F.scaled_dot_product_attention(packed, key, value, attn_mask=mask, dropout_p=0.0, scale=scaling)
+            return out.reshape(bsz, heads, q_len, dim).transpose(1, 2).contiguous(), None
+        return original(module, query, key, value, attention_mask, dropout=dropout, scaling=scaling,
+                        is_causal=is_causal, **kwargs)
+
+    ALL_ATTENTION_FUNCTIONS["sdpa"] = forward
+    sdpa_attention.sdpa_attention_forward = forward
+    return original
+
+
+_ORIGINAL_SDPA = _install_packed_gqa_sdpa()
+
+
 def _pad_left(t, n):
     if n == 0:
         return t
