@@ -5,7 +5,13 @@ Default decoder: neural/serving.py continuous batching (a row leaves as soon as 
 for its longest completion); --static uses the original static K=1 block decoder (same greedy algorithm).
 
 Output rows keep id/source/messages/tools and add completion, completion_tokens, truncated, prompt_tokens,
-and correct=True (no verifier for general data; the trainer only drops truncated rows)."""
+and correct=True (no verifier for general data; the trainer only drops truncated rows).
+
+--teacher mtp2: the teacher is the UNCOMPRESSED MTP K=2 decoder (each step: backbone token + chained pretrained-MTP
+token, both fed back as two positions, no verification; greedy). Its 2-token blocks are exactly the blocks a
+compressed K=2 student with the same frozen backbone and MTP head should emit (idea 2: train only the reader).
+GSM8K-style rows ({"question", "final"}) are also accepted: prompt = the trainer's standard GSM8K prompt, and
+`correct` is the answer check (the trainer drops incorrect rows)."""
 import argparse
 import json
 import sys
@@ -20,9 +26,12 @@ from transformers import AutoTokenizer
 from neural.block_interface import CalibratedSlotWriter
 from neural.model_loading import load_causal_lm
 from neural.text_blocks import ResidualBlockReader, block_generate
+from scripts.gsm8k_generate import build_prompt, extract_answer, normalize
 
 
 def chat_prompt_ids(tok, row):
+    if "question" in row and "messages" not in row:          # GSM8K-style row: the trainer's standard prompt
+        return tok(build_prompt(tok, row["question"]), add_special_tokens=False)["input_ids"]
     text = tok.apply_chat_template(row["messages"], tools=row.get("tools") or None, tokenize=False,
                                    add_generation_prompt=True, enable_thinking=False)
     return tok(text, add_special_tokens=False)["input_ids"]
@@ -41,6 +50,8 @@ def main():
     parser.add_argument("--num-shards", type=int, default=1)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--static", action="store_true", help="original static batching")
+    parser.add_argument("--teacher", choices=("ar", "mtp2"), default="ar",
+                        help="ar: greedy AR; mtp2: uncompressed MTP K=2 (backbone + chained MTP token per step)")
     parser.add_argument("--kv-budget", type=int, default=2_000_000, help="engine: max rows x padded KV length")
     args = parser.parse_args()
     started = time.monotonic()
@@ -63,16 +74,29 @@ def main():
 
     def write(row, toks):
         record = {k: v for k, v in row.items() if k != "_ids"}
-        record.update({"completion": tok.decode(toks, skip_special_tokens=True), "completion_tokens": len(toks),
+        text = tok.decode(toks, skip_special_tokens=True)
+        correct = True
+        if "final" in row and "messages" not in row:
+            correct = extract_answer(text) == normalize(row["final"])
+        record.update({"completion": text, "completion_tokens": len(toks), "teacher": args.teacher,
                        "prompt_tokens": len(row["_ids"]), "truncated": len(toks) >= args.max_new_tokens,
-                       "correct": True})
+                       "correct": correct})
         out.write(json.dumps(record, ensure_ascii=False) + "\n")
 
+    assert not (args.static and args.teacher != "ar"), "--static only implements the AR teacher"
     if not args.static:
         import threading
         from neural.serving import Engine
-        engine = Engine(model, "chain", 1, tok.eos_token_id, max_new_tokens=args.max_new_tokens, temperature=0.0,
-                        max_batch=args.max_batch, token_budget=args.kv_budget, session_budget_bytes=0)
+        if args.teacher == "mtp2":
+            from neural.mtp import MTPHead
+            mtp = MTPHead.from_checkpoint(args.model, model).eval()
+            engine = Engine(model, "chain", 2, tok.eos_token_id, mtp=mtp, max_new_tokens=args.max_new_tokens,
+                            temperature=0.0, max_batch=args.max_batch, token_budget=args.kv_budget,
+                            session_budget_bytes=0)
+        else:
+            engine = Engine(model, "chain", 1, tok.eos_token_id, max_new_tokens=args.max_new_tokens,
+                            temperature=0.0, max_batch=args.max_batch, token_budget=args.kv_budget,
+                            session_budget_bytes=0)
         finished = threading.Semaphore(0)
 
         def on_done(row, error):

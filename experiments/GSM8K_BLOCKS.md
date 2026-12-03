@@ -469,3 +469,17 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
 
   - 配对比较：压缩组相对 AR 为 **−15.0 [−24.0, −6.0]**（只有压缩组解决 3 题，只有 AR 解决 18 题）；相对 MTP 免训练为 −20.0 [−29.0, −11.0]。差距显著。
   - 结论：压缩 K=2 的速度优势是真的，每请求秒生成的 token 是 AR 的 1.8 倍；但在 SWE agent 任务上质量掉得很多，主要失败是长上下文自回归时陷入重复循环，而且很少收尾。离线一致率（0.765/0.750）没能预测到这一点。下一步的候选是用户提出的两个蒸馏思路（冻结主干网络只训 reader 的思路 2，或者用开 thinking 的 AR 当老师的思路 1），以及等 GA 组（加了长 agent 上下文）的结果。服务端：7970 次请求，错误 0，前缀缓存命中 7870、未命中 0，显存峰值 246 GiB。
+- 12-03 04:10：**27B 速度实测**（`bench_engine.py`，24 行，上下文 1–5 万 token，直接调用引擎的 `_step`，每步耗时 / 每行每 token 耗时）：
+
+  | | AR | MTP 免训练 K=2 | 压缩 K=2 |
+  |---|---:|---:|---:|
+  | 原路径（repeat_kv） | 104 / 104 ms | **736** / 368 ms | 112 / 56 ms |
+  | packed GQA | 104 / 104 ms | **265** / 133 ms | 112 / 56 ms |
+  | packed GQA + 线性注意力短序列走递推路径 | 104 / 104 ms | **258** / 129 ms | 112 / 56 ms |
+
+  - repeat_kv 是主因（MTP K=2 每步 736 → 265 ms）；线性注意力的递推补丁只带来 3%。27B 上 MTP K=2 每步仍是 AR 的 2.5 倍，按每 token 算仍比 AR 慢 24%；2B 上只有 1.48 倍，所以剩下的开销会随模型规模或上下文长度变大，已提交 profile 作业（hbcot-27b-profile-mtp2）定位。**压缩 K=2 每 token 是 AR 的 1.86 倍速度**（56 对 104 ms）。
+- 12-03 04:10：**按用户选择开始思路 2：老师用 MTP + K=1，冻结主干网络和 MTP 头，只训练 reader（块压缩）。**
+  - 老师：不压缩的 MTP K=2（每步主干网络写 1 个 token、MTP 头写 1 个，两个都作为独立位置喂回，不验证，贪心）。它的每个 2-token 块，正好就是用同一套冻结主干网络和 MTP 头的压缩学生应该写出的块；端到端 SWE 上这个老师解决 30/100，不比 AR 差。学生的主干网络不加 LoRA，按设计就不会像 G 组那样在长 agent 上下文里退化成重复循环。
+  - 代码：`gsm8k_block_train.py` 加了 `--freeze-backbone`（不加 LoRA，不保存 `lora/`）和 `--freeze-mtp`；`distill_chat.py` 加了 `--teacher mtp2`，并支持 GSM8K 格式的题目（检查答案对错）；block_server 和 swe_offline_eval 能加载没有 `lora/` 的 checkpoint；新增作业脚本 `scripts/jobs/distill_teacher.sh`（分片，任何一个分片失败作业就失败）。用 2B 跑通了整条流程：只训 reader 时，可训练参数里 LoRA 和 MTP 都是 0。
+  - 数据：没有用 SWE-bench Verified 的轨迹，因为那是测试集。用和 G/GA 组相同的三份输入重新生成老师输出：数学 3 万条（和 G 组同一批题）、tulu 5 万条 prompt、SWE-smith 6000 条上下文（和 GA 组同一批，仓库和 Verified 不重叠）。没有用 ProLong 原文，因为它的目标不是老师生成的。
+  - 已提交：hbcot-27b-teacher-math（1 卡）、hbcot-27b-teacher-tulu（2 卡）、hbcot-27b-teacher-swe（1 卡）。下一步：数学数据好了先跑 E1（只用数学数据、只训 reader，回答“只训 reader 能不能接近训 LoRA 的 0.942”）；三份都好了再跑 E2（混合数据、只训 reader），然后测 SWE 离线一致率和端到端。

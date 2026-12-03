@@ -143,12 +143,17 @@ def main():
         adapters = torch.load(path / "adapters.pt", map_location="cuda")
         k = adapters["k"]
         name = path.name
-        if model is None:
-            model = PeftModel.from_pretrained(base, path / "lora", adapter_name=name).eval()
+        if not (path / "lora").exists():                    # frozen-backbone checkpoint: the base model itself
+            if model is not None:
+                raise ValueError("put frozen-backbone checkpoints first or evaluate them separately")
+            backbone = base
         else:
-            model.load_adapter(path / "lora", adapter_name=name)
-        model.set_adapter(name)
-        backbone = model.get_base_model()
+            if model is None:
+                model = PeftModel.from_pretrained(base, path / "lora", adapter_name=name).eval()
+            else:
+                model.load_adapter(path / "lora", adapter_name=name)
+            model.set_adapter(name)
+            backbone = model.get_base_model()
         writer = MTPBlockWriter(MTPHead.from_checkpoint(args.model, backbone, dtype=torch.float32), slots=k).eval()
         writer.load_state_dict(adapters["writer"], strict=False)
         reader = build_reader(adapters.get("reader_kind", "residual"), backbone.get_input_embeddings(), k,

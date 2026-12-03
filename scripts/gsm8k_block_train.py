@@ -144,6 +144,9 @@ def main():
     parser.add_argument("--reader", choices=("residual", "mixing"), default="residual")
     parser.add_argument("--serial-rank", type=int, default=256)
     parser.add_argument("--format", choices=tuple(INSTRUCTIONS), default="standard")
+    parser.add_argument("--freeze-backbone", action="store_true",
+                        help="no LoRA: the backbone stays frozen (only reader / writer adapters train)")
+    parser.add_argument("--freeze-mtp", action="store_true", help="MTP writer: keep the pretrained MTP head frozen")
     parser.add_argument("--wandb-project")
     parser.add_argument("--wandb-name")
     args = parser.parse_args()
@@ -178,9 +181,17 @@ def main():
     else:
         writer = CalibratedSlotWriter(model.get_output_embeddings(), args.k, hidden_size, rank=args.adapter_rank).to(device)
     reader = build_reader(args.reader, model.get_input_embeddings(), args.k, hidden_size, rank=args.adapter_rank).to(device)
-    student = get_peft_model(model, LoraConfig(r=args.lora_rank, lora_alpha=args.lora_rank, lora_dropout=0.0,
-                                               target_modules=LORA_TARGETS))
-    backbone = student.get_base_model()
+    if args.freeze_backbone:
+        for p in model.parameters():
+            p.requires_grad_(False)
+        student = backbone = model
+    else:
+        student = get_peft_model(model, LoraConfig(r=args.lora_rank, lora_alpha=args.lora_rank, lora_dropout=0.0,
+                                                   target_modules=LORA_TARGETS))
+        backbone = student.get_base_model()
+    if args.writer == "mtp" and args.freeze_mtp:
+        for p in writer.parameters():
+            p.requires_grad_(False)
 
     traces = load_traces(args.traces, args.seed)
     if args.max_train:
@@ -212,9 +223,9 @@ def main():
         report["eval_before"] = metrics
         log({"eval_before": {k: v for k, v in metrics.items() if k != "samples"}})
 
-    lora_params = [p for p in student.parameters() if p.requires_grad]
+    lora_params = [] if args.freeze_backbone else [p for p in student.parameters() if p.requires_grad]
     shared = ("lm_head.", "embedding.")
-    writer_params = [p for n, p in writer.named_parameters() if not n.startswith(shared)]
+    writer_params = [p for n, p in writer.named_parameters() if not n.startswith(shared) and p.requires_grad]
     reader_params = [p for n, p in reader.named_parameters() if not n.startswith("embedding.")]
     if args.writer == "mtp":
         adapter_params = reader_params + writer_params
@@ -225,7 +236,10 @@ def main():
         adapter_params = writer_params + reader_params
         groups = [{"params": lora_params, "lr": args.lora_lr},
                   {"params": adapter_params, "lr": args.adapter_lr}]
+    groups = [g for g in groups if g["params"]]
     optimizer = torch.optim.AdamW(groups, weight_decay=0.0)
+    log({"trainable": {"lora": sum(p.numel() for p in lora_params), "reader": sum(p.numel() for p in reader_params),
+                       "writer": sum(p.numel() for p in writer_params)}})
     batch_rng = random.Random(args.seed + 1)
     epoch_batches = token_budget_batches(examples, args.batch_size, args.max_batch_tokens, batch_rng) \
         if args.max_batch_tokens else None
@@ -260,8 +274,8 @@ def main():
             loss = block_loss(writer, hidden, batch.targets, batch.blocks)
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
-        lora_norm = torch.nn.utils.clip_grad_norm_(lora_params, 1.0).item()
-        adapter_norm = torch.nn.utils.clip_grad_norm_(adapter_params, 1.0).item()
+        lora_norm = torch.nn.utils.clip_grad_norm_(lora_params, 1.0).item() if lora_params else 0.0
+        adapter_norm = torch.nn.utils.clip_grad_norm_([p for p in adapter_params if p.requires_grad], 1.0).item()
         skipped = not (math.isfinite(lora_norm) and math.isfinite(adapter_norm) and math.isfinite(loss.item()))
         if skipped:  # a non-finite gradient would turn every parameter into NaN through clipping
             optimizer.zero_grad(set_to_none=True)
@@ -276,8 +290,10 @@ def main():
             log({**history[-1], "elapsed": round(time.monotonic() - started, 1)})
     report["history"] = history
 
-    student.save_pretrained(out_dir / "lora")
+    if not args.freeze_backbone:                  # frozen backbone: nothing to save (no lora/ directory)
+        student.save_pretrained(out_dir / "lora")
     torch.save({
+        "frozen_backbone": args.freeze_backbone,
         "k": args.k,
         "writer_kind": args.writer,
         "reader_kind": args.reader,

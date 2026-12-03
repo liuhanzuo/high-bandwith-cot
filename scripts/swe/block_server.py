@@ -47,7 +47,8 @@ def build_engine(args):
         from peft import PeftModel
         adapters = torch.load(Path(args.checkpoint) / "adapters.pt", map_location="cuda")
         k = adapters["k"]
-        model = PeftModel.from_pretrained(model, Path(args.checkpoint) / "lora").merge_and_unload().eval()
+        if (Path(args.checkpoint) / "lora").exists():       # frozen-backbone checkpoints have no LoRA
+            model = PeftModel.from_pretrained(model, Path(args.checkpoint) / "lora").merge_and_unload().eval()
         writer = MTPBlockWriter(MTPHead.from_checkpoint(args.model, model, dtype=torch.bfloat16), slots=k).eval()
         writer.load_state_dict({key: v.to(torch.bfloat16) for key, v in adapters["writer"].items()}, strict=False)
         kind = adapters.get("reader_kind", "residual")
