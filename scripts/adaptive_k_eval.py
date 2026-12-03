@@ -42,12 +42,13 @@ def main():
     parser.add_argument("--max-new-tokens", type=int, default=1024)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--mtp-weights", help="trained MTP head from scripts/mtp_train.py (default: pretrained)")
     args = parser.parse_args()
     tok = AutoTokenizer.from_pretrained(args.model)
     model = load_causal_lm(args.model).eval()
     for p in model.parameters():
         p.requires_grad = False
-    mtp = MTPHead.from_checkpoint(args.model, model).eval()
+    mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
     decoder = AdaptiveMTPDecoder(model, mtp, args.kmax, tok.eos_token_id)
     rows = [json.loads(line) for line in open(args.test)][:args.limit]
     ar = {r["id"]: bool(r["correct"]) for r in map(json.loads, open(args.ar_predictions))}

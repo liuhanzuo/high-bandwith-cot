@@ -116,12 +116,13 @@ def main():
     parser.add_argument("--gsm-samples", type=int, default=100)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--mtp-weights", help="trained MTP head for the base (uncompressed) chain metrics")
     args = parser.parse_args()
     started = time.monotonic()
     tok = AutoTokenizer.from_pretrained(args.model)
     eos, pad = tok.eos_token_id, tok.pad_token_id
     base = load_causal_lm(args.model).eval()
-    mtp = MTPHead.from_checkpoint(args.model, base).eval()
+    mtp = MTPHead.from_checkpoint(args.model, base, weights=args.mtp_weights).eval()
     samples = swe_samples(tok, args.swe_instances, args.turns_per_instance, args.max_context, args.max_completion,
                           args.seed) + gsm_samples(tok, args.gsm_samples, args.seed)
     print(json.dumps({"swe_samples": sum(s["source"] == "swe" for s in samples),

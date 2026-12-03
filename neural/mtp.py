@@ -26,11 +26,12 @@ from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5DecoderLayer, Qw
 
 
 class MTPHead(nn.Module):
-    def __init__(self, text_config, embed_tokens: nn.Embedding, lm_head: nn.Linear, rotary_emb: nn.Module):
+    def __init__(self, text_config, embed_tokens: nn.Embedding, lm_head: nn.Linear, rotary_emb: nn.Module,
+                 num_layers: int = 1):
         super().__init__()
         config = copy.deepcopy(text_config)
-        config.num_hidden_layers = 1
-        config.layer_types = ["full_attention"]
+        config.num_hidden_layers = num_layers
+        config.layer_types = ["full_attention"] * num_layers
         config._attn_implementation = "sdpa"
         self.config = config
         hidden = config.hidden_size
@@ -42,12 +43,26 @@ class MTPHead(nn.Module):
         self.pre_fc_norm_hidden = Qwen3_5RMSNorm(hidden, eps=config.rms_norm_eps)
         self.fc = nn.Linear(2 * hidden, hidden, bias=False)
         self.layer = Qwen3_5DecoderLayer(config, 0)
+        # Optional deeper head: extra decoder layers after the pretrained one. Their output projections start at
+        # zero, so a deeper head is exactly the pretrained 1-layer head at initialisation.
+        self.extra = nn.ModuleList(Qwen3_5DecoderLayer(config, i) for i in range(1, num_layers))
+        for layer in self.extra:
+            nn.init.zeros_(layer.self_attn.o_proj.weight)
+            nn.init.zeros_(layer.mlp.down_proj.weight)
         self.norm = Qwen3_5RMSNorm(hidden, eps=config.rms_norm_eps)
 
     @classmethod
-    def from_checkpoint(cls, path, backbone, device="cuda", dtype=torch.bfloat16):
+    def from_checkpoint(cls, path, backbone, device="cuda", dtype=torch.bfloat16, num_layers=1, weights=None):
+        """Pretrained MTP head from the model checkpoint; `weights` = a trained head saved by scripts/mtp_train.py
+        (its num_layers is taken from the file)."""
+        if weights is not None:
+            saved = torch.load(weights, map_location="cpu")
+            head = cls(backbone.config, backbone.get_input_embeddings(), backbone.get_output_embeddings(),
+                       backbone.model.rotary_emb, num_layers=saved["num_layers"])
+            head.load_state_dict(saved["state"], strict=True)
+            return head.to(device=device, dtype=dtype)
         head = cls(backbone.config, backbone.get_input_embeddings(), backbone.get_output_embeddings(),
-                   backbone.model.rotary_emb)
+                   backbone.model.rotary_emb, num_layers=num_layers)
         index = json.loads((Path(path) / "model.safetensors.index.json").read_text())["weight_map"]
         rename = {"mtp.fc.": "fc.", "mtp.layers.0.": "layer.", "mtp.norm.": "norm.",
                   "mtp.pre_fc_norm_embedding.": "pre_fc_norm_embedding.",
@@ -62,8 +77,8 @@ class MTPHead(nn.Module):
                 for key in keys:
                     new = next(new + key[len(old):] for old, new in rename.items() if key.startswith(old))
                     state[new] = handle.get_tensor(key)
-        missing, unexpected = head.load_state_dict(state, strict=True), None
-        del missing, unexpected
+        result = head.load_state_dict(state, strict=False)
+        assert not result.unexpected_keys and all(k.startswith("extra.") for k in result.missing_keys), result
         return head.to(device=device, dtype=dtype)
 
     def forward(self, hidden, next_tokens, position_ids, attention_mask=None, cache=None, order="embed_first"):
@@ -81,6 +96,9 @@ class MTPHead(nn.Module):
                                   cache=cache, position_ids=position_ids)
         x = self.layer(x, position_embeddings=position_embeddings, attention_mask=mask,
                        position_ids=position_ids, cache=cache)
+        for layer in self.extra:
+            x = layer(x, position_embeddings=position_embeddings, attention_mask=mask, position_ids=position_ids,
+                      cache=cache)
         return self.norm(x)
 
     def logits(self, hidden, next_tokens, position_ids, attention_mask=None, cache=None, order="embed_first"):

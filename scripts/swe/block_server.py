@@ -57,7 +57,7 @@ def build_engine(args):
         reader.load_state_dict(adapters["reader"], strict=False)
         engine = Engine(model, "compressed", k, tok.eos_token_id, mtp=writer.mtp, reader=reader.eval(), **common)
     elif args.mode == "mtp-noverify":
-        mtp = MTPHead.from_checkpoint(args.model, model).eval()
+        mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
         engine = Engine(model, "chain", args.k, tok.eos_token_id, mtp=mtp, **common)
     else:
         engine = Engine(model, "chain", 1, tok.eos_token_id, **common)
@@ -133,6 +133,7 @@ def main():
     parser.add_argument("--mode", choices=("ar", "mtp-noverify", "compressed"), required=True)
     parser.add_argument("--k", type=int, default=2)
     parser.add_argument("--checkpoint")
+    parser.add_argument("--mtp-weights", help="mtp-noverify: trained MTP head from scripts/mtp_train.py")
     parser.add_argument("--port", type=int, default=8711)
     parser.add_argument("--ready-file", required=True)
     parser.add_argument("--thinking", action="store_true")

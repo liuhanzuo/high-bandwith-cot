@@ -28,6 +28,7 @@ def main():
     parser.add_argument("--traces", default="/jfs/liuhanzuo/cot-research/gsm8k-27b/traces-test-1024.jsonl")
     parser.add_argument("--output", required=True)
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--mtp-weights", help="trained MTP head from scripts/mtp_train.py (default: pretrained)")
     parser.add_argument("--depths", type=int, default=3)
     parser.add_argument("--ks", type=int, nargs="+", default=[2, 3, 4])
     parser.add_argument("--decode-batch", type=int, default=128)
@@ -37,7 +38,7 @@ def main():
     started = time.monotonic()
     tok = AutoTokenizer.from_pretrained(args.model)
     model = load_causal_lm(args.model).eval()
-    mtp = MTPHead.from_checkpoint(args.model, model).eval()
+    mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
     rows = [json.loads(line) for line in open(args.traces)]
     if args.limit:
         rows = rows[:args.limit]
