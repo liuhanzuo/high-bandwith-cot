@@ -1,0 +1,44 @@
+{
+  "args": {
+    "model": "/jfs/hf/Qwen/Qwen3.8-27B",
+    "checkpoints": [
+      "/jfs/liuhanzuo/cot-research/gsm8k/blocks-27b-genagent-mtp-k2"
+    ],
+    "swe_instances": 40,
+    "turns_per_instance": 4,
+    "max_context": 12000,
+    "max_completion": 1024,
+    "gsm_samples": 100,
+    "seed": 0,
+    "output": "/jfs/liuhanzuo/cot-research/gsm8k-27b/swe-offline-27b-genagent-mtp.json",
+    "mtp_weights": null
+  },
+  "base": {
+    "swe": {
+      "ar": 0.8355151701832743,
+      "mtp1": 0.8085106382978723,
+      "mtp2": 0.7568352567578034,
+      "mtp3": 0.6986056627956655
+    },
+    "gsm8k": {
+      "ar": 0.9978537596210776,
+      "mtp1": 0.9655999604312988,
+      "mtp2": 0.9218316144387148,
+      "mtp3": 0.8617407296948006
+    }
+  },
+  "compressed": {
+    "blocks-27b-genagent-mtp-k2": {
+      "k": 2,
+      "swe": {
+        "slot0": 0.7077183271832719,
+        "slot1": 0.6966214131440913
+      },
+      "gsm8k": {
+        "slot0": 0.9568430387230269,
+        "slot1": 0.94836446289159
+      }
+    }
+  },
+  "elapsed_seconds": 207.10565536102513
+}
