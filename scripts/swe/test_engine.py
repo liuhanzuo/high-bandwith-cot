@@ -20,6 +20,7 @@ import torch
 from transformers import AutoTokenizer
 
 from neural.model_loading import load_causal_lm
+from neural.adaptive import AdaptiveMTPDecoder
 from neural.mtp import MTPBlockWriter, MTPHead, mtp_block_generate, mtp_chain_generate
 from neural.serving import Engine
 from neural.text_blocks import MixingBlockReader
@@ -71,6 +72,7 @@ def main():
     parser.add_argument("--max-new", type=int, default=96)
     parser.add_argument("--modes", nargs="+", default=["ar", "mtp2", "comp2"])
     parser.add_argument("--fp32", action="store_true", help="float32 weights: removes bf16 near-tie flips")
+    parser.add_argument("--tau", type=float, default=0.6, help="adaptK: confidence threshold")
     args = parser.parse_args()
     tok = AutoTokenizer.from_pretrained(args.model)
     dtype = torch.float32 if args.fp32 else torch.bfloat16
@@ -94,16 +96,20 @@ def main():
                                                    "command": {"type": "string"}}, "required": ["command"]}}}]
     totals = [0, 0]
     for mode in args.modes:
-        k = 1 if mode == "ar" else int(mode.lstrip("mtpcomp"))       # ar | mtpK | compK
+        k = 1 if mode == "ar" else int(mode[5:] if mode.startswith("adapt") else mode.lstrip("mtpcomp"))  # ar|mtpK|compK|adaptK
         reader = None
-        if mode.startswith("comp"):
+        if mode.startswith("adapt"):
+            decoder = AdaptiveMTPDecoder(model, mtp, k, eos)
+            offline = lambda ps, d=decoder: d.generate([list(p) for p in ps], args.tau, args.max_new)[0]
+        elif mode.startswith("comp"):
             writer = MTPBlockWriter(mtp, slots=k)
             reader = MixingBlockReader(model.get_input_embeddings(), k, hidden).cuda().to(dtype)
             offline = lambda ps, k=k, w=writer, r=reader: mtp_block_generate(model, w, r, ps, k, eos, pad, args.max_new,
                                                                              "cuda")[0]
         else:
             offline = lambda ps, k=k: mtp_chain_generate(model, mtp, ps, k, eos, pad, args.max_new, "cuda")[0]
-        engine = Engine(model, "compressed" if mode.startswith("comp") else "chain", k, eos, mtp=mtp if k > 1 else None,
+        kind = "compressed" if mode.startswith("comp") else "adaptive" if mode.startswith("adapt") else "chain"
+        engine = Engine(model, kind, k, eos, mtp=mtp if k > 1 else None, tau=args.tau,
                         reader=reader, max_new_tokens=args.max_new, temperature=0.0, max_batch=8,
                         token_budget=400_000, prefill_chunk=1024)     # small chunk: exercises chunked prefill
         run = Runner(engine)

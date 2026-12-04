@@ -9,6 +9,7 @@ Modes (same server code and sampling for every arm):
   ar            plain autoregressive decoding
   mtp-noverify  K tokens per step: backbone token + K-1 chained pretrained-MTP tokens, fed back as K positions
                 (no verification, no compression, no training)
+  mtp-adaptive  up to K tokens per step from the MTP chain, slot d kept while p(token) >= --tau (neural/adaptive.py)
   compressed    trained K-block checkpoint (LoRA + MTP writer + reader): K tokens per backbone position
 
 Thinking is off by default (enable_thinking=False), matching how the block checkpoints were trained. Tools are
@@ -59,6 +60,9 @@ def build_engine(args):
     elif args.mode == "mtp-noverify":
         mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
         engine = Engine(model, "chain", args.k, tok.eos_token_id, mtp=mtp, **common)
+    elif args.mode == "mtp-adaptive":
+        mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
+        engine = Engine(model, "adaptive", args.k, tok.eos_token_id, mtp=mtp, tau=args.tau, **common)
     else:
         engine = Engine(model, "chain", 1, tok.eos_token_id, **common)
     for p in model.parameters():
@@ -130,7 +134,8 @@ def on_done(row, error):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default="/jfs/hf/Qwen/Qwen3.8-27B")
-    parser.add_argument("--mode", choices=("ar", "mtp-noverify", "compressed"), required=True)
+    parser.add_argument("--mode", choices=("ar", "mtp-noverify", "mtp-adaptive", "compressed"), required=True)
+    parser.add_argument("--tau", type=float, default=0.9, help="mtp-adaptive: accept slot d while p(token) >= tau")
     parser.add_argument("--k", type=int, default=2)
     parser.add_argument("--checkpoint")
     parser.add_argument("--mtp-weights", help="mtp-noverify: trained MTP head from scripts/mtp_train.py")

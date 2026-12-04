@@ -5,6 +5,9 @@ Modes (decoding is token-for-token the same algorithm as the offline functions i
   chain, k=1   plain autoregressive decoding (== ``mtp_chain_generate(k=1)``)
   chain, k>1   backbone token + k-1 chained MTP tokens per step, fed back as k positions, no verification
                (== ``mtp_chain_generate``)
+  adaptive     uncompressed MTP chain with a confidence-gated block size (== ``neural/adaptive.py``): up to k
+               drafted tokens per step, slot d accepted while slots 1..d all have p(token) >= tau; every row feeds
+               k positions per step, the first n_i real (accepted) and the rest masked fillers
   compressed   trained K-block model: k tokens per step from one backbone position; the reader compresses the
                block into ONE input position (== ``mtp_block_generate``)
 
@@ -130,6 +133,76 @@ def _install_contiguous_kv_update():
 
 _ORIGINAL_KV_UPDATE = _install_contiguous_kv_update()
 
+# Per-row number of real tokens in the current multi-token backbone step (adaptive mode); None = all tokens real.
+_ROW_LENGTHS = [None]
+
+
+def _install_row_length_deltanet():
+    """Adaptive decoding feeds every row W positions per step but only its first n_i are accepted tokens; the rest
+    are fillers, masked out of full attention for good. Linear-attention layers take no mask, so while _ROW_LENGTHS
+    holds the per-row n_i, the short-query conv update keeps each row's conv window ending at its n_i-th token and
+    the recurrent delta rule keeps each row's state after its n_i-th token. Outputs at filler positions are never
+    used (they come after the real positions, and attention is causal). None everywhere else: other modes and
+    prefill are untouched."""
+    import torch.nn.functional as F
+    from transformers.activations import ACT2FN
+    from transformers.models.qwen3_5 import modeling_qwen3_5 as module
+
+    conv_original = module.causal_conv1d_update
+    recurrent_original = module.torch_recurrent_gated_delta_rule
+
+    def conv_update(hidden_states, conv_state, weight, bias=None, activation=None):
+        lengths = _ROW_LENGTHS[0]
+        if lengths is None:
+            return conv_original(hidden_states, conv_state, weight, bias, activation)
+        _, channels, seq_len = hidden_states.shape
+        state_len = conv_state.shape[-1]
+        full = torch.cat([conv_state, hidden_states], dim=-1).to(weight.dtype)
+        index = lengths.to(full.device)[:, None] + torch.arange(state_len, device=full.device)[None]
+        conv_state.copy_(full.gather(2, index[:, None, :].expand(-1, channels, -1)))
+        out = F.conv1d(full, weight.unsqueeze(1), bias, padding=0, groups=channels)[:, :, -seq_len:]
+        if activation is not None:
+            out = ACT2FN[activation](out)
+        return out.to(hidden_states.dtype)
+
+    def recurrent(query, key, value, g, beta, initial_state=None, output_final_state=False,
+                  use_qk_l2norm_in_kernel=False, **kwargs):
+        lengths = _ROW_LENGTHS[0]
+        if lengths is None or initial_state is None:
+            return recurrent_original(query, key, value, g=g, beta=beta, initial_state=initial_state,
+                                      output_final_state=output_final_state,
+                                      use_qk_l2norm_in_kernel=use_qk_l2norm_in_kernel, **kwargs)
+        dtype = query.dtype                                   # same arithmetic as torch_recurrent_gated_delta_rule
+        _, seq_len, k_heads, _ = key.shape
+        v_heads = value.shape[-2]
+        if k_heads != v_heads:
+            query = query.repeat_interleave(v_heads // k_heads, dim=2)
+            key = key.repeat_interleave(v_heads // k_heads, dim=2)
+        query, key, value, beta, g = [x.transpose(1, 2).to(torch.float32, memory_format=torch.contiguous_format)
+                                      for x in (query, key, value, beta, g)]
+        if use_qk_l2norm_in_kernel:
+            query, key = module.l2norm(query, dim=-1, eps=1e-6), module.l2norm(key, dim=-1, eps=1e-6)
+        query = query / (query.shape[-1] ** 0.5)
+        state = initial_state.to(value)
+        final = state
+        out = torch.zeros_like(value)
+        lengths = lengths.to(value.device)
+        for i in range(seq_len):
+            state = state * g[:, :, i].exp()[..., None, None]
+            k_t = key[:, :, i]
+            delta = (value[:, :, i] - (state * k_t.unsqueeze(-1)).sum(dim=-2)) * beta[:, :, i].unsqueeze(-1)
+            state = state + k_t.unsqueeze(-1) * delta.unsqueeze(-2)
+            out[:, :, i] = (state * query[:, :, i].unsqueeze(-1)).sum(dim=-2)
+            final = torch.where((lengths == i + 1)[:, None, None, None], state, final)
+        return out.transpose(1, 2).contiguous().to(dtype), (final if output_final_state else None)
+
+    module.causal_conv1d_update = conv_update
+    module.torch_recurrent_gated_delta_rule = recurrent
+    return True
+
+
+ROW_LENGTH_DELTANET = _install_row_length_deltanet()
+
 
 def _pad_left(t, n):
     if n == 0:
@@ -213,15 +286,16 @@ class Row:
     steps: int = 0
     finished: bool = False
     started: float = 0.0
+    n: int = 1                     # adaptive: tokens accepted (and fed) this step
 
 
 class Engine:
     def __init__(self, backbone, mode, k, eos_id, mtp=None, reader=None, max_new_tokens=8192, temperature=0.7,
                  top_k=20, top_p=0.8, seed=0, max_batch=24, token_budget=1_200_000, prefill_chunk=8192,
-                 session_budget_bytes=80 * 2**30, device="cuda", on_done=None):
-        assert mode in ("chain", "compressed")
+                 session_budget_bytes=80 * 2**30, device="cuda", on_done=None, tau=0.9):
+        assert mode in ("chain", "compressed", "adaptive")
         assert k == 1 or mtp is not None, "k > 1 needs the MTP head"
-        assert mode == "chain" or reader is not None
+        assert mode != "compressed" or reader is not None
         self.backbone, self.mode, self.k, self.eos = backbone, mode, k, eos_id
         self.mtp, self.reader = mtp, reader
         self.depths = k - 1
@@ -240,6 +314,12 @@ class Engine:
         self.stats = {"requests": 0, "generated_tokens": 0, "forward_steps": 0, "prompt_tokens": 0,
                       "prefill_tokens": 0, "prefix_hits": 0, "prefix_misses": 0, "evictions": 0, "engine_steps": 0,
                       "max_rows": 0, "oom_recoveries": 0, "errors": 0, "nonfinite_rows": 0}
+        self.adaptive, self.tau = mode == "adaptive", tau
+        self._conf_log = None       # adaptive: _choose appends p(chosen token) per call
+        self.conf = self.dmasks = self.bounds = None
+        if self.adaptive:
+            assert 2 <= k <= 4 and SHORT_QUERY_RECURRENT and ROW_LENGTH_DELTANET, "adaptive needs 2 <= k <= 4"
+            self.stats["accept_hist"] = [0] * (k + 1)
 
     # ------------------------------------------------------------------ helpers
     def _choose(self, logits):
@@ -248,7 +328,10 @@ class Engine:
         finite = torch.isfinite(logits).all(-1)
         self._ok = finite if self._ok is None else self._ok & finite
         logits = torch.where(finite[..., None], logits, torch.zeros_like(logits))
-        return _choose(logits, self.temperature, self.generator, self.top_k, self.top_p)
+        token = _choose(logits, self.temperature, self.generator, self.top_k, self.top_p)
+        if self._conf_log is not None:   # confidence = untempered p(chosen token) (greedy: the max probability)
+            self._conf_log.append(logits.softmax(-1).gather(-1, token[..., None]).squeeze(-1))
+        return token
 
     def _new_caches(self):
         caches = [DynamicCache(config=self.backbone.config)]
@@ -317,6 +400,8 @@ class Engine:
 
     # ------------------------------------------------------------------ batch management
     def _admit(self, items):
+        if self.adaptive:
+            return self._admit_adaptive(items)
         parts, new_rows, snaps = [], [], []
         for item in items:
             self._ok = None
@@ -361,6 +446,8 @@ class Engine:
             self.caches = self.mask = self.block = self.row_ok = None
             return
         index = torch.tensor(keep, device=self.device)
+        if self.adaptive:
+            return self._keep_adaptive(index)
         mask = self.mask[index]
         trim = int((mask.sum(0) > 0).nonzero()[0])
         for cache in self.caches:
@@ -383,6 +470,8 @@ class Engine:
     # ------------------------------------------------------------------ one decoding step for all rows
     @torch.no_grad()
     def _step(self):
+        if self.adaptive:
+            return self._step_adaptive()
         self.stats["engine_steps"] += 1
         blocks = self.block.tolist()
         oks = self.row_ok.tolist() if self.row_ok is not None else [True] * len(self.rows)
@@ -445,6 +534,142 @@ class Engine:
                 state = self.mtp(state, slots[-1][:, None], positions, attention_mask=self.mask, cache=self.caches[d])
                 slots.append(self._choose(_head(self.mtp, state[:, -1])))
         self.block = torch.stack(slots, 1)
+        self.row_ok = self._ok
+
+    # ------------------------------------------------------------------ adaptive block size
+    # Per row: backbone cache over the fed positions [0, P) and MTP depth-d cache whose CONFIRMED columns cover
+    # [0, P-d) (columns reading an unconfirmed draft and filler columns stay in the cache but are masked out for good
+    # by that depth's own 2-D mask), plus the depth d-1 state at P-d (self.bounds). A step with n_i accepted tokens:
+    # backbone over W = k positions [P, P+W) (first n_i real); depth d over [P-d, P+W) with input tokens = accepted
+    # tokens, then the d new drafts, then fillers; its last real output is at index n_i+d-1. Same algorithm as
+    # neural/adaptive.py (which batches rows by n instead).
+    def _admit_adaptive(self, items):
+        parts, new_rows, snaps = [], [], []
+        for item in items:
+            self._ok, self._conf_log = None, []
+            try:
+                caches, block, bounds = self._prefill(item.get("sid"), item["ids"])
+                conf = torch.stack(self._conf_log, 1)
+            finally:
+                self._conf_log = None
+            if not bool(self._ok.all()):
+                self.stats["nonfinite_rows"] += 1
+                self.sessions.pop(item.get("sid"), None)
+                self._finish(Row(item=item, plen=len(item["ids"]), last=0), "non-finite logits in prefill")
+                continue
+            parts.append((caches, len(item["ids"]), block, conf, bounds))
+            new_rows.append(Row(item=item, plen=len(item["ids"]), last=len(item["ids"]) - 1,
+                                started=time.monotonic()))
+            snaps.append((item.get("sid"), item["ids"], caches, bounds))
+        if not parts:
+            return
+        running = bool(self.rows)
+        caches, masks = [], []
+        for j in range(1 + self.depths):
+            group = ([(self.caches[j], self.dmasks[j].shape[1])] if running else []) + \
+                    [(c[j], length) for c, length, _, _, _ in parts]
+            lmax = max(length for _, length in group)
+            caches.append(stack_caches(group))
+            rows = [torch.nn.functional.pad(self.dmasks[j], (lmax - self.dmasks[j].shape[1], 0))] if running else []
+            for _, length, _, _, _ in parts:
+                m = torch.zeros((1, lmax), dtype=torch.long, device=self.device)
+                m[:, lmax - length:lmax - j] = 1          # depth j: its last j columns read unconfirmed drafts
+                rows.append(m)
+            masks.append(torch.cat(rows))
+        self.caches, self.dmasks, self.mask = caches, masks, masks[0]
+        self.block = torch.cat(([self.block] if running else []) + [p[2] for p in parts])
+        self.conf = torch.cat(([self.conf] if running else []) + [p[3] for p in parts])
+        self.bounds = [torch.cat(([self.bounds[d]] if running else []) + [p[4][d] for p in parts])
+                       for d in range(self.depths)]
+        if self.row_ok is not None:
+            self.row_ok = torch.cat([self.row_ok, torch.ones(len(parts), dtype=torch.bool, device=self.device)])
+        self.rows += new_rows
+        for sid, ids, c, b in snaps:
+            self._snapshot(sid, ids, c, b)
+        self._evict(keep={r.item.get("sid") for r in self.rows})
+        self.stats["max_rows"] = max(self.stats["max_rows"], len(self.rows))
+
+    def _keep_adaptive(self, index):
+        for j, cache in enumerate(self.caches):
+            mask = self.dmasks[j][index]
+            trim = int((mask.sum(0) > 0).nonzero()[0])
+            select_rows(cache, index, trim)
+            self.dmasks[j] = mask[:, trim:]
+        self.mask = self.dmasks[0]
+        self.block, self.conf = self.block[index], self.conf[index]
+        self.bounds = [b[index] for b in self.bounds]
+        if self.row_ok is not None:
+            self.row_ok = self.row_ok[index]
+
+    @torch.no_grad()
+    def _step_adaptive(self):
+        self.stats["engine_steps"] += 1
+        blocks, confs = self.block.tolist(), self.conf.tolist()
+        oks = self.row_ok.tolist() if self.row_ok is not None else [True] * len(self.rows)
+        keep = []
+        for i, row in enumerate(self.rows):
+            if not oks[i]:
+                self.stats["nonfinite_rows"] += 1
+                self.sessions.pop(row.item.get("sid"), None)
+                self._finish(row, "non-finite logits in decoding")
+                continue
+            row.steps += 1
+            n = 1
+            while n < self.k and confs[i][n] >= self.tau:
+                n += 1
+            self.stats["accept_hist"][n] += 1
+            row.n, done = n, False
+            for token in blocks[i][:n]:
+                if token == self.eos:
+                    done = row.finished = True
+                    break
+                row.tokens.append(token)
+                if len(row.tokens) >= self.max_new_tokens:
+                    done = True
+                    break
+            if done:
+                self._finish(row)
+            else:
+                keep.append(i)
+        self._keep(keep)
+        if not self.rows:
+            return
+        bsz, dev, width = len(self.rows), self.device, self.k
+        rows = torch.arange(bsz, device=dev)
+        n = torch.tensor([r.n for r in self.rows], device=dev)
+        base = torch.tensor([r.last + 1 for r in self.rows], device=dev)            # P_i
+        self._ok, self._conf_log = None, []
+        try:
+            cols = torch.arange(width, device=dev)[None]
+            self.dmasks[0] = torch.cat([self.dmasks[0], (cols < n[:, None]).long()], 1)
+            self.mask = self.dmasks[0]
+            _ROW_LENGTHS[0] = n
+            try:
+                hidden = self.backbone.model(input_ids=self.block, attention_mask=self.mask,
+                                             position_ids=base[:, None] + cols, cache=self.caches[0],
+                                             use_cache=True).last_hidden_state                # s_0 over [P, P+W)
+            finally:
+                _ROW_LENGTHS[0] = None
+            slots = [self._choose(self.backbone.lm_head(hidden[rows, n - 1]))]
+            state, new_bounds = hidden, []
+            for d in range(1, self.depths + 1):
+                new_bounds.append(state[rows, n - 1].clone())                     # s_{d-1} at P+n-d (next bound)
+                state_in = torch.cat([self.bounds[d - 1][:, None].to(state.dtype), state], 1)   # over [P-d, P+W)
+                j = torch.arange(width + d, device=dev)[None]
+                drafts = torch.stack(slots[:d], 1)
+                is_draft = (j >= n[:, None]) & (j < n[:, None] + d)
+                tokens = torch.where(is_draft, drafts.gather(1, (j - n[:, None]).clamp(0, d - 1)),
+                                     torch.nn.functional.pad(self.block, (0, d)))     # token at pos+d
+                live = torch.cat([self.dmasks[d], (j < (n + d)[:, None]).long()], 1)
+                state = self.mtp(state_in, tokens, base[:, None] - d + j, attention_mask=live, cache=self.caches[d])
+                slots.append(self._choose(_head(self.mtp, state[rows, n + d - 1])))
+                self.dmasks[d] = torch.cat([self.dmasks[d], (j < n[:, None]).long()], 1)   # confirmed columns
+            conf = torch.stack(self._conf_log, 1)
+        finally:
+            self._conf_log = None
+        for r in self.rows:
+            r.last += r.n
+        self.block, self.conf, self.bounds = torch.stack(slots, 1), conf, new_bounds
         self.row_ok = self._ok
 
     # ------------------------------------------------------------------ scheduler
