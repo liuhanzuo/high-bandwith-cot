@@ -25,7 +25,7 @@ command is not re-run before the tests (the image already has it; re-running nee
 `pip install -e` fails on the overlay); for pandas, a patch touching compiled sources (.pyx/.pxd/.pxi/.c/.cpp/.h) is
 recompiled in place first (ninja for meson builds, else setup.py build_ext --inplace).
 """
-import fcntl, json, os, re, shutil, subprocess, sys, time
+import fcntl, hashlib, json, os, re, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path('/scratch/gym')
@@ -159,6 +159,17 @@ def drop(iid):
     (IMG/(iid+'.lock')).unlink(missing_ok=True)
 
 
+SANDBOX_CPUS = int(os.environ.get('GYM_SANDBOX_CPUS', '4'))
+
+
+def _cpu_slice(key):
+    """A fixed block of SANDBOX_CPUS cores from this process's affinity mask, chosen by hashing `key`."""
+    cores = sorted(os.sched_getaffinity(0))
+    blocks = max(1, len(cores) // SANDBOX_CPUS)
+    b = int(hashlib.sha1(key.encode()).hexdigest(), 16) % blocks
+    return ','.join(map(str, cores[b*SANDBOX_CPUS:(b+1)*SANDBOX_CPUS] or cores[:SANDBOX_CPUS]))
+
+
 class Box:
     def __init__(self, iid, run_dir, hub=False):
         self.iid, self.img = iid, pull(iid, hub=hub)
@@ -167,17 +178,32 @@ class Box:
             (self.dir/sub).mkdir(parents=True, exist_ok=True)
 
     def run(self, cmd, timeout=600):
-        argv = ['singularity', 'exec', '--userns', '--contain', '--cleanenv', '--overlay', str(self.dir/'ov'), '--workdir', str(self.dir/'work'),
+        """Run `cmd` in the sandbox, pinned to SANDBOX_CPUS cores with thread/build parallelism capped to match.
+        12-04: containers report nproc = 192 (the whole host), so an unpinned pandas rebuild ran ninja -j194 (~1-2 GB per
+        compile job) and every OpenBLAS/OMP pool spawned 192 threads; a few such sandboxes OOM-killed a 256 GiB job (and
+        earlier the dev box). The command runs in its own session and the whole group is killed on timeout (without a pid
+        namespace, children of a killed `singularity exec` used to survive)."""
+        cpus = _cpu_slice(str(self.dir))
+        n = SANDBOX_CPUS
+        caps = (f'OMP_NUM_THREADS={n},OPENBLAS_NUM_THREADS={n},MKL_NUM_THREADS={n},NUMEXPR_MAX_THREADS={n},MAX_JOBS={n},'
+                f'CMAKE_BUILD_PARALLEL_LEVEL={n},MAKEFLAGS=-j{n}')
+        argv = ['taskset', '-c', cpus,
+                'singularity', 'exec', '--userns', '--contain', '--cleanenv', '--overlay', str(self.dir/'ov'), '--workdir', str(self.dir/'work'),
                 '--bind', f"{self.dir/'io'}:/swe_io", '--pwd', '/testbed',
-                '--env', 'PAGER=cat,GIT_PAGER=cat,TERM=dumb,PYTEST_XDIST_AUTO_NUM_WORKERS=4',
+                '--env', f'PAGER=cat,GIT_PAGER=cat,TERM=dumb,PYTEST_XDIST_AUTO_NUM_WORKERS={n},{caps}',
                 str(self.img), 'bash', '-lc', 'source /opt/miniconda3/bin/activate testbed 2>/dev/null; ' + cmd]
+        proc = subprocess.Popen(argv, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace',
+                                stdin=subprocess.DEVNULL, start_new_session=True)
         try:
-            r = subprocess.run(argv, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace',
-                               timeout=timeout, stdin=subprocess.DEVNULL)
-            return r.returncode, r.stdout
-        except subprocess.TimeoutExpired as e:
-            out = (e.stdout or b'').decode(errors='replace') if isinstance(e.stdout, bytes) else (e.stdout or '')
-            return 124, out + f'\n[command timed out after {timeout} s]'
+            out, _ = proc.communicate(timeout=timeout)
+            return proc.returncode, out
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            out, _ = proc.communicate()
+            return 124, (out or '') + f'\n[command timed out after {timeout} s]'
 
     def diff(self):
         _, out = self.run('git -c core.fileMode=false add -A >/dev/null 2>&1; git -c core.fileMode=false diff --no-color --cached HEAD', timeout=120)
