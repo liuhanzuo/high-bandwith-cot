@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dev-box driver: start the block-decoding server for one arm on one local GPU, run the agent on an id list, stop it.
-# Usage: drive_arm_local.sh NAME MODE GPU IDS CONC [server args...]
+# Usage: [AGENT_EXTRA='--loop-nudge 3 --loop-stop 15'] drive_arm_local.sh NAME MODE GPU IDS CONC [server args...]
 set -uo pipefail
 NAME=$1; MODE=$2; GPU=$3; IDS=$4; CONC=$5; shift 5
 D=/jfs/liuhanzuo/cot-research/swe/serve/$NAME; L=/jfs/liuhanzuo/cot-research/swe/logs; mkdir -p $D $L
@@ -20,6 +20,6 @@ done
 U=$(python3 -c "import json;print(json.load(open('$D/READY.json'))['url'])"); log "server ready at $U"
 cd /home/high-bandwith-cot/scripts/swe
 /jfs/liuhanzuo/venvs/swebench/bin/python -u run_swe_agent.py --arm dense --url $U --output $NAME --ids $IDS \
-  --concurrency $CONC --max-calls 100 --task-hours 4
+  --concurrency $CONC --max-calls 100 --task-hours 4 ${AGENT_EXTRA:-}
 log "agent finished: $(head -c 400 /jfs/liuhanzuo/cot-research/swe/results/$NAME/SUMMARY.json 2>/dev/null)"
 touch $D/STOP; log "STOP written"

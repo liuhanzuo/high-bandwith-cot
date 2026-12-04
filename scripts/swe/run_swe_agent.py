@@ -96,6 +96,21 @@ def clip(s):
     return s if len(s) <= OUT_CHARS else s[:OUT_CHARS//2]+f'\n...[{len(s)-OUT_CHARS} characters cut]...\n'+s[-OUT_CHARS//2:]
 
 
+LOOP_NOTE = ("\n\n[harness note] You have run this exact command {n} times in a row and got the same output each time. "
+             "Repeating it will not change anything. Try a different approach (read other code, change your fix, or "
+             "run a different check); if your fix is complete, reply without a tool call to finish.")
+
+
+def loop_step(state, cmd, res, nudge_every, stop_at):
+    """Repetition guard. state = [last (cmd, output), streak]. Returns (text to append to the tool output, stop?).
+    A streak counts consecutive tool calls with the same command AND the same output (no progress at all)."""
+    key = (cmd.strip(), res)
+    state[1] = state[1] + 1 if key == state[0] else 1
+    state[0] = key
+    note = LOOP_NOTE.format(n=state[1]) if nudge_every > 0 and state[1] % nudge_every == 0 else ''
+    return note, stop_at > 0 and state[1] >= stop_at
+
+
 def run_task(inst, args, out_root):
     iid = inst['instance_id']
     out = out_root/iid
@@ -111,6 +126,7 @@ def run_task(inst, args, out_root):
     msgs = [dict(role='system', content=system),
             dict(role='user', content=TASK.format(problem=inst['problem_statement']))]
     calls, t0, err, done, infra = [], time.time(), None, False, False
+    loop, nudges, stop = [None, 0], 0, False
     try:
         box = swe_box.Box(iid, run_dir)
         for n in (itertools.count() if args.max_calls <= 0 else range(args.max_calls)):
@@ -147,13 +163,20 @@ def run_task(inst, args, out_root):
             if not tool_calls:
                 done = True; break
             for blob in tool_calls:
+                cmd = None
                 try:
                     cmd = parse_call(blob)
                     code, text = box.run(cmd, timeout=args.cmd_timeout or None)
                     res = f'exit_code: {code}\n{clip(text)}'
                 except Exception as exc:
                     res = f'error: invalid tool call ({type(exc).__name__}: {exc})'
+                if cmd is not None and (args.loop_nudge > 0 or args.loop_stop > 0):
+                    note, stop = loop_step(loop, cmd, res, args.loop_nudge, args.loop_stop)
+                    nudges += bool(note)
+                    res += note
                 msgs.append(dict(role='tool', content=res))
+            if stop:
+                err = f'loop stop: same command and output {loop[1]} times'; break
         else:
             err = f'max calls {args.max_calls}'
         patch = box.diff()
@@ -183,6 +206,7 @@ def run_task(inst, args, out_root):
     res = dict(instance_id=iid, repo=inst['repo'], difficulty=inst.get('difficulty'), arm=args.arm, tag=args.tag,
                resolved=bool(rep.get('resolved')), patch_applied=rep.get('patch_applied'), patch_lines=len(patch.splitlines()),
                submitted=done, error=err, eval_error=eval_err, calls=calls, n_calls=len(calls), wall_seconds=round(time.time()-t0, 1),
+               loop_nudges=nudges,
                generated_tokens=sum((c['usage'] or {}).get('completion_tokens', 0) for c in calls),
                final_prompt_tokens=(calls[-1]['usage'] or {}).get('prompt_tokens') if calls else None,
                report={k: v for k, v in rep.items() if k != 'tests_status'})
@@ -198,6 +222,10 @@ def main():
     ap.add_argument('--arm', choices=['dense', 'coagent'], required=True); ap.add_argument('--url', required=True)
     ap.add_argument('--output', required=True); ap.add_argument('--ids', required=True); ap.add_argument('--tag', default='')
     ap.add_argument('--concurrency', type=int, default=64); ap.add_argument('--max-calls', type=int, default=100)
+    ap.add_argument('--loop-nudge', type=int, default=0,
+                    help='append a note to the tool output every N consecutive identical calls (same command + output); 0 = off')
+    ap.add_argument('--loop-stop', type=int, default=0,
+                    help='end the task (grade the current diff) after N consecutive identical calls; 0 = off')
     ap.add_argument('--cmd-timeout', type=int, default=180); ap.add_argument('--task-hours', type=float, default=4.0)
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--session-prefix', default='')
