@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Cluster AR server for the anti-loop rollouts: one 1-GPU job hbcot-antiloop-NAME running scripts/jobs/swe_server.sh.
+# Refuses if coagent-* + hbcot-* jobs (running + queued) would exceed 8 B300. The agent on the dev box reads READY.json.
+# Usage: submit_server_job.sh NAME
+set -uo pipefail
+NAME=$1
+URL=https://ml.xiaoaojianghu.fun; IMG=547641909884.dkr.ecr.ap-south-2.amazonaws.com/einsia-b300/devbox:0.1.1
+JOB=hbcot-$NAME
+used=$(curl -s --max-time 30 -H "Authorization: Bearer $(cat /var/run/ml/token)" $URL/api/v1/jobs | python3 -c "
+import json,sys
+d=json.load(sys.stdin); jobs=d.get('jobs',d) if isinstance(d,dict) else d
+print(sum(int(j.get('gpus') or 0)*int(j.get('nodes') or 1) for j in jobs
+          if str(j.get('name','')).startswith(('coagent-','hbcot-')) and j.get('state') in ('running','queued','pending','admitted','starting')))")
+[ -n "$used" ] || { echo "could not read the job list"; exit 1; }
+[ $((used+1)) -le 8 ] || { echo "coagent+hbcot already use $used B300; not submitting"; exit 1; }
+rm -f /jfs/liuhanzuo/cot-research/swe/serve/$NAME/{READY.json,STOP,FATAL.json}
+cmd="export HOME=/home PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True; bash /home/high-bandwith-cot/scripts/jobs/swe_server.sh $NAME ar --port 8720"
+python3 -c "import json,sys;print(json.dumps({'name':sys.argv[1],'nodes':1,'gpus':1,'retries':0,'idle_minutes':240,'group':'navers-model-rsi-others','image':sys.argv[2],'command':['bash','-c',sys.argv[3]]}))" "$JOB" "$IMG" "$cmd" > /tmp/$JOB.json
+curl -s --max-time 30 -X POST -H "Authorization: Bearer $(cat /var/run/ml/token)" -H 'Content-Type: application/json' $URL/api/v1/jobs --data @/tmp/$JOB.json | head -c 400; echo
