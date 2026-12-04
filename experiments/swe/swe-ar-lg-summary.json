@@ -1,0 +1,19 @@
+{
+ "arm": "dense",
+ "tag": "",
+ "n": 100,
+ "graded": 100,
+ "resolved": 25,
+ "resolved_rate": 0.25,
+ "submitted": 38,
+ "errors": {
+  "": 38,
+  "finish_reason=length": 1,
+  "loop stop": 36,
+  "max calls 100": 25
+ },
+ "eval_errors": 0,
+ "infra_errors": 0,
+ "infra_ids": [],
+ "wall_seconds": 5407
+}
