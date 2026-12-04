@@ -1,0 +1,71 @@
+{
+  "args": {
+    "model": "/jfs/hf/Qwen/Qwen3.8-27B",
+    "traces": "/jfs/liuhanzuo/cot-research/gsm8k-27b/traces-test-1024.jsonl",
+    "output": "/jfs/liuhanzuo/cot-research/mtp-train/C1/chain-eval.json",
+    "limit": null,
+    "mtp_weights": "/jfs/liuhanzuo/cot-research/mtp-train/C1/mtp_head.pt",
+    "depths": 3,
+    "ks": [
+      2,
+      3,
+      4
+    ],
+    "decode_batch": 128,
+    "max_new_tokens": 1024,
+    "wandb_project": null
+  },
+  "count": 1319,
+  "consistency": {
+    "k": 4,
+    "agreement": 0.9737827777862549,
+    "per_slot": [
+      0.9275362491607666,
+      0.9696969985961914,
+      1.0,
+      1.0
+    ],
+    "mismatch_margins": [
+      0.375,
+      0.1875,
+      0.125,
+      0.25,
+      0.25,
+      0.125,
+      0.125
+    ]
+  },
+  "chain_acceptance_by_depth": [
+    0.968718745013796,
+    0.9441532269863968,
+    0.9221737599749648
+  ],
+  "lossless": {
+    "accuracy": 0.9567854435178166,
+    "ar_mean_forward_steps": 390.62699014404853,
+    "drafts1_mean_forward_steps": 198.88172858225929,
+    "drafts1_step_reduction": 1.9641170304012199,
+    "drafts2_mean_forward_steps": 136.36846095526914,
+    "drafts2_step_reduction": 2.8644965808639573,
+    "drafts3_mean_forward_steps": 105.97801364670205,
+    "drafts3_step_reduction": 3.6859248131058413
+  },
+  "noverify": {
+    "2": {
+      "accuracy": 0.954510993176649,
+      "mean_forward_steps": 195.9226686884003,
+      "mean_tokens": 390.3631539044731
+    },
+    "3": {
+      "accuracy": 0.88855193328279,
+      "mean_forward_steps": 134.22365428354814,
+      "mean_tokens": 400.68536770280514
+    },
+    "4": {
+      "accuracy": 0.6997725549658832,
+      "mean_forward_steps": 109.55724033358605,
+      "mean_tokens": 435.9431387414708
+    }
+  },
+  "elapsed_seconds": 2154.6073895840673
+}
