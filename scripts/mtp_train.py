@@ -26,7 +26,7 @@ from torch.utils.checkpoint import checkpoint
 from transformers import AutoTokenizer
 
 from neural.model_loading import load_causal_lm
-from neural.mtp import MTPHead
+from neural.mtp import FeatureCapture, MTPHead
 from scripts.gsm8k_block_train import encode, load_traces, token_budget_batches
 from scripts.gsm8k_generate import build_prompt
 
@@ -62,18 +62,21 @@ def chunked_ce(head, states, targets, chunk=2048):
 
 def chain_losses(backbone, head, ids, mask, positions, completion, depths, with_grad=True):
     """Per-depth (summed CE, hits, count) of the chained head over completion positions."""
+    if head.capture is not None:
+        head.capture.clear()
     with torch.no_grad():
         hidden = backbone.model(input_ids=ids, attention_mask=mask, position_ids=positions,
                                 use_cache=False).last_hidden_state
+        features = head.capture.take() if head.capture is not None else None   # [B,T,H] per selected layer
     state, out = hidden, []
     for d in range(1, depths + 1):
         tokens = torch.roll(ids, -d, dims=1)                        # token_{t+d}
         with torch.autocast("cuda", dtype=torch.bfloat16):              # fp32 master weights, bf16 compute
             if with_grad:                                                # recompute the head in backward: its
-                state = checkpoint(lambda s, tk: head(s, tk, positions, attention_mask=mask),   # activations over
+                state = checkpoint(lambda s, tk: head(s, tk, positions, attention_mask=mask, features=features),
                                    state, tokens, use_reentrant=False)   # 3 depths x long batches dominate memory
             else:
-                state = head(state, tokens, positions, attention_mask=mask)
+                state = head(state, tokens, positions, attention_mask=mask, features=features)
         # position t predicts token_{t+d+1}: both t+1 .. t+d+1 must exist and the target must be a completion token
         target_ok = torch.zeros_like(completion)
         target_ok[:, :-(d + 1)] = completion[:, d + 1:] & (mask[:, d + 1:] > 0)
@@ -118,6 +121,8 @@ def main():
     parser.add_argument("--traces", nargs="+", required=True)
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--num-layers", type=int, default=1)
+    parser.add_argument("--feature-layers", type=int, nargs="+",
+                        help="EAGLE-3 style: also read these frozen backbone layer outputs (e.g. 15 31 47)")
     parser.add_argument("--depths", type=int, default=3)
     parser.add_argument("--lr", type=float, default=5e-5, help="pretrained MTP layer")
     parser.add_argument("--lr-new", type=float, default=2e-4, help="extra (zero-initialised) layers")
@@ -142,7 +147,10 @@ def main():
         p.requires_grad_(False)
     head_device = backbone.lm_head.weight.device
     head = MTPHead.from_checkpoint(args.model, backbone, device=head_device, dtype=torch.float32,
-                                   num_layers=args.num_layers).train()
+                                   num_layers=args.num_layers,
+                                   feature_layers=args.feature_layers).train()
+    if args.feature_layers:
+        head.attach(FeatureCapture(backbone, args.feature_layers))
 
     def log(entry):
         print(json.dumps(entry), flush=True)
@@ -192,8 +200,8 @@ def main():
             history.append(entry)
             log(entry)
     report["history"] = history
-    torch.save({"num_layers": args.num_layers, "state": {k: v.cpu() for k, v in head.state_dict().items()}},
-               out_dir / "mtp_head.pt")
+    torch.save({"num_layers": args.num_layers, "feature_layers": head.feature_layers or None,
+                "state": {k: v.cpu() for k, v in head.state_dict().items()}}, out_dir / "mtp_head.pt")
     report["eval_after"] = evaluate(backbone, head, tok, eval_examples, args.depths, device)
     report["elapsed_seconds"] = time.monotonic() - started
     log({"eval_after": report["eval_after"]})

@@ -25,9 +25,40 @@ from transformers.masking_utils import create_causal_mask
 from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5DecoderLayer, Qwen3_5RMSNorm
 
 
+class FeatureCapture:
+    """Keep the outputs of selected backbone decoder layers (EAGLE-3 style multi-layer drafting).
+
+    Forward hooks on ``backbone.model.layers[i]`` store layer ``i``'s output; ``take()`` returns them in the order
+    given. The engine/training loops call the backbone right before the head, so the stored tensors match the
+    positions the head is called on; ``clear()`` before a forward that should not be captured."""
+
+    def __init__(self, backbone, layers):
+        self.layers = [int(i) for i in layers]
+        self.out = {}
+        self.handles = [backbone.model.layers[i].register_forward_hook(self._make(i)) for i in self.layers]
+
+    def _make(self, index):
+        def hook(module, args, output):
+            self.out[index] = output[0] if isinstance(output, (tuple, list)) else output
+        return hook
+
+    def take(self):
+        if not all(i in self.out for i in self.layers):
+            return None
+        return [self.out[i] for i in self.layers]
+
+    def clear(self):
+        self.out.clear()
+
+    def close(self):
+        for handle in self.handles:
+            handle.remove()
+        self.handles = []
+
+
 class MTPHead(nn.Module):
     def __init__(self, text_config, embed_tokens: nn.Embedding, lm_head: nn.Linear, rotary_emb: nn.Module,
-                 num_layers: int = 1):
+                 num_layers: int = 1, feature_layers=None):
         super().__init__()
         config = copy.deepcopy(text_config)
         config.num_hidden_layers = num_layers
@@ -35,13 +66,19 @@ class MTPHead(nn.Module):
         config._attn_implementation = "sdpa"
         self.config = config
         hidden = config.hidden_size
+        # EAGLE-3 style input: the final hidden state plus the outputs of these frozen backbone layers (same
+        # positions). Every chain depth reads the same features at position t, exactly like its final hidden state.
+        self.feature_layers = [int(i) for i in feature_layers] if feature_layers else []
+        self.capture = None
+        self.feature_norms = nn.ModuleList(Qwen3_5RMSNorm(hidden, eps=config.rms_norm_eps)
+                                           for _ in self.feature_layers)
         # Shared backbone modules are kept out of this module's parameters/state_dict.
         object.__setattr__(self, "embed_tokens", embed_tokens)
         object.__setattr__(self, "lm_head", lm_head)
         object.__setattr__(self, "rotary_emb", rotary_emb)
         self.pre_fc_norm_embedding = Qwen3_5RMSNorm(hidden, eps=config.rms_norm_eps)
         self.pre_fc_norm_hidden = Qwen3_5RMSNorm(hidden, eps=config.rms_norm_eps)
-        self.fc = nn.Linear(2 * hidden, hidden, bias=False)
+        self.fc = nn.Linear((2 + len(self.feature_layers)) * hidden, hidden, bias=False)
         self.layer = Qwen3_5DecoderLayer(config, 0)
         # Optional deeper head: extra decoder layers after the pretrained one. Their output projections start at
         # zero, so a deeper head is exactly the pretrained 1-layer head at initialisation.
@@ -52,17 +89,21 @@ class MTPHead(nn.Module):
         self.norm = Qwen3_5RMSNorm(hidden, eps=config.rms_norm_eps)
 
     @classmethod
-    def from_checkpoint(cls, path, backbone, device="cuda", dtype=torch.bfloat16, num_layers=1, weights=None):
+    def from_checkpoint(cls, path, backbone, device="cuda", dtype=torch.bfloat16, num_layers=1, weights=None,
+                        feature_layers=None):
         """Pretrained MTP head from the model checkpoint; `weights` = a trained head saved by scripts/mtp_train.py
         (its num_layers is taken from the file)."""
         if weights is not None:
             saved = torch.load(weights, map_location="cpu")
             head = cls(backbone.config, backbone.get_input_embeddings(), backbone.get_output_embeddings(),
-                       backbone.model.rotary_emb, num_layers=saved["num_layers"])
+                       backbone.model.rotary_emb, num_layers=saved["num_layers"],
+                       feature_layers=saved.get("feature_layers"))
             head.load_state_dict(saved["state"], strict=True)
+            if head.feature_layers:
+                head.attach(FeatureCapture(backbone, head.feature_layers))
             return head.to(device=device, dtype=dtype)
         head = cls(backbone.config, backbone.get_input_embeddings(), backbone.get_output_embeddings(),
-                   backbone.model.rotary_emb, num_layers=num_layers)
+                   backbone.model.rotary_emb, num_layers=num_layers, feature_layers=feature_layers)
         index = json.loads((Path(path) / "model.safetensors.index.json").read_text())["weight_map"]
         rename = {"mtp.fc.": "fc.", "mtp.layers.0.": "layer.", "mtp.norm.": "norm.",
                   "mtp.pre_fc_norm_embedding.": "pre_fc_norm_embedding.",
@@ -77,13 +118,25 @@ class MTPHead(nn.Module):
                 for key in keys:
                     new = next(new + key[len(old):] for old, new in rename.items() if key.startswith(old))
                     state[new] = handle.get_tensor(key)
+        if head.feature_layers:            # extra fc input columns for the layer features start at zero, so the
+            extra = head.fc.weight.shape[1] - state["fc.weight"].shape[1]   # head equals the pretrained one at init
+            state["fc.weight"] = torch.cat([state["fc.weight"],
+                                            state["fc.weight"].new_zeros(state["fc.weight"].shape[0], extra)], 1)
         result = head.load_state_dict(state, strict=False)
-        assert not result.unexpected_keys and all(k.startswith("extra.") for k in result.missing_keys), result
+        assert not result.unexpected_keys and all(k.startswith(("extra.", "feature_norms."))
+                                                  for k in result.missing_keys), result
         return head.to(device=device, dtype=dtype)
 
-    def forward(self, hidden, next_tokens, position_ids, attention_mask=None, cache=None, order="embed_first"):
+    def attach(self, capture):
+        """Read multi-layer features from this FeatureCapture on every forward (None: only the final state)."""
+        self.capture = capture
+        return self
+
+    def forward(self, hidden, next_tokens, position_ids, attention_mask=None, cache=None, order="embed_first",
+                features=None):
         """hidden [B,T,H] (backbone post-norm), next_tokens [B,T] (token_{t+1}), position_ids [B,T].
 
+        features: optional list of [B,T,H] backbone layer outputs (else taken from self.capture, if attached).
         Returns the MTP output state [B,T,H] (post norm); ``self.lm_head`` of it predicts token_{t+2}.
         """
         dtype = self.fc.weight.dtype  # float32 when the head is trained, bf16 when frozen
@@ -91,7 +144,15 @@ class MTPHead(nn.Module):
         embeds = self.embed_tokens(next_tokens.to(self.embed_tokens.weight.device))
         embeds = self.pre_fc_norm_embedding(embeds.to(device=device, dtype=dtype))
         states = self.pre_fc_norm_hidden(hidden.to(device=device, dtype=dtype))
-        pair = [embeds, states] if order == "embed_first" else [states, embeds]
+        if features is None and self.capture is not None:
+            features = self.capture.take()
+        if self.feature_layers:
+            assert features is not None and len(features) == len(self.feature_layers), \
+                "head was built with feature layers: pass their outputs (or attach a FeatureCapture)"
+            features = [norm(f.to(device=device, dtype=dtype)) for norm, f in zip(self.feature_norms, features)]
+        else:
+            features = []
+        pair = [embeds, states] + features if order == "embed_first" else [states, embeds] + features
         x = self.fc(torch.cat(pair, dim=-1))
         position_ids = position_ids.to(device)
         attention_mask = attention_mask.to(device) if attention_mask is not None else None
