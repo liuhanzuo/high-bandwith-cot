@@ -1,0 +1,147 @@
+{
+ "runs": {
+  "swe-ar": {
+   "n": 100,
+   "resolved": 25,
+   "submitted": 36,
+   "mean_calls": 71.5,
+   "max_calls": 63,
+   "looped": 49,
+   "looped_10": 47,
+   "resolved_if_looped": 1,
+   "mean_gen": 7951
+  },
+  "swe-ar-v2": {
+   "n": 100,
+   "resolved": 30,
+   "submitted": 37,
+   "mean_calls": 72.7,
+   "max_calls": 63,
+   "looped": 43,
+   "looped_10": 42,
+   "resolved_if_looped": 3,
+   "mean_gen": 7179
+  },
+  "swe-mtp2": {
+   "n": 100,
+   "resolved": 30,
+   "submitted": 33,
+   "mean_calls": 74.5,
+   "max_calls": 67,
+   "looped": 47,
+   "looped_10": 46,
+   "resolved_if_looped": 7,
+   "mean_gen": 9175
+  },
+  "swe-mtp2-v2": {
+   "n": 100,
+   "resolved": 26,
+   "submitted": 31,
+   "mean_calls": 76.4,
+   "max_calls": 68,
+   "looped": 56,
+   "looped_10": 55,
+   "resolved_if_looped": 1,
+   "mean_gen": 8277
+  },
+  "swe-ar-base-r1": {
+   "n": 100,
+   "resolved": 24,
+   "submitted": 34,
+   "mean_calls": 69.6,
+   "max_calls": 61,
+   "looped": 41,
+   "looped_10": 39,
+   "resolved_if_looped": 1,
+   "mean_gen": 8442
+  },
+  "swe-ar-dpo-r1": {
+   "n": 100,
+   "resolved": 49,
+   "submitted": 67,
+   "mean_calls": 60.2,
+   "max_calls": 33,
+   "looped": 0,
+   "looped_10": 0,
+   "resolved_if_looped": 0,
+   "mean_gen": 5994
+  }
+ },
+ "vs_base": {
+  "swe-ar": {
+   "n": 100,
+   "resolved_diff": [
+    1.0,
+    -6.0,
+    8.0
+   ],
+   "looped_diff": [
+    8.0,
+    -4.0,
+    20.0
+   ],
+   "only_run": 7,
+   "only_base": 6
+  },
+  "swe-ar-v2": {
+   "n": 100,
+   "resolved_diff": [
+    6.0,
+    -1.0,
+    14.0
+   ],
+   "looped_diff": [
+    2.0,
+    -10.0,
+    13.0
+   ],
+   "only_run": 11,
+   "only_base": 5
+  },
+  "swe-mtp2": {
+   "n": 100,
+   "resolved_diff": [
+    6.0,
+    0.0,
+    13.0
+   ],
+   "looped_diff": [
+    6.0,
+    -6.0,
+    18.0
+   ],
+   "only_run": 9,
+   "only_base": 3
+  },
+  "swe-mtp2-v2": {
+   "n": 100,
+   "resolved_diff": [
+    2.0,
+    -7.0,
+    11.0
+   ],
+   "looped_diff": [
+    15.0,
+    2.0,
+    28.0
+   ],
+   "only_run": 12,
+   "only_base": 10
+  },
+  "swe-ar-dpo-r1": {
+   "n": 100,
+   "resolved_diff": [
+    25.0,
+    16.0,
+    34.0
+   ],
+   "looped_diff": [
+    -41.0,
+    -51.0,
+    -32.0
+   ],
+   "only_run": 27,
+   "only_base": 2
+  }
+ }
+}
