@@ -200,6 +200,10 @@ class Box:
                                 stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             out, _ = proc.communicate(timeout=timeout)
+            try:                                       # a backgrounded daemon (e.g. `dmypy run` starts one) keeps the
+                os.killpg(proc.pid, signal.SIGKILL)    # session and its stdout pipe alive after bash exits; never
+            except ProcessLookupError:                 # let it outlive the command (12-05: fork states hung on these)
+                pass
             mark = OOM_MARK/f'{proc.pid}.json'          # mem_watchdog.py killed this session for using too much memory
             if mark.exists():
                 try:

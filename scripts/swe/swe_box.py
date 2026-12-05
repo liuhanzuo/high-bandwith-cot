@@ -80,6 +80,10 @@ class Box:
                                 stdin=subprocess.DEVNULL, start_new_session=True)   # one stream: keeps test output between the eval markers
         try:
             out, _ = proc.communicate(timeout=timeout)
+            try:                                       # a backgrounded daemon (e.g. `dmypy run` starts one) keeps the
+                os.killpg(proc.pid, signal.SIGKILL)    # session and its stdout pipe alive after bash exits; never
+            except ProcessLookupError:                 # let it outlive the command (12-05: fork states hung on these)
+                pass
             mark = OOM_MARK/f'{proc.pid}.json'
             if mark.exists():
                 try:
