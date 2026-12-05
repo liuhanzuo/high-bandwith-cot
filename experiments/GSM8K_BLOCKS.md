@@ -725,3 +725,8 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
 - 12-05 03:00：**采样改成“服务器在集群、沙盒在开发机”（用户同意）。** 4 个 1 卡集群作业 hbcot-antiloop-v3-g1..g4 只跑 27B 服务器；agent、沙盒、镜像预取放到两台 CPU 开发机上（hbcot-work 和新建的 hbcot-sbx2，各 64 核 / 512 GiB / 3 TiB），每台接 2 台服务器、每台服务器 8 路。沙盒再怎么吃内存也只会影响这两台开发机，不会再拖垮作业或用户的主开发机。
   - 新增内存看门狗 `scripts/antiloop/mem_watchdog.py`（每台开发机一个）：每 2 秒看一次不可回收内存（anon + shmem，文件缓存不算），超过上限的 85% 就停掉占内存最多的那个沙盒会话，记录在 logs/sbx-<A|B>/watchdog.log；`gym_box.Box.run` 看到记号后返回 137 和一句说明，agent 继续往下做。另外内存超过 60% 时先不接新题（`run_gym_agent.py --pause-frac`）。在 hbcot-work 上用 8 GiB 阈值测过：沙盒写到 8 GiB 时被停掉，返回码和说明都对（第一次没触发，因为 singularity 把会话首进程改名成了 “Singularity runtime parent”，已改识别条件）。
   - 剩下 689 题分成两半（A 345 题、B 344 题），之前反复出事的 8 道题放在各自列表最后。驱动脚本 `scripts/antiloop/sbx_driver.sh`。
+- 12-05 03:10：**用户同意，开始批量分叉和第一轮 DPO。**
+  - 批量分叉（r1）：已完成的 310 题里 154 题有卡点，每题最多取 2 个，共 177 个卡点。2 台高温 27B 服务器（hbcot-antiloop-fork-g1/g2，温度 1.0、top-p 0.95、top-k 40，1 卡集群作业）；重放和续跑的沙盒全在第三台 CPU 开发机 hbcot-fork（64 核 / 512 GiB）上，带内存看门狗；每台服务器同时做 2 个卡点（每个卡点 8 个候选、各续跑 15 步）。驱动 `scripts/antiloop/sbx_fork.sh`，日志 logs/fork-r1/。按试跑每个卡点 7–12 分钟估，约 6–8 小时做完。
+  - `scripts/swe/block_server.py` 加了 `--lora DIR`（加载前把 LoRA 合并进主干网络），提交了 1 卡短作业 hbcot-antiloop-loratest 用 27B 试训的 LoRA 验证能正常服务。
+  - 第一轮 DPO 作业脚本 `scripts/antiloop/dpo_job.sh`（合成训练对 → 1 卡 LoRA DPO），等分叉做完再提交。评测打算：用 DPO 后的模型在 SWE-bench Verified 100 题上跑 AR、不加防循环提示，和之前两次无提示的 AR（25、30 题）比卡循环比例和解题数。
+  - 卡数：采样服务器 4 + 分叉服务器 2 + 测试 1 = 7。

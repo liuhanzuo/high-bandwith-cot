@@ -39,6 +39,9 @@ from neural.text_blocks import build_reader
 
 def build_engine(args):
     model = load_causal_lm(args.model).eval()
+    if args.lora:                                            # e.g. an anti-loop DPO adapter (scripts/antiloop/dpo_train.py)
+        from peft import PeftModel
+        model = PeftModel.from_pretrained(model, args.lora).merge_and_unload().eval()
     hidden = model.config.hidden_size
     tok = AutoTokenizer.from_pretrained(args.model)
     common = dict(max_new_tokens=args.max_new_tokens, temperature=args.temperature, top_k=args.top_k,
@@ -139,6 +142,7 @@ def main():
     parser.add_argument("--k", type=int, default=2)
     parser.add_argument("--checkpoint")
     parser.add_argument("--mtp-weights", help="mtp-noverify: trained MTP head from scripts/mtp_train.py")
+    parser.add_argument("--lora", help="merge this PEFT LoRA adapter into the backbone before serving (any mode)")
     parser.add_argument("--port", type=int, default=8711)
     parser.add_argument("--ready-file", required=True)
     parser.add_argument("--thinking", action="store_true")
