@@ -54,6 +54,24 @@ def sessions():
             if c.startswith('Singularity runtime parent') or ('singularity' in c and ' exec ' in c)}
 
 
+def top_procs(sid, n=3):
+    """the largest processes of a session: (rss GiB, command line), so a kill record says what blew up"""
+    page = os.sysconf('SC_PAGE_SIZE'); out = []
+    for p in os.listdir('/proc'):
+        if not p.isdigit():
+            continue
+        try:
+            stat = Path(f'/proc/{p}/stat').read_text()
+            fields = stat[stat.rindex(')') + 2:].split()
+            if int(fields[3]) != sid:
+                continue
+            cmd = Path(f'/proc/{p}/cmdline').read_bytes().replace(b'\0', b' ').decode(errors='replace')
+            out.append((int(fields[21]) * page, cmd))
+        except (OSError, ValueError, IndexError):
+            continue
+    return [(round(r / 2**30, 1), c[:300]) for r, c in sorted(out, reverse=True)[:n]]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--kill-frac', type=float, default=0.85)
@@ -76,7 +94,7 @@ def main():
             if sess:
                 sid, (rss, cmd) = max(sess.items(), key=lambda kv: kv[1][0])
                 info = dict(t=time.strftime('%FT%T'), event='kill', sid=sid, rss_gib=round(rss / 2**30, 1),
-                            used_gib=round(u / 2**30, 1), cmd=cmd[-300:])
+                            used_gib=round(u / 2**30, 1), cmd=cmd[-300:], top=top_procs(sid))
                 (MARK / f'{sid}.json').write_text(json.dumps(info))
                 try:
                     os.killpg(sid, signal.SIGKILL)
