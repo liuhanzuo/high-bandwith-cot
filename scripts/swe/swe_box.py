@@ -6,7 +6,7 @@
   Box.diff()                      -> git diff of /testbed against the image's HEAD (the model's patch)
   evaluate(inst, patch, run_dir)  -> SWE-bench report (fresh overlay: apply patch, run the official eval script, grade)
 """
-import json, os, shutil, subprocess, time
+import hashlib, json, os, shutil, signal, subprocess, time
 from pathlib import Path
 
 ROOT = Path('/scratch/swe')
@@ -42,6 +42,18 @@ def pull(iid, log=None):
     return d
 
 
+SANDBOX_CPUS = int(os.environ.get('SWE_SANDBOX_CPUS', '4'))
+OOM_MARK = Path('/scratch/gym/oomkills')          # written by scripts/antiloop/mem_watchdog.py
+
+
+def _cpu_slice(key):
+    """A fixed block of SANDBOX_CPUS cores from this process's affinity mask, chosen by hashing `key`."""
+    cores = sorted(os.sched_getaffinity(0))
+    blocks = max(1, len(cores) // SANDBOX_CPUS)
+    b = int(hashlib.sha1(key.encode()).hexdigest(), 16) % blocks
+    return ','.join(map(str, cores[b*SANDBOX_CPUS:(b+1)*SANDBOX_CPUS] or cores[:SANDBOX_CPUS]))
+
+
 class Box:
     def __init__(self, iid, run_dir):
         self.iid, self.img = iid, pull(iid)
@@ -50,16 +62,37 @@ class Box:
             (self.dir/sub).mkdir(parents=True, exist_ok=True)
 
     def run(self, cmd, timeout=600):
-        argv = ['singularity', 'exec', '--userns', '--contain', '--cleanenv', '--overlay', str(self.dir/'ov'), '--workdir', str(self.dir/'work'),
-                '--bind', f"{self.dir/'io'}:/swe_io", '--pwd', '/testbed', '--env', 'PAGER=cat,GIT_PAGER=cat,TERM=dumb',
+        """Same protections as scripts/antiloop/gym_box.Box.run (12-05): pinned to SANDBOX_CPUS cores with thread/build
+        parallelism capped (containers report nproc = 192), own session killed as a group on timeout, and a kill by
+        scripts/antiloop/mem_watchdog.py is reported as exit 137 with a note."""
+        cpus = _cpu_slice(str(self.dir))
+        n = SANDBOX_CPUS
+        caps = (f'OMP_NUM_THREADS={n},OPENBLAS_NUM_THREADS={n},MKL_NUM_THREADS={n},NUMEXPR_MAX_THREADS={n},MAX_JOBS={n},'
+                f'CMAKE_BUILD_PARALLEL_LEVEL={n},MAKEFLAGS=-j{n}')
+        argv = ['taskset', '-c', cpus,
+                'singularity', 'exec', '--userns', '--contain', '--cleanenv', '--overlay', str(self.dir/'ov'), '--workdir', str(self.dir/'work'),
+                '--bind', f"{self.dir/'io'}:/swe_io", '--pwd', '/testbed', '--env', f'PAGER=cat,GIT_PAGER=cat,TERM=dumb,{caps}',
                 str(self.img), 'bash', '-lc', 'source /opt/miniconda3/bin/activate testbed 2>/dev/null; ' + cmd]
+        proc = subprocess.Popen(argv, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace',
+                                stdin=subprocess.DEVNULL, start_new_session=True)   # one stream: keeps test output between the eval markers
         try:
-            r = subprocess.run(argv, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace',
-                               timeout=timeout, stdin=subprocess.DEVNULL)   # one stream: keeps test output between the eval markers
-            return r.returncode, r.stdout
-        except subprocess.TimeoutExpired as e:
-            out = (e.stdout or b'').decode(errors='replace') if isinstance(e.stdout, bytes) else (e.stdout or '')
-            return 124, out + f'\n[command timed out after {timeout} s]'
+            out, _ = proc.communicate(timeout=timeout)
+            mark = OOM_MARK/f'{proc.pid}.json'
+            if mark.exists():
+                try:
+                    info = json.loads(mark.read_text())
+                finally:
+                    mark.unlink(missing_ok=True)
+                return 137, (out or '') + (f"\n[command killed: the sandbox used {info.get('rss_gib')} GB of memory, "
+                                           f"over the machine's limit]")
+            return proc.returncode, out
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            out, _ = proc.communicate()
+            return 124, (out or '') + f'\n[command timed out after {timeout} s]'
 
     def diff(self):
         # against the image's HEAD: the official images commit their environment setup on top of the base commit

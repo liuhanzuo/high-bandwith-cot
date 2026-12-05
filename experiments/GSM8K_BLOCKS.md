@@ -730,3 +730,8 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
   - `scripts/swe/block_server.py` 加了 `--lora DIR`（加载前把 LoRA 合并进主干网络），提交了 1 卡短作业 hbcot-antiloop-loratest 用 27B 试训的 LoRA 验证能正常服务。
   - 第一轮 DPO 作业脚本 `scripts/antiloop/dpo_job.sh`（合成训练对 → 1 卡 LoRA DPO），等分叉做完再提交。评测打算：用 DPO 后的模型在 SWE-bench Verified 100 题上跑 AR、不加防循环提示，和之前两次无提示的 AR（25、30 题）比卡循环比例和解题数。
   - 卡数：采样服务器 4 + 分叉服务器 2 + 测试 1 = 7。
+- 12-05 03:30：**用户同意：DPO 训完直接跑 Verified 评测。** 准备好了：
+  - Verified 沙盒（`scripts/swe/swe_box.py`）也加了固定 4 核、超时杀整组进程、认看门狗记号。评测的 agent 和沙盒放第四台 CPU 开发机 hbcot-eval（64 核 / 512 GiB），驱动 `scripts/swe/eval_remote.sh`；100 个 Verified 镜像已在上面下载（约 1 分钟一个，6 路并行）。
+  - 评测两组同时跑、都不加防循环提示：swe-ar-base-r1（不加 LoRA 的 AR，当同期对照）和 swe-ar-dpo-r1（AR + 第一轮 DPO 的 LoRA）。服务器是两个 1 卡集群作业（`submit_server_job.sh <名> [--lora DIR]`）。
+  - 对比脚本 `scripts/swe/compare_loops.py`：解题数、提交数、平均调用、用满调用、卡循环（同命令同输出连续 ≥3 次）题数和其中解出的题数，以及对照组的逐题配对差。已有运行：swe-ar 卡循环 49 题（其中解出 1），swe-ar-v2 43 题（解出 3），swe-mtp2 47 题（解出 7）。
+  - 批量分叉 r1 第一个卡点：MONAI-2170 第 44 次调用，重放 41/44 一致，8 个候选只有 1 个照抄，7 个续跑都没再卡住。
