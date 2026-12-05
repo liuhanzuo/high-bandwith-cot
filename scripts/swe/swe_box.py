@@ -68,7 +68,10 @@ class Box:
         cpus = _cpu_slice(str(self.dir))
         n = SANDBOX_CPUS
         caps = (f'OMP_NUM_THREADS={n},OPENBLAS_NUM_THREADS={n},MKL_NUM_THREADS={n},NUMEXPR_MAX_THREADS={n},MAX_JOBS={n},'
-                f'CMAKE_BUILD_PARALLEL_LEVEL={n},MAKEFLAGS=-j{n}')
+                f'CMAKE_BUILD_PARALLEL_LEVEL={n},MAKEFLAGS=-j{n},'
+                # modin starts Ray, which sizes its object store from the host's memory (4 TB here): one modin test
+                # run took ~150 GB (12-05). Cap it and Ray's CPU count like the other pools.
+                f'MODIN_CPUS={n},MODIN_MEMORY={8 * 2**30},RAY_DISABLE_MEMORY_MONITOR=1')
         argv = ['taskset', '-c', cpus,
                 'singularity', 'exec', '--userns', '--contain', '--cleanenv', '--overlay', str(self.dir/'ov'), '--workdir', str(self.dir/'work'),
                 '--bind', f"{self.dir/'io'}:/swe_io", '--pwd', '/testbed', '--env', f'PAGER=cat,GIT_PAGER=cat,TERM=dumb,{caps}',
