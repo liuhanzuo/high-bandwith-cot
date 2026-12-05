@@ -18,10 +18,15 @@ sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parent/'swe'))
 import fork_sample as F  # noqa: E402
 
 
-def from_forks(run, min_score, per_state):
+def from_forks(run, min_score, per_state, min_replay=0.5):
+    """skips states whose replay reproduced less than `min_replay` of the rollout's outputs: their alternatives were
+    continued in a different environment state than the context the model saw (12-05: 6 of 154 states, dask/dvc)."""
     rows = []
     for p in sorted((F.FORK/run).glob('*.json')):
         rec = json.loads(p.read_text())
+        rp = rec.get('replay') or {}
+        if rp.get('total') and rp['matched'] / rp['total'] < min_replay:
+            continue
         good = [a for a in rec['alternatives'] if 'score' in a and a['max_streak'] < 3 and a['score'] >= min_score]
         for a in sorted(good, key=lambda a: -a['score'])[:per_state]:
             rows.append(dict(id=f"fork:{run}:{rec['instance_id']}:c{rec['call']}:k{a['k']}", source='fork',
