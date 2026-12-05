@@ -160,6 +160,7 @@ def drop(iid):
 
 
 SANDBOX_CPUS = int(os.environ.get('GYM_SANDBOX_CPUS', '4'))
+OOM_MARK = Path('/scratch/gym/oomkills')
 
 
 def _cpu_slice(key):
@@ -196,6 +197,14 @@ class Box:
                                 stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             out, _ = proc.communicate(timeout=timeout)
+            mark = OOM_MARK/f'{proc.pid}.json'          # mem_watchdog.py killed this session for using too much memory
+            if mark.exists():
+                try:
+                    info = json.loads(mark.read_text())
+                finally:
+                    mark.unlink(missing_ok=True)
+                return 137, (out or '') + (f"\n[command killed: the sandbox used {info.get('rss_gib')} GB of memory, "
+                                           f"over the machine's limit]")
             return proc.returncode, out
         except subprocess.TimeoutExpired:
             try:

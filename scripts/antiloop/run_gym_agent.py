@@ -147,6 +147,7 @@ def main():
     ap.add_argument('--request-timeout', type=float, default=3600)
     ap.add_argument('--keep-images', action='store_true', help='do not drop the local image after a task')
     ap.add_argument('--prefetch-done', help='prefetcher done marker (default <output dir>/PREFETCH_DONE.json)')
+    ap.add_argument('--pause-frac', type=float, default=0.6, help='take no new task while anon+shmem memory is above this share of memory.max (0 = off)')
     args = ap.parse_args()
     urls = [u.strip().rstrip('/') for u in args.urls.split(',') if u.strip()]
     names = [n.strip() for n in args.servers.split(',') if n.strip()]
@@ -174,9 +175,20 @@ def main():
             valid[i] = bool(json.loads(vf.read_text())['valid'])
         return valid[i]
 
+    def mem_high():
+        """non-reclaimable memory of this container above --pause-frac of its limit: take no new task for now"""
+        try:
+            stat = dict(l.split() for l in open('/sys/fs/cgroup/memory.stat').read().splitlines())
+            raw = open('/sys/fs/cgroup/memory.max').read().strip()
+            return raw != 'max' and (int(stat.get('anon', 0)) + int(stat.get('shmem', 0))) > args.pause_frac * int(raw)
+        except (OSError, ValueError):
+            return False
+
     def next_task():
         """First task in list order that is not finished/taken and whose image is validated and present.
         Returns an iid, 'WAIT' (something may still become ready) or None (nothing left)."""
+        if args.pause_frac > 0 and mem_high():
+            return 'WAIT'
         with lock:
             waiting = 0
             for i in ids:
