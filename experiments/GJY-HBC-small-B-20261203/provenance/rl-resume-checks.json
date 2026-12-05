@@ -1,0 +1,47 @@
+{
+  "passed": true,
+  "groups": [
+    {
+      "group": "A",
+      "uninterrupted_equals_resumed": true,
+      "parameters_optimizer_scheduler_rng_question_order": true,
+      "best_dev_preserved": true
+    },
+    {
+      "group": "B",
+      "uninterrupted_equals_resumed": true,
+      "parameters_optimizer_scheduler_rng_question_order": true,
+      "best_dev_preserved": true
+    },
+    {
+      "group": "C",
+      "uninterrupted_equals_resumed": true,
+      "parameters_optimizer_scheduler_rng_question_order": true,
+      "best_dev_preserved": true
+    },
+    {
+      "group": "D",
+      "uninterrupted_equals_resumed": true,
+      "parameters_optimizer_scheduler_rng_question_order": true,
+      "best_dev_preserved": true
+    },
+    {
+      "group": "E",
+      "uninterrupted_equals_resumed": true,
+      "parameters_optimizer_scheduler_rng_question_order": true,
+      "best_dev_preserved": true
+    },
+    {
+      "group": "F",
+      "uninterrupted_equals_resumed": true,
+      "parameters_optimizer_scheduler_rng_question_order": true,
+      "best_dev_preserved": true
+    },
+    {
+      "group": "G",
+      "uninterrupted_equals_resumed": true,
+      "parameters_optimizer_scheduler_rng_question_order": true,
+      "best_dev_preserved": true
+    }
+  ]
+}

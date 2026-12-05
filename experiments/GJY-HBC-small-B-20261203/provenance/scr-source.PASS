@@ -1,0 +1,1 @@
+{"upstream_ref": "efb126712bf275ea1b06321e04d8f9c58ecfe111", "file": "neural/reinforce.py", "git_blob": "6a4df1066931206b2ca0841605776ac7875ab5f0", "loss": "cross_reinforce_loss", "baseline": 0}

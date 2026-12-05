@@ -1,0 +1,1050 @@
+{
+  "collected_at": "2026-12-05T15:01:17.443934+00:00",
+  "source_head": null,
+  "files": [
+    {
+      "file": "code/neural/__init__.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/__init__.py",
+      "bytes": 2327,
+      "sha256": "9f6c296cd6a1b0d84e006d4b3cff7b39ac9912144bea9c06e7a881141d61dcec"
+    },
+    {
+      "file": "code/neural/adaptive.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/adaptive.py",
+      "bytes": 8473,
+      "sha256": "aec4b71059b85941a55bdf96b3e07504633e1df0ed78fa25300bd57b5d9f283b"
+    },
+    {
+      "file": "code/neural/block_interface.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/block_interface.py",
+      "bytes": 8899,
+      "sha256": "5492dccefd3d052df286ae6afb3b47727eeb234043530f42e651710732100a46"
+    },
+    {
+      "file": "code/neural/dag_codec.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/dag_codec.py",
+      "bytes": 5589,
+      "sha256": "698b718b472043565e16edcbe100975506a063c6251d94a03de0c613ac7a680b"
+    },
+    {
+      "file": "code/neural/dag_coldstart.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/dag_coldstart.py",
+      "bytes": 2053,
+      "sha256": "7b9cbfda28711cf0e4e751f2e7859f06e3d30fe4566bf39f9811ed3a27ead0bd"
+    },
+    {
+      "file": "code/neural/dag_objectives.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/dag_objectives.py",
+      "bytes": 6075,
+      "sha256": "eb8acd676c4046e77abe6d9e6ae6bdc916f2a11d58eaf828057dca9f5e74f76d"
+    },
+    {
+      "file": "code/neural/distillation.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/distillation.py",
+      "bytes": 2248,
+      "sha256": "448e4170dc6e55c7ea9c8187631c2e56cd4eb825805ca30796daa990ba1c0739"
+    },
+    {
+      "file": "code/neural/model_loading.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/model_loading.py",
+      "bytes": 1576,
+      "sha256": "cbe8dfb89a01d6b38997811e81bc3e04bb752fca02b9e465e1657f1f09536abb"
+    },
+    {
+      "file": "code/neural/mtp.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/mtp.py",
+      "bytes": 24405,
+      "sha256": "0d73c403c650d103ed0031647e9b84aa8df99d6e5b34d213c6ea42d3a7564ef2"
+    },
+    {
+      "file": "code/neural/packetizer.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/packetizer.py",
+      "bytes": 1761,
+      "sha256": "a91da52af92c620dcd9f75d9567354d2de0b22b51eb970bc5e02db1eb9d3e9cb"
+    },
+    {
+      "file": "code/neural/permutation_sensitivity.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/permutation_sensitivity.py",
+      "bytes": 2576,
+      "sha256": "05752cd44367d29241c8d2f9adcf3f7c977412862dd5cba467c2b2ca45568c30"
+    },
+    {
+      "file": "code/neural/position_ablation.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/position_ablation.py",
+      "bytes": 3667,
+      "sha256": "8a175ad7b5a200fa4b8a90c2d19ee55d0f4f492ce82b48628085f0abd20377ad"
+    },
+    {
+      "file": "code/neural/qwen_dag.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/qwen_dag.py",
+      "bytes": 904,
+      "sha256": "5a4299d913348b148c252e93d651ad349f43d4badf2327616610e72556558f6f"
+    },
+    {
+      "file": "code/neural/qwen_runtime.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/qwen_runtime.py",
+      "bytes": 9566,
+      "sha256": "957a32f3e70f9ce7743d13fc51810f99fddc839d7b6ed2fdd22658edfbd17516"
+    },
+    {
+      "file": "code/neural/reinforce.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/reinforce.py",
+      "bytes": 1114,
+      "sha256": "28f03f89ed7bf7802863a03afb7a2285124793e937374ca01ffe0c32d3d7ae14"
+    },
+    {
+      "file": "code/neural/serving.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/serving.py",
+      "bytes": 27760,
+      "sha256": "9874f2564f88e7ade1c10ba87ee555f0825931a6e58aef75ea5215fc11ebd6df"
+    },
+    {
+      "file": "code/neural/test_block_interface.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_block_interface.py",
+      "bytes": 5600,
+      "sha256": "564fbd9e16520a8b9511a07f71fc6e72c47399af9318a8a7956f81a8757965ec"
+    },
+    {
+      "file": "code/neural/test_dag_codec.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_dag_codec.py",
+      "bytes": 2850,
+      "sha256": "09a197cc6d98d38de4296a0d26fc5164916360b33f0a8e6ecadc0a614db99fff"
+    },
+    {
+      "file": "code/neural/test_dag_objectives.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_dag_objectives.py",
+      "bytes": 5564,
+      "sha256": "ce411e1d53e0ca10b595840244dc113848d97d761e932913cb5b3561717e0303"
+    },
+    {
+      "file": "code/neural/test_distillation.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_distillation.py",
+      "bytes": 5467,
+      "sha256": "c2aad02fe41933ffd9c55a48810c682c079d361f6ef2f13bc1650653420549ee"
+    },
+    {
+      "file": "code/neural/test_functional_coldstart.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_functional_coldstart.py",
+      "bytes": 4759,
+      "sha256": "c34e533b83e24931023f679916d05b7ff43f46e9894c6b6fa5caf493e88d1647"
+    },
+    {
+      "file": "code/neural/test_packetizer.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_packetizer.py",
+      "bytes": 1323,
+      "sha256": "3c70d6308619b54e72f96beda8584b392478c621d1ecce12565efcb101f78610"
+    },
+    {
+      "file": "code/neural/test_permutation_sensitivity.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_permutation_sensitivity.py",
+      "bytes": 712,
+      "sha256": "a9f19ca893850497d0cddf1a3909fc3063077fc18c87d0d77395d72715834f3f"
+    },
+    {
+      "file": "code/neural/test_position_ablation.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_position_ablation.py",
+      "bytes": 787,
+      "sha256": "6c47a184f5b5b077d687d86b85e3e3595734d792c2a410a8674aa5adaacb576f"
+    },
+    {
+      "file": "code/neural/test_qwen_dag.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_qwen_dag.py",
+      "bytes": 3019,
+      "sha256": "025144718e4bf9035f73fc4c5234ba0be379b5b556c0637cc037b6545a24f7c7"
+    },
+    {
+      "file": "code/neural/test_qwen_runtime.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_qwen_runtime.py",
+      "bytes": 6807,
+      "sha256": "bd14028283684479ef5d3e2c34022397587db5ce62fea4293bbba0063d64eca8"
+    },
+    {
+      "file": "code/neural/test_reinforce.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_reinforce.py",
+      "bytes": 2114,
+      "sha256": "92b3258c8fdbf92856b1115317e700924b1dd7cf15ed823879b2ffc66a992222"
+    },
+    {
+      "file": "code/neural/test_structured_distillation.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_structured_distillation.py",
+      "bytes": 2926,
+      "sha256": "ea58e4d6a75a25960d694c2c4c7bd9960015b7663bcfba1df0685ced8d00d8b7"
+    },
+    {
+      "file": "code/neural/test_text_blocks.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_text_blocks.py",
+      "bytes": 6600,
+      "sha256": "cc60b42dabf552ddce103353ad9d3da74cd5b2c9eb0a546442bc36f2d6a31031"
+    },
+    {
+      "file": "code/neural/test_text_dag.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_text_dag.py",
+      "bytes": 4185,
+      "sha256": "1511ded85aebbee13f6d45e6bcf3c7c9a5ad7a9cbdaa57b63f8430b29f1c18b3"
+    },
+    {
+      "file": "code/neural/test_tiny_qwen.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/test_tiny_qwen.py",
+      "bytes": 2033,
+      "sha256": "5fb6f98544d61d03bf7e09a77170dbeb2520d4ac30d6f1ce09f6aacd15bc17a1"
+    },
+    {
+      "file": "code/neural/text_blocks.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/text_blocks.py",
+      "bytes": 17196,
+      "sha256": "35a3aaa1924add58c69223d629a64c1f5e5cf3ef6f24b52e02934fdfb5c1a8a8"
+    },
+    {
+      "file": "code/neural/text_dag.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/neural/text_dag.py",
+      "bytes": 6095,
+      "sha256": "a452272681612b4e5f6b132cf6b2a65e78f7a4c6e63d530715e08a373196f544"
+    },
+    {
+      "file": "code/pilot/compare_objectives.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/compare_objectives.py",
+      "bytes": 1687,
+      "sha256": "cb8f5074c44f5aabb060fba66b24573002ba781450ed2a7d407cdd670fb0d6d3"
+    },
+    {
+      "file": "code/pilot/dag_tasks.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/dag_tasks.py",
+      "bytes": 6725,
+      "sha256": "460626a5d955b956df0805b4de14495f1316476fa98ae99458d41030ddcca1c8"
+    },
+    {
+      "file": "code/pilot/diagnostics.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/diagnostics.py",
+      "bytes": 2370,
+      "sha256": "e81f4e034008ecc94dd4889e8ca512dee6089fd079421df3b748f36680a26a54"
+    },
+    {
+      "file": "code/pilot/entropy_matching.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/entropy_matching.py",
+      "bytes": 4230,
+      "sha256": "2d15526d31e4686d5b000c3ce274f3bca71cb8d518c6933e1d3554e1d589b498"
+    },
+    {
+      "file": "code/pilot/frontier.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/frontier.py",
+      "bytes": 3741,
+      "sha256": "1e958dd8c749d503f3cf1aa6d22bdd93381f0a193a55989704a242a1c8f38d0a"
+    },
+    {
+      "file": "code/pilot/group_offset.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/group_offset.py",
+      "bytes": 8148,
+      "sha256": "a854698edfb8b88d63c54b3eba4f146af98f940aa2640f8f4eb2b36f5bb003cb"
+    },
+    {
+      "file": "code/pilot/mode_diversity.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/mode_diversity.py",
+      "bytes": 2693,
+      "sha256": "2c49c1316104713d0b94ef6fed104c31f86c12d010c01f17f426d362b8a8220c"
+    },
+    {
+      "file": "code/pilot/optimization.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/optimization.py",
+      "bytes": 3504,
+      "sha256": "7e85bee2f0012c5e4a1c4396cc39289826c2a50687031cd0469a4c3495a79c4e"
+    },
+    {
+      "file": "code/pilot/policy_gradient.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/policy_gradient.py",
+      "bytes": 5233,
+      "sha256": "0f3dc0d40c9c67f12b160135e106cea7e2baa2fad757eeaf07530d047ca364bb"
+    },
+    {
+      "file": "code/pilot/query_comparison.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/query_comparison.py",
+      "bytes": 2156,
+      "sha256": "033afc5b1fb39371c0ae7de371ca91b0376137efc02cdae47c8d00780a2c3a81"
+    },
+    {
+      "file": "code/pilot/query_tasks.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/query_tasks.py",
+      "bytes": 2048,
+      "sha256": "553aaf7df6091118408de5e6911558d8dbdc3b64b46387fa82e28a57ff311d1f"
+    },
+    {
+      "file": "code/pilot/risk_frontier.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/risk_frontier.py",
+      "bytes": 3241,
+      "sha256": "da7a955e7c8d4f2760d31ab6fb8a080bd114a1aaae5d18d22626ded55ab076b0"
+    },
+    {
+      "file": "code/pilot/risk_objectives.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/risk_objectives.py",
+      "bytes": 5029,
+      "sha256": "b0f36462f5dfc2820a4aedd2b79fe12279d1c26805641c1acb77d325d82abf4a"
+    },
+    {
+      "file": "code/pilot/scr_math.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/scr_math.py",
+      "bytes": 4895,
+      "sha256": "f9ee46fcd2ec39f7d53793a5881b81b74e76d4eb96973614abc204e08249330e"
+    },
+    {
+      "file": "code/pilot/scr_sampling.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/scr_sampling.py",
+      "bytes": 4862,
+      "sha256": "73638b4f32134cb02dffd86321b15189cb632e49b5778f32b9ecd2d36f89a99d"
+    },
+    {
+      "file": "code/pilot/sweep_objectives.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/sweep_objectives.py",
+      "bytes": 2879,
+      "sha256": "afdaaeb03882f272d3417ed122fe5b339348e1685dcfed663f2d637beefa3726"
+    },
+    {
+      "file": "code/pilot/test_dag_tasks.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_dag_tasks.py",
+      "bytes": 3838,
+      "sha256": "5838a6cf9f8f476a446af8f3064fabd1546e5cf344693281749f330ee5831e44"
+    },
+    {
+      "file": "code/pilot/test_diagnostics.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_diagnostics.py",
+      "bytes": 1482,
+      "sha256": "ff5e5d27fa4c16e19125e583d63855306347b8cd685275ff023aa43a52ac0961"
+    },
+    {
+      "file": "code/pilot/test_entropy_matching.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_entropy_matching.py",
+      "bytes": 1577,
+      "sha256": "6647fba86b8d5b5706315bec65f5789dea57a7581f7f88594f1a9f534421a4a8"
+    },
+    {
+      "file": "code/pilot/test_frontier.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_frontier.py",
+      "bytes": 1494,
+      "sha256": "cf965f7cf6114242190db1598ad991ef501bf7a79366e037347f3ece375d8afd"
+    },
+    {
+      "file": "code/pilot/test_group_offset.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_group_offset.py",
+      "bytes": 3049,
+      "sha256": "42f097c70b679ca475a07572b43e15398a8dc33fd4a54acfbd7483357c5abda7"
+    },
+    {
+      "file": "code/pilot/test_mode_diversity.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_mode_diversity.py",
+      "bytes": 1814,
+      "sha256": "aaa5b50a250c9b4922fa76d40ebde2b6ccd774dad0fa17123cd9b11f16f78882"
+    },
+    {
+      "file": "code/pilot/test_optimization.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_optimization.py",
+      "bytes": 2020,
+      "sha256": "7b04776c5ef22758039c416405706d52faef71a8c4a87a13ef44589feb4b7d2d"
+    },
+    {
+      "file": "code/pilot/test_policy_gradient.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_policy_gradient.py",
+      "bytes": 4112,
+      "sha256": "f9ef3cb2257f8c8e8780e344aef19ae6d87bf20756bbeb30847641786f1b2fbb"
+    },
+    {
+      "file": "code/pilot/test_query_tasks.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_query_tasks.py",
+      "bytes": 1936,
+      "sha256": "8c50fc0685ab3cb16cd10dad48472817a741d19655a37ed28ca1b1f817d296d2"
+    },
+    {
+      "file": "code/pilot/test_risk_frontier.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_risk_frontier.py",
+      "bytes": 1206,
+      "sha256": "d930a509c03801b7a617de689a3f4e1f8e679020533f524bdf1e73228ff82ec7"
+    },
+    {
+      "file": "code/pilot/test_risk_objectives.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_risk_objectives.py",
+      "bytes": 2110,
+      "sha256": "167554b63b1568d1ac6c7d0745889c387b87994df61762128247a99a74434a76"
+    },
+    {
+      "file": "code/pilot/test_scr_math.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_scr_math.py",
+      "bytes": 3923,
+      "sha256": "bb73ae54cb10e959c18ccef057340868f34066b35e2fc671e50b5b11e3d78de3"
+    },
+    {
+      "file": "code/pilot/test_scr_sampling.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_scr_sampling.py",
+      "bytes": 4370,
+      "sha256": "11a2ca1ffec728b7f33c08e57528d0b982d8bf0236e63a6cbd3728b13bb1d944"
+    },
+    {
+      "file": "code/pilot/test_sweep.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/pilot/test_sweep.py",
+      "bytes": 1879,
+      "sha256": "5baec02323d2f81367a8225446fb05ca981adc4c05270021285a56310d30eb3c"
+    },
+    {
+      "file": "code/scripts/gsm8k_block_rl.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/gsm8k_block_rl.py",
+      "bytes": 16914,
+      "sha256": "8f133498c98ec8b82aa845896abc5bdffee4c75fb441187fb5cf37f7ffd91387"
+    },
+    {
+      "file": "code/scripts/gsm8k_block_train.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/gsm8k_block_train.py",
+      "bytes": 17114,
+      "sha256": "613e5761bb4fe49c2ec72d5c9f393652c55a545428fcaf67aff84f5abe2a0e5f"
+    },
+    {
+      "file": "code/scripts/gsm8k_generate.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/gsm8k_generate.py",
+      "bytes": 5771,
+      "sha256": "28eef70018240bd509ff49e54394f51f000aebecde7b90525f4d87467fe8d610"
+    },
+    {
+      "file": "code/scripts/small_b_checks.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/small_b_checks.py",
+      "bytes": 3615,
+      "sha256": "16632e920f01c1c466cb9d2d951ec59ed35eef8754492fd5bfb654073080e55e"
+    },
+    {
+      "file": "code/scripts/small_b_prepare.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/small_b_prepare.py",
+      "bytes": 4798,
+      "sha256": "aa88ef90e3ba4d593d5cf66014a3aa394609d14094f664108228b7cc0eb6a92d"
+    },
+    {
+      "file": "code/scripts/small_b_rl.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/small_b_rl.py",
+      "bytes": 16775,
+      "sha256": "02fb5b97bd97c32f07a1053961afc3afcbcecb67583f7c9f3983e11a8174fa03"
+    },
+    {
+      "file": "code/scripts/small_b_rl_checks.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/small_b_rl_checks.py",
+      "bytes": 5510,
+      "sha256": "6632eaba5b9f321e31b4e0557316f846f619bdeff64b63a4158cf94df406ab2b"
+    },
+    {
+      "file": "code/scripts/small_b_rl_reload_check.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/small_b_rl_reload_check.py",
+      "bytes": 3439,
+      "sha256": "69c88df19ac9e6da2e041f42fd68ee0f63b2d100373991a255cb881342c4ed4d"
+    },
+    {
+      "file": "code/scripts/small_b_rl_resume_checks.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/small_b_rl_resume_checks.py",
+      "bytes": 7963,
+      "sha256": "daca339180d99dfa2f988729bf74952cd8d7c9ac75b5e0b2ba5c70dd95e4fc64"
+    },
+    {
+      "file": "code/scripts/small_b_rl_support.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/small_b_rl_support.py",
+      "bytes": 11958,
+      "sha256": "d8fb9f6b5036d062f99ae90a8abd38a4efc1f97393f2c3e9f6b11ef2c91da5f2"
+    },
+    {
+      "file": "code/scripts/small_b_scr.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/small_b_scr.py",
+      "bytes": 16126,
+      "sha256": "45d39a72eea420d664e85947f68b3d4fe45c682631467dd91899ba511facc4a2"
+    },
+    {
+      "file": "code/scripts/small_b_scr_checks.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/small_b_scr_checks.py",
+      "bytes": 6036,
+      "sha256": "a30320eb2bcd04bd0cb394c75ec9e66eafe406e15d689b13b7faec770c2dad6f"
+    },
+    {
+      "file": "code/scripts/small_b_scr_core.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/small_b_scr_core.py",
+      "bytes": 6221,
+      "sha256": "a40284b69bc725058d739deeefed2d1469b9c8cd47d78a95ed9460a812c4cd67"
+    },
+    {
+      "file": "code/scripts/small_b_train.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/small_b_train.py",
+      "bytes": 18634,
+      "sha256": "9d8aa3384e7e19baa870c797d7093b0772d96b0c25ab6ac6d786a0d77eafc432"
+    },
+    {
+      "file": "code/scripts/wandb_live.py",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/source/scripts/wandb_live.py",
+      "bytes": 1558,
+      "sha256": "6bd7bf0e5425176a25da0a9927a2f629a69c8b03d6077890bb7684e7468fb312"
+    },
+    {
+      "file": "provenance/GPU_MIGRATION_20261204.md",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/GPU_MIGRATION_20261204.md",
+      "bytes": 1830,
+      "sha256": "f758309097bc2b02fac3e8ee3e062d156c12af96dbf757367954717b07481817"
+    },
+    {
+      "file": "provenance/RL_COMPATIBILITY.patch",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/RL_COMPATIBILITY.patch",
+      "bytes": 7918,
+      "sha256": "c9ca8190f97c5b7d9bc3c9eef37884b290dbfc1f59b0e3d6835166d01cfdac76"
+    },
+    {
+      "file": "provenance/RL_PARITY.json",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/RL_PARITY.json",
+      "bytes": 2060,
+      "sha256": "0cbc00a6a8801cae9bd9253f2bc9c6b20fb94000b0c7b0cef8e3426c68d85fcd"
+    },
+    {
+      "file": "provenance/RL_PROTOCOL.md",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/RL_PROTOCOL.md",
+      "bytes": 7608,
+      "sha256": "6393aa732eafd9a7f5817f3492a0c96ca3f3296cb15aab2ece2c786d51bc12eb"
+    },
+    {
+      "file": "provenance/RUN_PLAN.md",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/RUN_PLAN.md",
+      "bytes": 3909,
+      "sha256": "8d3a977b1dd5a8636148851375207bc260fce1f55d9addc7d9252e3e6eacfaf0"
+    },
+    {
+      "file": "provenance/SCR_PROTOCOL.md",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/SCR_PROTOCOL.md",
+      "bytes": 7113,
+      "sha256": "caeac4b7c2eb32a5848738acf43753915037e84ee8e86e7d1f0fd367b655e08b"
+    },
+    {
+      "file": "provenance/assets.json",
+      "source": "/data/GJY-HBC-small-B-20261203/assets.json",
+      "bytes": 329,
+      "sha256": "8848e32355e0956078d1678174687f53d92c2b9ef1a3badec655d03702071c6b"
+    },
+    {
+      "file": "provenance/data-manifest.json",
+      "source": "/data/GJY-HBC-small-B-20261203/prepared/manifest.json",
+      "bytes": 988,
+      "sha256": "7246e581637868a6a625bcfd297d8ef5e5191640412cf32d48ce6ce139f54958"
+    },
+    {
+      "file": "provenance/dataset-cache/gsm8k/main/test-00000-of-00001.parquet.metadata",
+      "source": "/data/GJY-HBC-small-B-20261203/raw/gsm8k/.cache/huggingface/download/main/test-00000-of-00001.parquet.metadata",
+      "bytes": 125,
+      "sha256": "2b83fccacb15925613c576fb0d55d3557e4dd9e80c35f98ca9c95c192ce15373"
+    },
+    {
+      "file": "provenance/dataset-cache/gsm8k/main/train-00000-of-00001.parquet.metadata",
+      "source": "/data/GJY-HBC-small-B-20261203/raw/gsm8k/.cache/huggingface/download/main/train-00000-of-00001.parquet.metadata",
+      "bytes": 125,
+      "sha256": "297adf7a3d91e39fb88014d25e3833825d21a5c093538634b7c88031f4e540db"
+    },
+    {
+      "file": "provenance/dataset-cache/metamath/MetaMathQA-395K.json.metadata",
+      "source": "/data/GJY-HBC-small-B-20261203/raw/metamath/.cache/huggingface/download/MetaMathQA-395K.json.metadata",
+      "bytes": 125,
+      "sha256": "d44d7fe7bef5ed7fb47946673d9f446b4fde03505c3b035e93b67e53b45daf31"
+    },
+    {
+      "file": "provenance/environment.json",
+      "source": "read-only importlib.metadata query in training venv",
+      "bytes": 355,
+      "sha256": "467b64187ef92134b1b5cf24032d6b518014a6db8723b773eb5d51c0c747bfc4"
+    },
+    {
+      "file": "provenance/rl-checks.json",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/rl-checks.json",
+      "bytes": 1433,
+      "sha256": "0a850eb4202930cd27df793452a7e40c03c7b3da97d587318f7ac679b6720671"
+    },
+    {
+      "file": "provenance/rl-parity.PASS",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/rl-parity.PASS",
+      "bytes": 1856,
+      "sha256": "1e34675cc195293a85c24d038e84114bef09f54616f38a8e4bcdfffe7c353625"
+    },
+    {
+      "file": "provenance/rl-real-checkpoint-checks.json",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/rl-real-checkpoint-checks.json",
+      "bytes": 875,
+      "sha256": "7691199d8d1ec761e5d7b7fc7d808e9340f5c8228b5fbcef4bda95c8921fafda"
+    },
+    {
+      "file": "provenance/rl-resume-checks.json",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/rl-resume-checks.json",
+      "bytes": 1264,
+      "sha256": "be3b9d3b0b1925261289962dfae69e15cefd947eb2063e5e2e4bd2e624ed9a73"
+    },
+    {
+      "file": "provenance/rl-resume-parity.PASS",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/rl-resume-parity.PASS",
+      "bytes": 31,
+      "sha256": "cfac764654667ef16f2c5d13e9ba84232bdde6c2f16c61c2afe3443e2e70d89a"
+    },
+    {
+      "file": "provenance/rl-weight-locations.json",
+      "source": "SFTP stat only; model tensors not downloaded",
+      "bytes": 6215,
+      "sha256": "095915a67f0368f818430ee49c3a2b894a38d39f1c12b657b182258024103297"
+    },
+    {
+      "file": "provenance/scr-checks.json",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/scr-checks.json",
+      "bytes": 753,
+      "sha256": "83c0e26dc078de40954a825124c69a7271c23c08f319464dfaf71f670d284f74"
+    },
+    {
+      "file": "provenance/scr-source.PASS",
+      "source": "/home/tao/gjy/GJY-HBC-small-B-20261203/scr-source.PASS",
+      "bytes": 195,
+      "sha256": "080243c5cf802994f9f4f2912a93b3d092ced7785558a025920db06c71de6bca"
+    },
+    {
+      "file": "provenance/scr-weight-locations.json",
+      "source": "SFTP stat only; model tensors not downloaded",
+      "bytes": 1820,
+      "sha256": "ad34af3f2a4de42b9c8e32a354aaa7506d3c4fff1d0a7a5bcadb055a7f6309df"
+    },
+    {
+      "file": "raw/A/RL_DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/A-seed0-to500/RL_DONE.json",
+      "bytes": 552,
+      "sha256": "7ae49812bbe3e2960cf56d2fd5f293ebc462c0c7b7cf5099deb70ef7e04dc509"
+    },
+    {
+      "file": "raw/A/events.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/A-seed0-to500/events.jsonl",
+      "bytes": 153988,
+      "sha256": "6c0d410f99a7518f54f97c6081a31120022d862cb51dae91b181d79e4ecf0204"
+    },
+    {
+      "file": "raw/A/final/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/A-seed0-to500/final/config.json",
+      "bytes": 945,
+      "sha256": "ae20956c9f3adcef9e1121693ab293f1766e9510e7e96066d67e9b90ed1472fb"
+    },
+    {
+      "file": "raw/A/final/lora/adapter_config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/A-seed0-to500/final/lora/adapter_config.json",
+      "bytes": 957,
+      "sha256": "b020c4320bef4446f3d57774f51b06ba1361072e1b00999e5699d14b98b8f090"
+    },
+    {
+      "file": "raw/A/history.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/A-seed0-to500/history.jsonl",
+      "bytes": 216191,
+      "sha256": "e3285f75ba6489f6ef8d0e4511871e2c6342ccf5fddf20e7921598f2d04c9757"
+    },
+    {
+      "file": "raw/A/report.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/A-seed0-to500/report.json",
+      "bytes": 271075,
+      "sha256": "928e51c8541b996192c223edb8a8e56231b3dfb1919053342446f4439fb00409"
+    },
+    {
+      "file": "raw/B-SCR/SCR_DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/scr/B-SCR-seed0-attempt2/SCR_DONE.json",
+      "bytes": 617,
+      "sha256": "59fdd1212ec962c917feb8660fa95a4163f19875579b5308a502b8d10d6b73f5"
+    },
+    {
+      "file": "raw/B-SCR/events.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/scr/B-SCR-seed0-attempt2/events.jsonl",
+      "bytes": 431764,
+      "sha256": "0f9ad45a5e32fc911a4c5074c1d9eb639cb175ec585439f3fa8d1c243d96d21c"
+    },
+    {
+      "file": "raw/B-SCR/final/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/scr/B-SCR-seed0-attempt2/final/config.json",
+      "bytes": 862,
+      "sha256": "b5e97833bd5ecbc46c0aaff8066357f9880a95c38a1d410bb3ac222ec368e3d7"
+    },
+    {
+      "file": "raw/B-SCR/final/lora/adapter_config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/scr/B-SCR-seed0-attempt2/final/lora/adapter_config.json",
+      "bytes": 957,
+      "sha256": "b3f6f3d2a8937ea60902dcc7f2eb8e11b48bbc3df4672ea6c90cc2952e05911d"
+    },
+    {
+      "file": "raw/B-SCR/history.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/scr/B-SCR-seed0-attempt2/history.jsonl",
+      "bytes": 427422,
+      "sha256": "271fc4a1d06b79fe4062cf9d5215024383a4948090a64da1be86303ea58af310"
+    },
+    {
+      "file": "raw/B-SCR/report.json",
+      "source": "/data/GJY-HBC-small-B-20261203/scr/B-SCR-seed0-attempt2/report.json",
+      "bytes": 527268,
+      "sha256": "b87e46eb3659116632963517bd16fbae43e61c5dd515cf0b4e8a591077cb944c"
+    },
+    {
+      "file": "raw/B/RL_DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/B-seed0-migrate-20261204-161930-gpu1/RL_DONE.json",
+      "bytes": 548,
+      "sha256": "f03af42e8c048dca13a9958bd3c9eecfbf4031e54f225754c1a2cc9f8d7f1628"
+    },
+    {
+      "file": "raw/B/events.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/B-seed0-migrate-20261204-161930-gpu1/events.jsonl",
+      "bytes": 93213,
+      "sha256": "742e2320618f5831cd58acb59f72bafe81a93c87aa703cae9e9ae9ff24a1d1e0"
+    },
+    {
+      "file": "raw/B/final/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/B-seed0-migrate-20261204-161930-gpu1/final/config.json",
+      "bytes": 974,
+      "sha256": "25443e6a46e8a4766167ec068d96c4a041d58d5a535b91791551fde71a597d04"
+    },
+    {
+      "file": "raw/B/final/lora/adapter_config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/B-seed0-migrate-20261204-161930-gpu1/final/lora/adapter_config.json",
+      "bytes": 957,
+      "sha256": "f14ff2ee14cb8ecddde617e78a5a5f7b038d188e1a00d68122f141927645e5c4"
+    },
+    {
+      "file": "raw/B/history.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/B-seed0-migrate-20261204-161930-gpu1/history.jsonl",
+      "bytes": 224420,
+      "sha256": "6e37cabaf674bfc2b59392cae08805b4726b4b192481e3ee7c0e8d1f6e74e9fb"
+    },
+    {
+      "file": "raw/B/report.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/B-seed0-migrate-20261204-161930-gpu1/report.json",
+      "bytes": 279336,
+      "sha256": "7707c3d70feb77648e1f232ccfcc26e8a44bd557d039daadfdccc18c4d21577c"
+    },
+    {
+      "file": "raw/C/RL_DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/C-seed0-to500/RL_DONE.json",
+      "bytes": 540,
+      "sha256": "0b0a5dc558929afdac1ff1bbcdaaf140f71b9db4009ec3027fb30f66fc45a063"
+    },
+    {
+      "file": "raw/C/events.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/C-seed0-to500/events.jsonl",
+      "bytes": 160409,
+      "sha256": "31d0e6f91365a76cc58b4c9da97f4b02ca563505697fbf0b35c501958660360b"
+    },
+    {
+      "file": "raw/C/final/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/C-seed0-to500/final/config.json",
+      "bytes": 945,
+      "sha256": "ff6b96bcd9afd9de5d07b13c78728931dd8aaf6ceba975e66126b44b1cdbdb28"
+    },
+    {
+      "file": "raw/C/final/lora/adapter_config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/C-seed0-to500/final/lora/adapter_config.json",
+      "bytes": 957,
+      "sha256": "9ff49aa40f0ca3aa1683c91ba7396c69843ce8cc35c056c7b8e04713d3615003"
+    },
+    {
+      "file": "raw/C/history.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/C-seed0-to500/history.jsonl",
+      "bytes": 225153,
+      "sha256": "f7144a1de194cce1445af5dfb8ff09b60512b9469841bb6bbc35d79049773cfd"
+    },
+    {
+      "file": "raw/C/report.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/C-seed0-to500/report.json",
+      "bytes": 280028,
+      "sha256": "28e153bff49d35cbcfe449ea1dfb2bd16b91e4a812b9011bea3cb6848e71a483"
+    },
+    {
+      "file": "raw/D/RL_DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/D-seed0-migrate-20261204-161930-gpu2/RL_DONE.json",
+      "bytes": 548,
+      "sha256": "66db00563ae4269b3345e71f6d72e7d18018452edbe31d2f008ffdcc3bdcb817"
+    },
+    {
+      "file": "raw/D/events.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/D-seed0-migrate-20261204-161930-gpu2/events.jsonl",
+      "bytes": 138166,
+      "sha256": "b2fb289ab573b8cd46746d53672a65564cc9dc7ddf04eea8fbf81882815a1d31"
+    },
+    {
+      "file": "raw/D/final/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/D-seed0-migrate-20261204-161930-gpu2/final/config.json",
+      "bytes": 974,
+      "sha256": "1f1112696ab78f1a848986fd461a63b6bd3cf11d896a8edaf92edb574c2585df"
+    },
+    {
+      "file": "raw/D/final/lora/adapter_config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/D-seed0-migrate-20261204-161930-gpu2/final/lora/adapter_config.json",
+      "bytes": 957,
+      "sha256": "c82d07867603d6d06c185bcf5c3ab4e3a0d43f7e8423db55afb76065eccab516"
+    },
+    {
+      "file": "raw/D/history.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/D-seed0-migrate-20261204-161930-gpu2/history.jsonl",
+      "bytes": 224700,
+      "sha256": "0d5abd54d1915d091bbc3173b098f0939bb6216eca8b0602a4e4e75b6acfa274"
+    },
+    {
+      "file": "raw/D/report.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/D-seed0-migrate-20261204-161930-gpu2/report.json",
+      "bytes": 279609,
+      "sha256": "f0630b7b091c8a339407e47916a76b64065c5e45459ddf704c8d4756136b3d34"
+    },
+    {
+      "file": "raw/E/RL_DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/E-seed0/RL_DONE.json",
+      "bytes": 550,
+      "sha256": "2506bde7ef6de7b382b89eba6a47a6d46ac7e2e2bdb1c1e1eec5979410c60bdd"
+    },
+    {
+      "file": "raw/E/events.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/E-seed0/events.jsonl",
+      "bytes": 226265,
+      "sha256": "c97f44d476fd7a04a6086d038c4e1713cf377b00e1c7d1c4493bf1c2a0c449a9"
+    },
+    {
+      "file": "raw/E/final/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/E-seed0/final/config.json",
+      "bytes": 883,
+      "sha256": "1dbf591218af48a0cf70d4dd081274bf54378303a72b1cc9c78881e13fdedf5f"
+    },
+    {
+      "file": "raw/E/final/lora/adapter_config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/E-seed0/final/lora/adapter_config.json",
+      "bytes": 957,
+      "sha256": "0bf6c21212ff77031a5dd800bfe2c9c6fc028f89d80c6743c8b9e069ee7137f4"
+    },
+    {
+      "file": "raw/E/history.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/E-seed0/history.jsonl",
+      "bytes": 223595,
+      "sha256": "8b25c25a9d8f318beaaa70f4259e40c44b5e13eee37a8e2320fd613cbeec20bf"
+    },
+    {
+      "file": "raw/E/report.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/E-seed0/report.json",
+      "bytes": 278396,
+      "sha256": "18ae718783cf39f9c351001a660aea81cf0742b9e0b940c3dda9d34795e865d7"
+    },
+    {
+      "file": "raw/F/RL_DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/F-seed0-migrate-20261204-161930-gpu1/RL_DONE.json",
+      "bytes": 550,
+      "sha256": "63f530605f61b662cd9181aa824234aaf6ce658ac3312cbdc62ceeba9e6a584d"
+    },
+    {
+      "file": "raw/F/events.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/F-seed0-migrate-20261204-161930-gpu1/events.jsonl",
+      "bytes": 69575,
+      "sha256": "6af13f81829d77dfa8974e84d12a0f17b2b2bdebc4f794f0425b9307647db7ec"
+    },
+    {
+      "file": "raw/F/final/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/F-seed0-migrate-20261204-161930-gpu1/final/config.json",
+      "bytes": 975,
+      "sha256": "4dd0dfb4aaca5296d6707184cfbd137b4e863b53e6107fb8913d454fea5595ad"
+    },
+    {
+      "file": "raw/F/final/lora/adapter_config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/F-seed0-migrate-20261204-161930-gpu1/final/lora/adapter_config.json",
+      "bytes": 957,
+      "sha256": "af34af2e005ffd052b9f6f9bfbf3b6188c96e444a354cb81471862b2ef0c8cb7"
+    },
+    {
+      "file": "raw/F/history.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/F-seed0-migrate-20261204-161930-gpu1/history.jsonl",
+      "bytes": 221304,
+      "sha256": "5f90ef9492bc36d6d8121e82cd22f5c0e14d84b2a6bb8535b2e5a29f474bc018"
+    },
+    {
+      "file": "raw/F/report.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/F-seed0-migrate-20261204-161930-gpu1/report.json",
+      "bytes": 276217,
+      "sha256": "0c665510c069d3d50e7ddc8ef42354f6a86d4ad7d10f1a615e0e9d915c4b7753"
+    },
+    {
+      "file": "raw/G-SCR/SCR_DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/scr/G-SCR-seed0-attempt2/SCR_DONE.json",
+      "bytes": 597,
+      "sha256": "138961b3d20c821a5460f1d98ee65dc380465e8160e2483705b258c545b9f9f8"
+    },
+    {
+      "file": "raw/G-SCR/events.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/scr/G-SCR-seed0-attempt2/events.jsonl",
+      "bytes": 395414,
+      "sha256": "fd727e2daa618c1de47e4ce86e995a9b65bd51d404872e7d38c8929b4ffc1772"
+    },
+    {
+      "file": "raw/G-SCR/final/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/scr/G-SCR-seed0-attempt2/final/config.json",
+      "bytes": 862,
+      "sha256": "badf331b1cb2fb02b6af078da2ee73c3b857168fdd9411b9e2002def15c33e3b"
+    },
+    {
+      "file": "raw/G-SCR/final/lora/adapter_config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/scr/G-SCR-seed0-attempt2/final/lora/adapter_config.json",
+      "bytes": 957,
+      "sha256": "485d291af84119bda8d6efd477867e5b17d095adb347d79d4b9b2088a74137ff"
+    },
+    {
+      "file": "raw/G-SCR/history.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/scr/G-SCR-seed0-attempt2/history.jsonl",
+      "bytes": 391121,
+      "sha256": "be0c18fd83f67780e6d8ee0241b55bfc5867646903e3b918d8aa086425d45389"
+    },
+    {
+      "file": "raw/G-SCR/report.json",
+      "source": "/data/GJY-HBC-small-B-20261203/scr/G-SCR-seed0-attempt2/report.json",
+      "bytes": 490932,
+      "sha256": "74e83ab3146873a76843a9cc72ab935e9a6dc348f43eac04eb7d81d3931656a8"
+    },
+    {
+      "file": "raw/G/RL_DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/G-seed0/RL_DONE.json",
+      "bytes": 532,
+      "sha256": "6afc396d969a13bc49de769abe0cd4bc4a9223aa1cd6f93ede1b6c9899ea8509"
+    },
+    {
+      "file": "raw/G/events.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/G-seed0/events.jsonl",
+      "bytes": 223771,
+      "sha256": "93689d10994f94156e48052eef8bbe631b9ea99500d2d2ea315a2eb9795f7f2c"
+    },
+    {
+      "file": "raw/G/final/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/G-seed0/final/config.json",
+      "bytes": 883,
+      "sha256": "319af322743534fa01705684b314ca82b333dffc36b2896a2355d97d5380dbf6"
+    },
+    {
+      "file": "raw/G/final/lora/adapter_config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/G-seed0/final/lora/adapter_config.json",
+      "bytes": 957,
+      "sha256": "32872d0d847d611b802ecbf3719ae41458a9527d04567097db322393d8b017d7"
+    },
+    {
+      "file": "raw/G/history.jsonl",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/G-seed0/history.jsonl",
+      "bytes": 221095,
+      "sha256": "01bae59e3f92b54bde72b705e0e2fbd0f73b82fe2b5b7bb71fac906f38e0071f"
+    },
+    {
+      "file": "raw/G/report.json",
+      "source": "/data/GJY-HBC-small-B-20261203/rl/G-seed0/report.json",
+      "bytes": 275902,
+      "sha256": "9d60e8f5bbb8ab844b0dbebadfcc7724ce58c83cfe4dde24b1f08548e8f41d4b"
+    },
+    {
+      "file": "raw/sft/A/DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/A-seed0/DONE.json",
+      "bytes": 314,
+      "sha256": "8a0dacc5ef0f85fa087a51ffaed6debf725f4f2ea171b56cbac17f460d59742d"
+    },
+    {
+      "file": "raw/sft/A/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/A-seed0/config.json",
+      "bytes": 501,
+      "sha256": "cb50415c61933f93713e76c0e1ba56780541446bd25efab719569fd7fb37d1aa"
+    },
+    {
+      "file": "raw/sft/A/test-metrics.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/A-seed0/test-metrics.json",
+      "bytes": 172,
+      "sha256": "6a05a26f8db0da74e5d799d633774de02fb4b8e5e60278b72e87907ea8d4f6a7"
+    },
+    {
+      "file": "raw/sft/B/DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/B-seed0/DONE.json",
+      "bytes": 314,
+      "sha256": "0416698aa0c1e958a0b36aa44ff1315a9693fac9b7a367626f0bbe975ac2e3ae"
+    },
+    {
+      "file": "raw/sft/B/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/B-seed0/config.json",
+      "bytes": 502,
+      "sha256": "77963b16c050a1d34e34f6853cc5637f6b40653ce47e9eec322daeffc3c51560"
+    },
+    {
+      "file": "raw/sft/B/test-metrics.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/B-seed0/test-metrics.json",
+      "bytes": 172,
+      "sha256": "fdffe98b7b8110a28a4f918a6b7b191199a23c19b90272fceb22ae8ef503b1aa"
+    },
+    {
+      "file": "raw/sft/C/DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/C-seed0/DONE.json",
+      "bytes": 311,
+      "sha256": "d0886bff20c6ada95932286f5dc2a541cc1c4044e8f11cc4f64d4511026a7d83"
+    },
+    {
+      "file": "raw/sft/C/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/C-seed0/config.json",
+      "bytes": 501,
+      "sha256": "558034f2739c7999e80254bf075a49f4d24d3825d1db34d865811e7d5f63ef01"
+    },
+    {
+      "file": "raw/sft/C/test-metrics.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/C-seed0/test-metrics.json",
+      "bytes": 170,
+      "sha256": "98613e76413aebe6b85c296345ea67ee90403daddabd26754ac8adc77854b008"
+    },
+    {
+      "file": "raw/sft/D/DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/D-seed0/DONE.json",
+      "bytes": 314,
+      "sha256": "ac537d32c8b4ab3e130a97d12344bda6270e35207471e4604eedb0b66216c44d"
+    },
+    {
+      "file": "raw/sft/D/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/D-seed0/config.json",
+      "bytes": 501,
+      "sha256": "32eca3e2781b017ec89a5be9cbbbeb52e164cbd8e64dfed19519275b1b3e2414"
+    },
+    {
+      "file": "raw/sft/D/test-metrics.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/D-seed0/test-metrics.json",
+      "bytes": 173,
+      "sha256": "670c5de87fdd869b994e916fc4be3cc8fe9a0ccafd46e14551c0c6b277107c94"
+    },
+    {
+      "file": "raw/sft/E/DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/E-seed0/DONE.json",
+      "bytes": 312,
+      "sha256": "5ab0d20ec4375be588718a3d6c9cfdd17e3f70220e5bb75be682f79aa3202d4d"
+    },
+    {
+      "file": "raw/sft/E/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/E-seed0/config.json",
+      "bytes": 501,
+      "sha256": "b9af6ca8d3eceed96593d8f1c2062d04a15d2a2384c939a622a19106a927ac54"
+    },
+    {
+      "file": "raw/sft/E/test-metrics.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/E-seed0/test-metrics.json",
+      "bytes": 171,
+      "sha256": "9b965203b7e3bb69016714fcac44ff65fb311554d8ccc7dddbad4a3127f1022f"
+    },
+    {
+      "file": "raw/sft/F/DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/F-seed0-retry2/DONE.json",
+      "bytes": 313,
+      "sha256": "8d5318f1d008f669772f88664a744f22fe05ae78994a901f6ac75af2683851b6"
+    },
+    {
+      "file": "raw/sft/F/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/F-seed0-retry2/config.json",
+      "bytes": 509,
+      "sha256": "919160c32aba431009904eced263060ffc2a9922aa164ef246086de1c204e68b"
+    },
+    {
+      "file": "raw/sft/F/test-metrics.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/F-seed0-retry2/test-metrics.json",
+      "bytes": 172,
+      "sha256": "982468da1a12bef03e6146e20b29951a8fd576a21215b5906e26c2f77c368691"
+    },
+    {
+      "file": "raw/sft/G/DONE.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/G-seed0/DONE.json",
+      "bytes": 311,
+      "sha256": "ee6718f618cddcbe8e6fbaaf0ab2ff4dd523616faa3f07952d0501f2397cb56e"
+    },
+    {
+      "file": "raw/sft/G/config.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/G-seed0/config.json",
+      "bytes": 501,
+      "sha256": "f6f7b4daf0ac85c192a2e9a9041609feb6718a120a05c0a8b925f7ccc8f10aae"
+    },
+    {
+      "file": "raw/sft/G/test-metrics.json",
+      "source": "/data/GJY-HBC-small-B-20261203/runs/G-seed0/test-metrics.json",
+      "bytes": 171,
+      "sha256": "2b322ba78c35de843fd9aecfe48e22e38cb31f03ebebcb083a342a568ad75b19"
+    }
+  ]
+}

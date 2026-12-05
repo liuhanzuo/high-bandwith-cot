@@ -1,0 +1,27 @@
+{
+  "passed": true,
+  "groups": [
+    {
+      "k": 2,
+      "same_SFT_decoder": true,
+      "sampled_cached_replay": true,
+      "fresh_mixed_reader_and_cache": true,
+      "nontrivial_slot_mixing": true,
+      "upstream_cross_loss_and_microbatch_gradients": true,
+      "no_child_block_score": true,
+      "latent_parent_EOS_actions": true,
+      "failed_parent_zero_gradient": true
+    },
+    {
+      "k": 4,
+      "same_SFT_decoder": true,
+      "sampled_cached_replay": true,
+      "fresh_mixed_reader_and_cache": true,
+      "nontrivial_slot_mixing": true,
+      "upstream_cross_loss_and_microbatch_gradients": true,
+      "no_child_block_score": true,
+      "latent_parent_EOS_actions": true,
+      "failed_parent_zero_gradient": true
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+[
+  {
+    "arm": "B-SCR",
+    "path": "/data/GJY-HBC-small-B-20261203/scr/B-SCR-seed0-attempt2/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796433244
+  },
+  {
+    "arm": "B-SCR",
+    "path": "/data/GJY-HBC-small-B-20261203/scr/B-SCR-seed0-attempt2/adapters.pt",
+    "bytes": 67661973,
+    "modified_unix": 1796433245
+  },
+  {
+    "arm": "B-SCR",
+    "path": "/data/GJY-HBC-small-B-20261203/scr/B-SCR-seed0-attempt2/final/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796430852
+  },
+  {
+    "arm": "B-SCR",
+    "path": "/data/GJY-HBC-small-B-20261203/scr/B-SCR-seed0-attempt2/final/training.pt",
+    "bytes": 1157573597,
+    "modified_unix": 1796430863
+  },
+  {
+    "arm": "B-SCR",
+    "path": "/data/GJY-HBC-small-B-20261203/scr/B-SCR-seed0-attempt2/checkpoint-00500/training.pt",
+    "bytes": 1157573597,
+    "modified_unix": 1796430849
+  },
+  {
+    "arm": "G-SCR",
+    "path": "/data/GJY-HBC-small-B-20261203/scr/G-SCR-seed0-attempt2/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796392838
+  },
+  {
+    "arm": "G-SCR",
+    "path": "/data/GJY-HBC-small-B-20261203/scr/G-SCR-seed0-attempt2/adapters.pt",
+    "bytes": 125870229,
+    "modified_unix": 1796392840
+  },
+  {
+    "arm": "G-SCR",
+    "path": "/data/GJY-HBC-small-B-20261203/scr/G-SCR-seed0-attempt2/final/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796391622
+  },
+  {
+    "arm": "G-SCR",
+    "path": "/data/GJY-HBC-small-B-20261203/scr/G-SCR-seed0-attempt2/final/training.pt",
+    "bytes": 1390402845,
+    "modified_unix": 1796391635
+  },
+  {
+    "arm": "G-SCR",
+    "path": "/data/GJY-HBC-small-B-20261203/scr/G-SCR-seed0-attempt2/checkpoint-00500/training.pt",
+    "bytes": 1390402845,
+    "modified_unix": 1796391618
+  }
+]

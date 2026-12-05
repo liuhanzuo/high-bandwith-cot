@@ -1,0 +1,52 @@
+{
+  "upstream_ref": "c918aaef8e00225f52a2a9edbf95941bb9bfc025",
+  "user_requested_changes": {
+    "steps": {
+      "reference": 150,
+      "target": 500
+    }
+  },
+  "upstream_file": "scripts/gsm8k_block_rl.py",
+  "upstream_sha256": "58ba9b73e3e33359fc379a36c65abc37093e62346eb494c1793d3b666808bcb4",
+  "reference_experiment": "experiments/gsm8k-rl-27b-mtp-std-k2.json",
+  "reference_args": {
+    "model": "/jfs/hf/Qwen/Qwen3.8-27B",
+    "init_dir": "/jfs/liuhanzuo/cot-research/gsm8k/blocks-27b-big-mtp-std-k2",
+    "k": 2,
+    "train": "/jfs/liuhanzuo/datasets/gsm8k/train.jsonl",
+    "test": "/jfs/liuhanzuo/datasets/gsm8k/test.jsonl",
+    "output_dir": "/jfs/liuhanzuo/cot-research/gsm8k/rl-27b-mtp-std-k2",
+    "steps": 150,
+    "prompts_per_step": 32,
+    "group_size": 8,
+    "temperature": 1.0,
+    "lora_lr": 2e-05,
+    "adapter_lr": 0.0001,
+    "mtp_lr": 1e-05,
+    "max_new_tokens": 1024,
+    "eval_max_new_tokens": 1024,
+    "dev_size": 200,
+    "eval_every": 50,
+    "eval_batch_size": 32,
+    "rollout_batch": 256,
+    "slot_budget": 4096,
+    "test_limit": null,
+    "seed": 0,
+    "test_before": false,
+    "wandb_project": "high-bandwidth-cot",
+    "wandb_name": "gsm8k-rl-Qwen3.8-27B-standard-mtp-k2-mixing-metamath"
+  },
+  "unchanged_regions": {
+    "optimizer": "a11e64a2895111574c979c119c73db7380dba0c802e4a5b139773111023dbac9",
+    "sampling_reward_loss_update": "7e9dd9b6afede14fedd32b9874b7b7c8e4891bf93588aa5160f3ac86421be5c2"
+  },
+  "compatibility": [
+    "SFT checkpoint loader for A-G without architecture changes",
+    "route expanded/compressed readback identically in rollout and probability recomputation",
+    "Transformers 4.57 past_key_values API; SFT decoder preserved",
+    "reuse pre-SFT 200-question holdout and 7273-question RL pool",
+    "physical microbatch size only; 32 prompts x 8 rollouts remains unchanged",
+    "append-only progress logs and save optimizer/RNG/parameters at existing evaluation steps",
+    "full-state continuation from existing RL checkpoints without restarting warmup or sampling order"
+  ]
+}

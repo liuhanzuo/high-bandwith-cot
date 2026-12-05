@@ -1,5 +1,9 @@
 # Qwen3-8B DAG experiments
 
+## Qwen2.5-Math-1.5B architecture and RL results (2026-12-05)
+
+[GJY-HBC-small-B-20261203](GJY-HBC-small-B-20261203/README.md) records seven architecture arms with outcome RL and two independent-head/compressed arms with the original cross-recombination objective. All nine completed 500 sampling steps and full GSM8K test evaluation. The archive includes raw reports, 4,500 per-step records, dev-selected versus final-checkpoint tables, training curves, data hashes, environment metadata, and the deployed source snapshot. It reports a negative comparison for the current cross objective; no accuracy-preserving speedup is established. This natural-language experiment is separate from the DAG runs below.
+
 These JSON files are copied from `/jfs/liuhanzuo/cot-research/` after real 1×B300 jobs. They contain structured DAG results only, not natural-language reasoning or latency evidence.
 
 ## Main records

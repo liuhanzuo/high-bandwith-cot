@@ -1,0 +1,6 @@
+# Preserve bytes of exported evidence, including original line endings, for SHA-256 verification.
+* -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+# These are immutable exports; whitespace cleanup would invalidate their recorded hashes.
+raw/** -whitespace
+code/** -whitespace
+provenance/** -whitespace
