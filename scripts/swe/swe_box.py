@@ -46,6 +46,22 @@ SANDBOX_CPUS = int(os.environ.get('SWE_SANDBOX_CPUS', '4'))
 OOM_MARK = Path('/scratch/gym/oomkills')          # written by scripts/antiloop/mem_watchdog.py
 
 
+def kill_session(sid):
+    """SIGKILL every process of session `sid` (12-06). killpg(sid) is not enough: singularity moves the container's
+    processes into a process group of their own inside the same session, so a backgrounded or hanging process there
+    survived the group kill and held the stdout pipe open (a `python /tmp/repro.py` blocked a Verified task for an hour)."""
+    me = os.getpid()
+    for p in os.listdir('/proc'):
+        if not p.isdigit() or int(p) == me:
+            continue
+        try:
+            stat = Path(f'/proc/{p}/stat').read_text()
+            if int(stat[stat.rindex(')') + 2:].split()[3]) == sid:
+                os.kill(int(p), signal.SIGKILL)
+        except (OSError, ValueError, IndexError):
+            continue
+
+
 def _cpu_slice(key):
     """A fixed block of SANDBOX_CPUS cores from this process's affinity mask, chosen by hashing `key`."""
     cores = sorted(os.sched_getaffinity(0))
@@ -80,10 +96,8 @@ class Box:
                                 stdin=subprocess.DEVNULL, start_new_session=True)   # one stream: keeps test output between the eval markers
         try:
             out, _ = proc.communicate(timeout=timeout)
-            try:                                       # a backgrounded daemon (e.g. `dmypy run` starts one) keeps the
-                os.killpg(proc.pid, signal.SIGKILL)    # session and its stdout pipe alive after bash exits; never
-            except ProcessLookupError:                 # let it outlive the command (12-05: fork states hung on these)
-                pass
+            kill_session(proc.pid)     # a backgrounded daemon (e.g. `dmypy run` starts one) keeps the session and
+                                       # its stdout pipe alive after bash exits; never let it outlive the command (12-05)
             mark = OOM_MARK/f'{proc.pid}.json'
             if mark.exists():
                 try:
@@ -94,11 +108,13 @@ class Box:
                                            f"over the machine's limit]")
             return proc.returncode, out
         except subprocess.TimeoutExpired:
+            kill_session(proc.pid)
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            out, _ = proc.communicate()
+                out, _ = proc.communicate(timeout=30)
+            except subprocess.TimeoutExpired:       # something outside the session still holds the pipe: give up on it
+                proc.kill()
+                proc.stdout.close()
+                out = ''
             return 124, (out or '') + f'\n[command timed out after {timeout} s]'
 
     def diff(self):
