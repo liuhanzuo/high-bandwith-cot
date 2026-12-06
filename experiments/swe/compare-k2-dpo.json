@@ -1,0 +1,95 @@
+{
+ "runs": {
+  "swe-ar-base-r1": {
+   "n": 100,
+   "resolved": 24,
+   "submitted": 34,
+   "mean_calls": 69.6,
+   "max_calls": 61,
+   "looped": 41,
+   "looped_10": 39,
+   "resolved_if_looped": 1,
+   "mean_gen": 8442
+  },
+  "swe-ar-dpo-r1": {
+   "n": 100,
+   "resolved": 49,
+   "submitted": 67,
+   "mean_calls": 60.2,
+   "max_calls": 33,
+   "looped": 0,
+   "looped_10": 0,
+   "resolved_if_looped": 0,
+   "mean_gen": 5994
+  },
+  "swe-ar-dpo-r1b": {
+   "n": 100,
+   "resolved": 45,
+   "submitted": 64,
+   "mean_calls": 59.5,
+   "max_calls": 36,
+   "looped": 0,
+   "looped_10": 0,
+   "resolved_if_looped": 0,
+   "mean_gen": 5934
+  },
+  "swe-mtp2-dpo-r1": {
+   "n": 100,
+   "resolved": 48,
+   "submitted": 62,
+   "mean_calls": 64.3,
+   "max_calls": 38,
+   "looped": 0,
+   "looped_10": 0,
+   "resolved_if_looped": 0,
+   "mean_gen": 6357
+  }
+ },
+ "vs_base": {
+  "swe-ar-base-r1": {
+   "n": 100,
+   "resolved_diff": [
+    -25.0,
+    -34.0,
+    -16.0
+   ],
+   "looped_diff": [
+    41.0,
+    32.0,
+    51.0
+   ],
+   "only_run": 2,
+   "only_base": 27
+  },
+  "swe-ar-dpo-r1b": {
+   "n": 100,
+   "resolved_diff": [
+    -4.0,
+    -12.0,
+    4.0
+   ],
+   "looped_diff": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "only_run": 7,
+   "only_base": 11
+  },
+  "swe-mtp2-dpo-r1": {
+   "n": 100,
+   "resolved_diff": [
+    -1.0,
+    -8.0,
+    5.0
+   ],
+   "looped_diff": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "only_run": 5,
+   "only_base": 6
+  }
+ }
+}
