@@ -32,6 +32,7 @@ the snapshot exactly falls back to a full prefill (counted as a miss).
 forward_steps per request = number of blocks emitted (backbone forwards that produced tokens, prefill included).
 """
 import copy
+import os
 import queue
 import time
 from collections import deque
@@ -71,6 +72,12 @@ def _install_packed_gqa_sdpa(max_packed_query=64):
     def forward(module, query, key, value, attention_mask, dropout=0.0, scaling=None, is_causal=None, **kwargs):
         n_rep = getattr(module, "num_key_value_groups", 1)
         bsz, heads, q_len, dim = query.shape
+        if (DECODE_ATTENTION is not None and q_len <= max_packed_query and dropout == 0.0
+                and not kwargs.get("output_attentions") and kwargs.get("position_bias") is None
+                and DECODE_ATTENTION.supported(query, key, value, attention_mask)):
+            out = DECODE_ATTENTION.decode_attention(query, key, value, attention_mask,
+                                                    scaling if scaling is not None else dim ** -0.5)
+            return out.transpose(1, 2).contiguous(), None
         if (n_rep > 1 and 1 < q_len <= max_packed_query and attention_mask is not None
                 and attention_mask.dim() == 4 and attention_mask.shape[1] == 1 and key.shape[1] * n_rep == heads
                 and not kwargs.get("output_attentions") and kwargs.get("position_bias") is None):
@@ -86,6 +93,16 @@ def _install_packed_gqa_sdpa(max_packed_query=64):
     return original
 
 
+def _load_decode_attention():
+    """Split-KV Triton decode attention (neural/decode_attention.py) for masked short queries; opt-in with
+    HBCOT_DECODE_ATTN=1 until it has run end to end."""
+    if os.environ.get("HBCOT_DECODE_ATTN", "0") != "1":
+        return None
+    from . import decode_attention
+    return decode_attention
+
+
+DECODE_ATTENTION = _load_decode_attention()
 _ORIGINAL_SDPA = _install_packed_gqa_sdpa()
 
 
@@ -122,17 +139,43 @@ def _install_short_query_recurrent(max_tokens=4):
 SHORT_QUERY_RECURRENT = _install_short_query_recurrent()
 
 
-def _install_contiguous_kv_update():
+def _install_contiguous_kv_update(room=256, max_inplace=64):
     """For q_len > 1 the new key/value states reach DynamicLayer.update as a transposed, non-contiguous view
     ([B, KV, q, D] from [B, q, KV, D]); torch.cat then copies the WHOLE cached KV with its slow generic kernel.
     That was most of the remaining MTP K=2 step cost on 27B (cat 167 ms vs 24 ms per step for AR; 2026-12-03).
-    Making the few new rows contiguous first keeps cat on the fast path (q_len == 1 views are already contiguous)."""
+    Making the few new rows contiguous first keeps cat on the fast path (q_len == 1 views are already contiguous).
+
+    Even on the fast path, cat still copied the whole KV of every full-attention layer at every decode step (27B,
+    24 rows of 10k-40k tokens: 35 cats, ~20 ms per step in every mode; 2026-12-06). Appends of up to ``max_inplace``
+    positions now go into ``room`` spare columns of a preallocated [B, KV, L + room, D] buffer, and ``keys`` /
+    ``values`` stay prefix views of it. Longer appends (prefill chunks) still use cat (exact size, no spare memory).
+    Anything that replaces ``keys`` with a fresh tensor (stack_caches, select_rows) costs one reallocation at the
+    next append; a cropped view (session snapshots) appends into its own buffer's dropped columns."""
     from transformers.cache_utils import DynamicLayer
 
     original = DynamicLayer.update
 
+    def append(cached, new):
+        bsz, heads, length, dim = cached.shape
+        q = new.shape[2]
+        base = cached._base
+        if (base is not None and base.dim() == 4 and base.shape[0] == bsz and base.shape[1] == heads
+                and base.shape[3] == dim and cached.data_ptr() == base.data_ptr() and cached.stride() == base.stride()
+                and length + q <= base.shape[2]):
+            buf = base
+        else:
+            buf = cached.new_empty(bsz, heads, length + q + room, dim)
+            buf[:, :, :length].copy_(cached)
+        buf[:, :, length:length + q].copy_(new)
+        return buf[:, :, :length + q]
+
     def update(self, key_states, value_states, *args, **kwargs):
-        return original(self, key_states.contiguous(), value_states.contiguous(), *args, **kwargs)
+        if (key_states.shape[2] > max_inplace or not self.is_initialized or self.keys.dim() != 4
+                or self.keys.shape[2] == 0):
+            return original(self, key_states.contiguous(), value_states.contiguous(), *args, **kwargs)
+        self.keys = append(self.keys, key_states)
+        self.values = append(self.values, value_states)
+        return self.keys, self.values
 
     DynamicLayer.update = update
     return original
@@ -144,20 +187,64 @@ _ORIGINAL_KV_UPDATE = _install_contiguous_kv_update()
 _ROW_LENGTHS = [None]
 # spec mode: a list while the backbone runs a block whose accepted length is not known yet. The linear-attention
 # layers then leave their cached states alone and append (conv_state, [state | inputs]) and (recurrent_state,
-# [state after each position]) here; _apply_deferred writes each row's state after its accepted length.
+# its inputs as a _Rerun) here; _apply_deferred writes each row's state after its accepted length.
 _DEFER = [None]
 
 
+def _mask_after(n, g, beta):
+    """g, beta: [B, T, H]; zero both after each row's first n[b] positions (the delta rule then keeps the state)."""
+    live = (torch.arange(g.shape[1], device=g.device)[None] < n[:, None])[..., None]
+    return g * live.to(g.dtype), beta * live.to(beta.dtype)
+
+
+class _Rerun:
+    """A deferred recurrent state: the layer's inputs, rerun once n (accepted lengths) is known."""
+    __slots__ = ("fn", "query", "key", "value", "g", "beta", "l2norm", "kwargs")
+
+    def __init__(self, fn, query, key, value, g, beta, l2norm, kwargs):
+        self.fn, self.query, self.key, self.value, self.g, self.beta = fn, query, key, value, g, beta
+        self.l2norm, self.kwargs = l2norm, kwargs
+
+
+def _cat(tensors):
+    return torch.cat(tensors, 0) if len(tensors) > 1 else tensors[0]
+
+
+def _copy_all(targets, sources):
+    if hasattr(torch, "_foreach_copy_"):
+        torch._foreach_copy_(targets, sources)
+    else:
+        for target, source in zip(targets, sources):
+            target.copy_(source)
+
+
 def _apply_deferred(records, n):
+    """Write each row's linear-attention states after its first n[b] block inputs. All layers of one kind go
+    through ONE batched call (layers stacked on the batch axis): 12-06, per-layer reruns cost ~14 ms per 27B step
+    in kernel launches (48 fused-kernel calls plus their masking), against ~2 ms of GPU work."""
+    bsz = n.shape[0]
+    reruns, convs = {}, {}
     for target, data in records:
-        if isinstance(data, list):                      # recurrent: states after positions 1..W
-            final = data[0]
-            for i in range(1, len(data)):
-                final = torch.where((n == i + 1)[:, None, None, None], data[i], final)
-            target.copy_(final)
-        else:                                           # conv: window ending at the n-th new input
-            index = n[:, None] + torch.arange(target.shape[-1], device=n.device)[None]
-            target.copy_(data.gather(2, index[:, None, :].expand(-1, data.shape[1], -1)))
+        if isinstance(data, _Rerun):
+            key = (tuple(data.query.shape), tuple(data.value.shape), tuple(target.shape), target.dtype, data.l2norm,
+                   tuple(sorted(data.kwargs.items())))
+            reruns.setdefault(key, []).append((target, data))
+        else:
+            convs.setdefault((tuple(data.shape), data.dtype, tuple(target.shape)), []).append((target, data))
+    for group in reruns.values():
+        first, layers = group[0][1], len(group)
+        g, beta = _mask_after(n.repeat(layers), _cat([d.g for _, d in group]), _cat([d.beta for _, d in group]))
+        _, final = first.fn(_cat([d.query for _, d in group]), _cat([d.key for _, d in group]),
+                            _cat([d.value for _, d in group]), g=g, beta=beta,
+                            initial_state=_cat([t for t, _ in group]), output_final_state=True,
+                            use_qk_l2norm_in_kernel=first.l2norm, **first.kwargs)
+        _copy_all([t for t, _ in group], list(final.to(group[0][0].dtype).split(bsz, 0)))
+    for group in convs.values():                        # conv: window ending at the n-th new input
+        full = _cat([d for _, d in group])
+        width = group[0][0].shape[-1]
+        index = n.repeat(len(group))[:, None] + torch.arange(width, device=n.device)[None]
+        window = full.gather(2, index[:, None, :].expand(-1, full.shape[1], -1))
+        _copy_all([t for t, _ in group], list(window.to(group[0][0].dtype).split(bsz, 0)))
 
 
 def filtered_probs(logits, temperature, top_k=0, top_p=1.0):
@@ -234,40 +321,23 @@ def _install_row_length_deltanet():
 
     def recurrent(query, key, value, g, beta, initial_state=None, output_final_state=False,
                   use_qk_l2norm_in_kernel=False, **kwargs):
+        """Per-row state lengths on top of the regular implementation (FLA's fused kernel when installed). The
+        gated delta rule leaves the state exactly unchanged at a position with g = 0 (decay exp(0) = 1) and beta = 0
+        (zero write), so masking g and beta after each row's length gives the state after that length; outputs at
+        the real positions are untouched (causal). 12-06: this replaced a per-position PyTorch loop that cost
+        ~30 ms per 27B step (2,100 extra kernel launches) against the fused kernel."""
         lengths, record = _ROW_LENGTHS[0], _DEFER[0]
+        call = lambda gg, bb, init, final: recurrent_original(
+            query, key, value, g=gg, beta=bb, initial_state=init, output_final_state=final,
+            use_qk_l2norm_in_kernel=use_qk_l2norm_in_kernel, **kwargs)
         if (lengths is None and record is None) or initial_state is None:
-            return recurrent_original(query, key, value, g=g, beta=beta, initial_state=initial_state,
-                                      output_final_state=output_final_state,
-                                      use_qk_l2norm_in_kernel=use_qk_l2norm_in_kernel, **kwargs)
-        dtype = query.dtype                                   # same arithmetic as torch_recurrent_gated_delta_rule
-        _, seq_len, k_heads, _ = key.shape
-        v_heads = value.shape[-2]
-        if k_heads != v_heads:
-            query = query.repeat_interleave(v_heads // k_heads, dim=2)
-            key = key.repeat_interleave(v_heads // k_heads, dim=2)
-        query, key, value, beta, g = [x.transpose(1, 2).to(torch.float32, memory_format=torch.contiguous_format)
-                                      for x in (query, key, value, beta, g)]
-        if use_qk_l2norm_in_kernel:
-            query, key = module.l2norm(query, dim=-1, eps=1e-6), module.l2norm(key, dim=-1, eps=1e-6)
-        query = query / (query.shape[-1] ** 0.5)
-        state = initial_state.to(value)
-        final = state
-        out = torch.zeros_like(value)
-        states = []
-        for i in range(seq_len):
-            state = state * g[:, :, i].exp()[..., None, None]
-            k_t = key[:, :, i]
-            delta = (value[:, :, i] - (state * k_t.unsqueeze(-1)).sum(dim=-2)) * beta[:, :, i].unsqueeze(-1)
-            state = state + k_t.unsqueeze(-1) * delta.unsqueeze(-2)
-            out[:, :, i] = (state * query[:, :, i].unsqueeze(-1)).sum(dim=-2)
-            if record is not None:                # in the cache's dtype: the copy into the cache casts anyway
-                states.append(state.to(initial_state.dtype))
-            else:
-                final = torch.where((lengths.to(value.device) == i + 1)[:, None, None, None], state, final)
-        if record is not None:        # spec: the cache copies its own state onto itself; set after verification
-            record.append((initial_state, states))
-            final = initial_state
-        return out.transpose(1, 2).contiguous().to(dtype), (final if output_final_state else None)
+            return call(g, beta, initial_state, output_final_state)
+        if record is not None:        # spec: outputs from the real inputs; the state is set after verification
+            out, _ = call(g, beta, initial_state, False)
+            record.append((initial_state, _Rerun(recurrent_original, query, key, value, g, beta,
+                                                 use_qk_l2norm_in_kernel, kwargs)))
+            return out, (initial_state if output_final_state else None)    # the cache copies it onto itself
+        return call(*_mask_after(lengths.to(g.device), g, beta), initial_state, output_final_state)
 
     module.causal_conv1d_update = conv_update
     module.torch_recurrent_gated_delta_rule = recurrent
@@ -335,8 +405,9 @@ def _cache_bytes(caches):
         for layer in cache.layers:
             if isinstance(layer, LinearAttentionCacheLayerMixin):
                 tensors = list(layer.conv_states.values()) + list(layer.recurrent_states.values())
-            else:
-                tensors = [layer.keys, layer.values]
+            else:                                   # KV may be a prefix view of a buffer with spare columns
+                total += sum(t.untyped_storage().nbytes() for t in (layer.keys, layer.values) if t is not None)
+                continue
             total += sum(t.numel() * t.element_size() for t in tensors if t is not None)
     return total
 
@@ -392,6 +463,8 @@ class Engine:
         self._conf_log = None       # adaptive: _choose appends p(chosen token) per call
         self._q_log = None          # spec: _choose appends the distribution each draft was sampled from
         self.conf = self.dmasks = self.bounds = None     # spec: self.conf holds the drafts' q [B, k-1, V]
+        self.phase_times = None     # benchmarking: {phase: seconds}; when a dict, steps synchronize at phase ends
+        self._phase_t = None
         if self.adaptive:
             assert 2 <= k <= 4 and SHORT_QUERY_RECURRENT and ROW_LENGTH_DELTANET, f"{mode} needs 2 <= k <= 4"
             self.stats["accept_hist"] = [0] * (k + 1)
@@ -416,6 +489,17 @@ class Engine:
         if self._conf_log is not None:   # confidence = untempered p(chosen token) (greedy: the max probability)
             self._conf_log.append(logits.softmax(-1).gather(-1, token[..., None]).squeeze(-1))
         return token
+
+    def _phase(self, name=None):
+        """Benchmark-only phase timer: synchronizes and charges the time since the last mark to ``name``
+        (no-op unless self.phase_times is a dict)."""
+        if self.phase_times is None:
+            return
+        torch.cuda.synchronize()
+        now = time.perf_counter()
+        if name is not None and self._phase_t is not None:
+            self.phase_times[name] = self.phase_times.get(name, 0.0) + now - self._phase_t
+        self._phase_t = now
 
     def _new_caches(self):
         caches = [DynamicCache(config=self.backbone.config)]
@@ -596,14 +680,18 @@ class Engine:
             last = torch.tensor([r.last for r in self.rows], device=dev)
             positions = last[:, None] + torch.arange(1, k + 1, device=dev)[None]
             self.mask = torch.cat([self.mask, torch.ones((bsz, k), dtype=self.mask.dtype, device=dev)], 1)
+            self._phase("bookkeeping")
             hidden = self.backbone.model(input_ids=self.block, attention_mask=self.mask, position_ids=positions,
                                          cache=self.caches[0], use_cache=True).last_hidden_state
+            self._phase("backbone")
             slots = [self._choose(self.backbone.lm_head(hidden[:, -1]))]
+            self._phase("sample")
             stream, state = self.block, hidden
             for d in range(1, k):
                 nxt = torch.cat([stream[:, d:]] + [s[:, None] for s in slots[:d]], dim=1)[:, :k]
                 state = self.mtp(state, nxt, positions, attention_mask=self.mask, cache=self.caches[d])
                 slots.append(self._choose(_head(self.mtp, state[:, -1])))
+            self._phase("draft")
             for r in self.rows:
                 r.last += k
         else:
@@ -619,6 +707,7 @@ class Engine:
                 slots.append(self._choose(_head(self.mtp, state[:, -1])))
         self.block = torch.stack(slots, 1)
         self.row_ok = self._ok
+        self._phase("bookkeeping")
 
     # ------------------------------------------------------------------ adaptive block size
     # Per row: backbone cache over the fed positions [0, P) and MTP depth-d cache whose CONFIRMED columns cover
@@ -731,6 +820,7 @@ class Engine:
             cols = torch.arange(width, device=dev)[None]
             self.dmasks[0] = torch.cat([self.dmasks[0], (cols < n[:, None]).long()], 1)
             self.mask = self.dmasks[0]
+            self._phase("bookkeeping")
             _ROW_LENGTHS[0] = n
             try:
                 hidden = self.backbone.model(input_ids=self.block, attention_mask=self.mask,
@@ -738,15 +828,19 @@ class Engine:
                                              use_cache=True).last_hidden_state                # s_0 over [P, P+W)
             finally:
                 _ROW_LENGTHS[0] = None
+            self._phase("backbone")
             slots = [self._choose(self.backbone.lm_head(hidden[rows, n - 1]))]
+            self._phase("sample")
             new_bounds = self._draft(hidden, n, base, slots)
             conf = torch.stack(self._conf_log, 1)
+            self._phase("draft")
         finally:
             self._conf_log = None
         for r in self.rows:
             r.last += r.n
         self.block, self.conf, self.bounds = torch.stack(slots, 1), conf, new_bounds
         self.row_ok = self._ok
+        self._phase("bookkeeping")
 
     def _draft(self, state, n, base, slots):
         """MTP depths 1..k-1 after a backbone step over [P, P+W) whose first n_i tokens stand: depth d confirms the
@@ -812,6 +906,7 @@ class Engine:
         self.dmasks[0] = torch.cat([self.dmasks[0], torch.ones((bsz, width), dtype=self.dmasks[0].dtype,
                                                                device=dev)], 1)
         records = []
+        self._phase("bookkeeping")
         _DEFER[0] = records
         try:
             hidden = self.backbone.model(input_ids=self.block, attention_mask=self.dmasks[0],
@@ -819,6 +914,7 @@ class Engine:
                                          use_cache=True).last_hidden_state                    # s_0 over [P, P+W)
         finally:
             _DEFER[0] = None
+        self._phase("backbone")
         logits = self.backbone.lm_head(hidden).float()               # [B, W, V]; column j predicts P+j+1
         finite = torch.isfinite(logits).all(-1).all(-1)
         logits = torch.where(finite[:, None, None], logits, torch.zeros_like(logits))
@@ -830,8 +926,10 @@ class Engine:
             p = filtered_probs(logits, self.temperature, self.top_k, self.top_p)
             n, c = speculative_accept(p, self.conf, self.block[:, 1:], self.generator)
             del p
+        self._phase("verify")
         _apply_deferred(records, n)
         del records
+        self._phase("apply_states")
         self.dmasks[0][:, -width:] = (cols < n[:, None]).long()
         self.mask = self.dmasks[0]
         self._ok, self._q_log = finite, []
@@ -841,6 +939,7 @@ class Engine:
             q = torch.stack(self._q_log, 1)
         finally:
             self._q_log = None
+        self._phase("draft")
         blocks, accepted = self.block.tolist(), n.tolist()
         for i, r in enumerate(self.rows):
             r.verified = blocks[i][1:accepted[i]]
@@ -849,6 +948,7 @@ class Engine:
             self.stats["accept_hist"][accepted[i]] += 1
         self.block, self.conf, self.bounds = torch.stack(slots, 1), q, new_bounds
         self.row_ok = self._ok
+        self._phase("bookkeeping")
 
     # ------------------------------------------------------------------ scheduler
     def submit(self, item):

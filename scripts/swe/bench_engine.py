@@ -128,15 +128,33 @@ def main():
         entry = {"admit_seconds": round(admit_s, 2), "step_ms": round(step_ms, 1),
                  "tokens_per_step": round(per_step, 3), "ms_per_token_per_row": round(step_ms / per_step, 1),
                  "peak_gib": round(torch.cuda.max_memory_allocated() / 2**30, 1)}
-        if args.profile:
+        if args.profile:                                   # per-phase time (synchronized at phase ends)
+            engine.phase_times, engine._phase_t = {}, None
+            torch.cuda.synchronize()
+            start = time.monotonic()
+            for _ in range(5):
+                engine._phase()
+                engine._step()
+            torch.cuda.synchronize()
+            entry["phases_ms"] = {k: round(v / 5 * 1000, 1) for k, v in engine.phase_times.items()}
+            entry["phased_step_ms"] = round((time.monotonic() - start) / 5 * 1000, 1)
+            engine.phase_times = None
+            print(json.dumps({mode + "_phases": entry["phases_ms"], "phased_step_ms": entry["phased_step_ms"]}), flush=True)
             from torch.profiler import ProfilerActivity, profile
             with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA]) as prof:
                 for _ in range(3):
                     engine._step()
                 torch.cuda.synchronize()
-            table = prof.key_averages().table(sort_by="cuda_time_total", row_limit=15, max_name_column_width=60)
+            events = prof.key_averages()
+            table = events.table(sort_by="self_cuda_time_total", row_limit=25, max_name_column_width=60)
             entry["profile_top"] = table
-            print(f"===== {mode}\n{table}", flush=True)
+            launches = sum(e.count for e in events if e.key in ("cudaLaunchKernel", "cuLaunchKernel", "cudaLaunchKernelExC"))
+            syncs = sum(e.count for e in events if "Synchronize" in e.key or e.key in ("cudaMemcpyAsync", "aten::item",
+                                                                                     "aten::_local_scalar_dense"))
+            entry["kernel_launches_per_step"] = round(launches / 3)
+            entry["sync_like_calls_per_step"] = round(syncs / 3)
+            print(f"===== {mode} (3 steps; launches/step {launches / 3:.0f}, sync-like calls/step {syncs / 3:.0f})\n{table}",
+                  flush=True)
         report["modes"][mode] = {k: v for k, v in entry.items() if k != "profile_top"}
         print(json.dumps({mode: report["modes"][mode]}), flush=True)
         del engine
