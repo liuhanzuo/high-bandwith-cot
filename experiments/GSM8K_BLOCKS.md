@@ -804,3 +804,12 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
   | 投机解码，3 个草稿（spec4） | 189.6 | 3.352 | 56.6 | 1.59× |
 
   - 接收率很高（1 个草稿时 94% 的草稿被接收），但同样喂 2 个 token，投机解码每步比不验证的 K=2 多 32 毫秒，所以每 token 只有 1.32–1.59 倍。在找多出来的开销（profile 作业排队中），目标是把每步开销压到不验证 K=2 的水平，那样 spec2/3/4 每 token 约 52/41/36 毫秒。
+- 12-06 04:00：**投机解码 profile 出结果：多出来的开销主要在 DeltaNet 补丁没走融合核；另外所有模式每步都有两块可省的大头。**（作业 hbcot-spec-profile-27b，27B + DPO LoRA，24 行真实 SWE 上下文，每种模式先按阶段同步计时 5 步，再 torch.profiler 3 步；结果 `/jfs/liuhanzuo/cot-research/spec/profile-27b-swe.json`）
+  | 模式 | 每步 ms | 主干前向 | 采样/验证 | 改状态 | MTP 草稿 | 每步 kernel 启动数 |
+  |---|---:|---:|---:|---:|---:|---:|
+  | 不验证 K=2（mtp2） | 102.2 | 94.1 | 1.8 | – | 7.2 | 4233 |
+  | 动态 K≤2（adapt2） | 138.7 | 129.9 | 1.9 | – | 8.1 | 6426 |
+  | 投机解码 1 草稿（spec2） | 134.6 | 121.0 | 2.6 | 4.0 | 8.2 | 6351 |
+  - 投机解码自己的步骤（验证、改 DeltaNet 状态、草稿）加起来只有约 15 ms，多出来的 27 ms 在主干前向里：动态 K 和投机解码要按行长度保留 DeltaNet 状态，补丁用的是逐位置的 PyTorch 循环（多出约 2,100 次 kernel 启动），不是 FLA 的融合 kernel。修法：融合 kernel 不变，把每行长度之后位置的 g 和 beta 置零（这时 delta 规则的状态完全不变），就能得到每行到自己长度为止的状态。
+  - 所有模式共有的两块：KV cache 每步整块 `torch.cat`（35 次，约 20 ms/步）；注意力约 41 ms/步——PyTorch 带 mask 时用的是 sm80 的 memory-efficient kernel，只按（行 × KV 头）= 96 个单元并行，每个单元从头走完 4 万 token，读 KV 只有约 1.6 TB/s。
+  - 三处改动都在单独工作目录 `/home/high-bandwith-cot/.wt/spec`（分支 spec-opt）里，测过再合回来（排队中的 Verified 服务器启动时读主仓库代码）：(1) DeltaNet 融合 kernel + g/beta 置零；(2) KV cache 预留 256 列的预分配缓冲，解码时原地写入，不再整块复制；(3) 新的 Triton split-KV 解码注意力 `neural/decode_attention.py`（每个（行, KV 头）再沿 KV 长度切块并行，同组 6 个查询头共用一次 KV 读取，跳过左侧 padding，最后按 log-sum-exp 合并），默认关闭，`HBCOT_DECODE_ATTN=1` 打开。测试作业 hbcot-spec-opt-test（(1)+(2)）和 hbcot-spec-decattn-test（再加 (3)：单元测试对拍 + 测速，2B fp32 逐 token 对拍，27B 全模式测速）排队中。
