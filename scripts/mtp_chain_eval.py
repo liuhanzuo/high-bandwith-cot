@@ -29,6 +29,7 @@ def main():
     parser.add_argument("--output", required=True)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--mtp-weights", help="trained MTP head from scripts/mtp_train.py (default: pretrained)")
+    parser.add_argument("--lora", help="merge this PEFT LoRA adapter into the backbone first")
     parser.add_argument("--depths", type=int, default=3)
     parser.add_argument("--ks", type=int, nargs="+", default=[2, 3, 4])
     parser.add_argument("--decode-batch", type=int, default=128)
@@ -38,6 +39,9 @@ def main():
     started = time.monotonic()
     tok = AutoTokenizer.from_pretrained(args.model)
     model = load_causal_lm(args.model).eval()
+    if args.lora:                                       # e.g. the anti-loop DPO adapter: evaluate the adapted backbone
+        from peft import PeftModel
+        model = PeftModel.from_pretrained(model, args.lora).merge_and_unload().eval()
     mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
     rows = [json.loads(line) for line in open(args.traces)]
     if args.limit:

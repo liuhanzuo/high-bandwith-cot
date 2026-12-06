@@ -771,3 +771,8 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
   - 训练只用了 SWE-Gym 的题（仓库和 Verified 不重合），没有用 Verified 的任何数据或轨迹。
   - 注意：(1) 这是一次评测，SWE 单次运行的波动约 ±5 题，但 +25 远超过波动；(2) 主干网络加了 LoRA，之后要验证 MTP K=2 的加速在新主干上还成立（MTP 头是按原主干训练的）；(3) DPO 只训了“卡住时的下一步”，没有直接优化解题，剩下 26 题用满调用说明探索效率还可以提升。
 - 12-06 01:20：写了给老师看的英文报告 `experiments/REPORT_2026-12-06_en.md`（做了什么、主要结果、核心代码位置）。用户同意下一步先验证 K=2 加速在 DPO 主干上是否还成立：同时开两组 Verified 评测（都不加防循环提示）——swe-mtp2-dpo-r1（原 MTP 头 + K=2 不验证 + DPO r1 LoRA）和 swe-ar-dpo-r1b（AR + DPO r1 LoRA，第二次，顺便看 DPO 结果的可重复性）；服务器两个 1 卡集群作业（`submit_server_job.sh` 加了 `MODE=` 选模式），agent 和沙盒在 hbcot-eval。
+- 12-06 02:10：**DPO 主干在 GSM8K 上没有退化。** 作业 hbcot-27b-gsm8k-dpo-r1（DPO r1 LoRA 合进主干，原 MTP 头，贪心，1319 题，28 分钟）：
+  - AR（K=1）0.957，和原模型 AR 完全一样：逐题配对 0.0 [−0.6, +0.6]（各有 8 题只有一方做对）。
+  - MTP 不验证 K=2：0.951，对原模型 AR −0.6 [−1.5, +0.2]（只 DPO K=2 做对 12 题、只原模型做对 20 题），置信区间跨 0；原模型 K=2 是 0.957。
+  - 结果：`/jfs/liuhanzuo/cot-research/antiloop/dpo/r1/gsm8k/chain-eval.json` 和逐题 `chain-eval-noverify-k{1,2}.predictions.jsonl`。注意该文件里 `lossless`、`chain_acceptance_by_depth` 两项按原模型轨迹计算（脚本读的是原模型的 GSM8K 轨迹），不是 DPO 主干的数。
+  - 同时：hbcot-dev（带共用卡的开发机）按用户要求已删；第二轮采样（DPO 模型在 SWE-Gym 上，run gym-dpo1，914 题）01:38 起在 hbcot-sbxa / hbcot-sbxb 两台开发机上跑，服务器 hbcot-antiloop-r2-g1..g4。
