@@ -4,7 +4,8 @@ decoders in neural/mtp.py, greedy decoding, on a small model of the same family 
 * single:  engine with one request at a time == offline batch-1 decoding (exact up to bf16 noise)
 * batched: staggered arrivals, rows of very different lengths share the padded batch
 * prefix:  2-turn agent conversation; turn 2 with the session snapshot == turn 2 prefilled from scratch
-Modes: chain k=1 (AR), chain k=2 (MTP no-verify), compressed k=2 (fresh writer/reader).
+Modes: chain k=1 (AR), chain k=2 (MTP no-verify), compressed k=2 (fresh writer/reader), adaptive K, and spec K
+(lossless speculative decoding, compared against AR; its stats show tokens per backbone forward).
 Agreement = fraction of identical outputs and mean first-divergence position (bf16 batch-shape noise can flip a
 near-tie argmax; a real bug shows up as early divergence on most rows)."""
 import argparse
@@ -76,6 +77,8 @@ def main():
     args = parser.parse_args()
     tok = AutoTokenizer.from_pretrained(args.model)
     dtype = torch.float32 if args.fp32 else torch.bfloat16
+    if args.fp32:      # cuDNN convolutions default to TF32: the multi-token DeltaNet conv (F.conv1d) would then differ
+        torch.backends.cudnn.allow_tf32 = False         # from the 1-token reference path by ~1e-3 (spec vs AR)
     model = load_causal_lm(args.model, dtype=dtype).eval()
     for p in model.parameters():
         p.requires_grad = False
@@ -96,9 +99,13 @@ def main():
                                                    "command": {"type": "string"}}, "required": ["command"]}}}]
     totals = [0, 0]
     for mode in args.modes:
-        k = 1 if mode == "ar" else int(mode[5:] if mode.startswith("adapt") else mode.lstrip("mtpcomp"))  # ar|mtpK|compK|adaptK
+        # ar | mtpK | compK | adaptK | specK (lossless speculative decoding: must equal AR)
+        k = 1 if mode == "ar" else int(mode[5:] if mode.startswith("adapt") else mode[4:] if mode.startswith("spec")
+                                       else mode.lstrip("mtpcomp"))
         reader = None
-        if mode.startswith("adapt"):
+        if mode.startswith("spec"):
+            offline = lambda ps: mtp_chain_generate(model, mtp, ps, 1, eos, pad, args.max_new, "cuda")[0]
+        elif mode.startswith("adapt"):
             decoder = AdaptiveMTPDecoder(model, mtp, k, eos)
             offline = lambda ps, d=decoder: d.generate([list(p) for p in ps], args.tau, args.max_new)[0]
         elif mode.startswith("comp"):
@@ -108,7 +115,8 @@ def main():
                                                                              "cuda")[0]
         else:
             offline = lambda ps, k=k: mtp_chain_generate(model, mtp, ps, k, eos, pad, args.max_new, "cuda")[0]
-        kind = "compressed" if mode.startswith("comp") else "adaptive" if mode.startswith("adapt") else "chain"
+        kind = ("compressed" if mode.startswith("comp") else "adaptive" if mode.startswith("adapt")
+                else "spec" if mode.startswith("spec") else "chain")
         engine = Engine(model, kind, k, eos, mtp=mtp if k > 1 else None, tau=args.tau,
                         reader=reader, max_new_tokens=args.max_new, temperature=0.0, max_batch=8,
                         token_budget=400_000, prefill_chunk=1024)     # small chunk: exercises chunked prefill

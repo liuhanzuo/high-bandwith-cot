@@ -776,3 +776,7 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
   - MTP 不验证 K=2：0.951，对原模型 AR −0.6 [−1.5, +0.2]（只 DPO K=2 做对 12 题、只原模型做对 20 题），置信区间跨 0；原模型 K=2 是 0.957。
   - 结果：`/jfs/liuhanzuo/cot-research/antiloop/dpo/r1/gsm8k/chain-eval.json` 和逐题 `chain-eval-noverify-k{1,2}.predictions.jsonl`。注意该文件里 `lossless`、`chain_acceptance_by_depth` 两项按原模型轨迹计算（脚本读的是原模型的 GSM8K 轨迹），不是 DPO 主干的数。
   - 同时：hbcot-dev（带共用卡的开发机）按用户要求已删；第二轮采样（DPO 模型在 SWE-Gym 上，run gym-dpo1，914 题）01:38 起在 hbcot-sbxa / hbcot-sbxb 两台开发机上跑，服务器 hbcot-antiloop-r2-g1..g4。
+- 12-06 02:20：**引擎里实现了有验证的投机解码（`neural/serving.py` 的 `spec` 模式，服务器 `--mode mtp-spec --k K`），输出分布和 AR 完全一样。** 每步把 [上一步确定的 token c, MTP 链式草稿 d1..d_{K−1}] 一起喂给主干，用主干在这几个位置自己的分布核对草稿：贪心时草稿等于 argmax 才接收；采样时按 min(1, p/q) 接收，被拒的位置从 max(p−q, 0) 重新采样（标准投机采样，p、q 都是加了温度/top-k/top-p 之后的分布）。被拒的列在注意力里永久遮掉（同动态 K）；DeltaNet 层的状态要等核对完才知道停在哪个位置，所以这一步先不写缓存，记下每个位置的状态，核对后再按每行接收的长度写回。
+  - 正确性：CPU 单元测试 `neural/test_spec_sampling.py`（马尔可夫链上逐块投机采样的 3 token 联合分布和目标分布的总变差 < 0.015，20 万条；全部接收草稿的错误做法 > 0.1；采样器和 AR 的 `_choose` 同种子逐 token 相同）通过。Qwen3.5-2B fp32 贪心和 AR 对比（单条、交错批处理、前缀缓存）：K=2/3/4 每组 16 个输出里 15 个逐 token 相同；唯一不同的那道题，分叉处两个候选 logit 只差 7e-5，普通 AR 引擎在同一位置也和参考解码分叉，用整段前缀重算选的正是投机解码那个 token（关掉 TF32 结果一样），属于数值同分，不是算法差别（`scripts/swe/spec_diverge_check.py`，日志 `/jfs/liuhanzuo/cot-research/spec/`）。
+  - 2B 上每次前向写的 token 数（含 prefill）：K=2 1.85，K=3 2.56，K=4 3.00；同一测试里不验证的动态 K=3（τ=0.6）是 2.36。
+  - 27B 测速（真实 SWE 上下文，DPO 主干，24 行）在排队。

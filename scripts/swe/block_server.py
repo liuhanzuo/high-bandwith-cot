@@ -66,6 +66,9 @@ def build_engine(args):
     elif args.mode == "mtp-adaptive":
         mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
         engine = Engine(model, "adaptive", args.k, tok.eos_token_id, mtp=mtp, tau=args.tau, **common)
+    elif args.mode == "mtp-spec":                            # lossless: same output distribution as AR
+        mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
+        engine = Engine(model, "spec", args.k, tok.eos_token_id, mtp=mtp, **common)
     else:
         engine = Engine(model, "chain", 1, tok.eos_token_id, **common)
     for p in model.parameters():
@@ -137,7 +140,7 @@ def on_done(row, error):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default="/jfs/hf/Qwen/Qwen3.8-27B")
-    parser.add_argument("--mode", choices=("ar", "mtp-noverify", "mtp-adaptive", "compressed"), required=True)
+    parser.add_argument("--mode", choices=("ar", "mtp-noverify", "mtp-adaptive", "mtp-spec", "compressed"), required=True)
     parser.add_argument("--tau", type=float, default=0.9, help="mtp-adaptive: accept slot d while p(token) >= tau")
     parser.add_argument("--k", type=int, default=2)
     parser.add_argument("--checkpoint")
