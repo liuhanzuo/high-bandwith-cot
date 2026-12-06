@@ -1,0 +1,212 @@
+[
+  {
+    "arm": "A",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/A-seed0-to500/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796449461
+  },
+  {
+    "arm": "A",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/A-seed0-to500/adapters.pt",
+    "bytes": 1459,
+    "modified_unix": 1796449462
+  },
+  {
+    "arm": "A",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/A-seed0-to500/final/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796447893
+  },
+  {
+    "arm": "A",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/A-seed0-to500/final/training.pt",
+    "bytes": 886905245,
+    "modified_unix": 1796447902
+  },
+  {
+    "arm": "A",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/A-seed0-to500/checkpoint-00500/training.pt",
+    "bytes": 886905245,
+    "modified_unix": 1796446319
+  },
+  {
+    "arm": "B",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/B-seed0-migrate-20261204-161930-gpu1/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796425170
+  },
+  {
+    "arm": "B",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/B-seed0-migrate-20261204-161930-gpu1/adapters.pt",
+    "bytes": 67661909,
+    "modified_unix": 1796425170
+  },
+  {
+    "arm": "B",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/B-seed0-migrate-20261204-161930-gpu1/final/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796423722
+  },
+  {
+    "arm": "B",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/B-seed0-migrate-20261204-161930-gpu1/final/training.pt",
+    "bytes": 1157511133,
+    "modified_unix": 1796423733
+  },
+  {
+    "arm": "B",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/B-seed0-migrate-20261204-161930-gpu1/checkpoint-00500/training.pt",
+    "bytes": 1157511133,
+    "modified_unix": 1796421637
+  },
+  {
+    "arm": "C",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/C-seed0-to500/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796400914
+  },
+  {
+    "arm": "C",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/C-seed0-to500/adapters.pt",
+    "bytes": 7892571,
+    "modified_unix": 1796400914
+  },
+  {
+    "arm": "C",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/C-seed0-to500/final/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796400901
+  },
+  {
+    "arm": "C",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/C-seed0-to500/final/training.pt",
+    "bytes": 918432157,
+    "modified_unix": 1796400911
+  },
+  {
+    "arm": "C",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/C-seed0-to500/checkpoint-00500/training.pt",
+    "bytes": 918432157,
+    "modified_unix": 1796399913
+  },
+  {
+    "arm": "D",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/D-seed0-migrate-20261204-161930-gpu2/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796425115
+  },
+  {
+    "arm": "D",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/D-seed0-migrate-20261204-161930-gpu2/adapters.pt",
+    "bytes": 73953937,
+    "modified_unix": 1796425116
+  },
+  {
+    "arm": "D",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/D-seed0-migrate-20261204-161930-gpu2/final/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796424301
+  },
+  {
+    "arm": "D",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/D-seed0-migrate-20261204-161930-gpu2/final/training.pt",
+    "bytes": 1182679581,
+    "modified_unix": 1796424312
+  },
+  {
+    "arm": "D",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/D-seed0-migrate-20261204-161930-gpu2/checkpoint-00500/training.pt",
+    "bytes": 1182679581,
+    "modified_unix": 1796423365
+  },
+  {
+    "arm": "E",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/E-seed0/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796393433
+  },
+  {
+    "arm": "E",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/E-seed0/adapters.pt",
+    "bytes": 15769179,
+    "modified_unix": 1796393433
+  },
+  {
+    "arm": "E",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/E-seed0/final/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796392139
+  },
+  {
+    "arm": "E",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/E-seed0/final/training.pt",
+    "bytes": 949938269,
+    "modified_unix": 1796392148
+  },
+  {
+    "arm": "E",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/E-seed0/checkpoint-00500/training.pt",
+    "bytes": 949938269,
+    "modified_unix": 1796390981
+  },
+  {
+    "arm": "F",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/F-seed0-migrate-20261204-161930-gpu1/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796384656
+  },
+  {
+    "arm": "F",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/F-seed0-migrate-20261204-161930-gpu1/adapters.pt",
+    "bytes": 138453649,
+    "modified_unix": 1796384658
+  },
+  {
+    "arm": "F",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/F-seed0-migrate-20261204-161930-gpu1/final/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796384513
+  },
+  {
+    "arm": "F",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/F-seed0-migrate-20261204-161930-gpu1/final/training.pt",
+    "bytes": 1440677917,
+    "modified_unix": 1796384527
+  },
+  {
+    "arm": "F",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/F-seed0-migrate-20261204-161930-gpu1/checkpoint-00500/training.pt",
+    "bytes": 1440677917,
+    "modified_unix": 1796382777
+  },
+  {
+    "arm": "G",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/G-seed0/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796386213
+  },
+  {
+    "arm": "G",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/G-seed0/adapters.pt",
+    "bytes": 125870165,
+    "modified_unix": 1796386214
+  },
+  {
+    "arm": "G",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/G-seed0/final/lora/adapter_model.safetensors",
+    "bytes": 295488936,
+    "modified_unix": 1796386159
+  },
+  {
+    "arm": "G",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/G-seed0/final/training.pt",
+    "bytes": 1390343005,
+    "modified_unix": 1796386172
+  },
+  {
+    "arm": "G",
+    "path": "/data/GJY-HBC-small-B-20261203/rl/G-seed0/checkpoint-00500/training.pt",
+    "bytes": 1390343005,
+    "modified_unix": 1796384740
+  }
+]

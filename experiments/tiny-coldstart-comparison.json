@@ -1,0 +1,2012 @@
+{
+  "tiny-hidden": {
+    "reader_objective": "hidden",
+    "steps": 100,
+    "batch_size": 4,
+    "writer_only": null,
+    "freeze_backbone": false,
+    "backbone_lr": 0.0001,
+    "writer_lr": 0.0003,
+    "reader_lr": 0.001,
+    "initial": {
+      "step": 0,
+      "loss": 38.64667892456055,
+      "read_loss": 1.8338521718978882,
+      "reader_objective_loss": 1.8338521718978882,
+      "write_loss": 1.9696364402770996,
+      "answer_cross_entropy": 1.6149555444717407,
+      "teacher_kl": 7.605552673339844e-05,
+      "exact_Z_mean": 0.04914730414748192,
+      "effective_mode_count_mean": 3.1007306575775146
+    },
+    "final": {
+      "step": 99,
+      "loss": 4.12716007232666,
+      "read_loss": 0.12699776887893677,
+      "reader_objective_loss": 0.12699776887893677,
+      "write_loss": 1.587204933166504,
+      "answer_cross_entropy": 1.5861092805862427,
+      "teacher_kl": 7.455547802237561e-06,
+      "exact_Z_mean": 0.039602749049663544,
+      "effective_mode_count_mean": 4.806800365447998
+    },
+    "evaluation_history": [
+      {
+        "step": -1,
+        "read_loss": 1.9034194946289062,
+        "write_loss": 2.2138800621032715,
+        "answer_cross_entropy": 1.6305161714553833,
+        "teacher_kl": 0.000176306813955307,
+        "exact_Z_mean": 0.050352394580841064,
+        "exact_Z_min": 0.022802600637078285,
+        "sampled_Z_mean": 0.01953125,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.01953125,
+        "successful_parent_draws": 5,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.0,
+        "reference_mode_probabilities_mean": [
+          0.05866345763206482,
+          0.10265177488327026
+        ],
+        "effective_mode_count_mean": 2.5485196113586426,
+        "effective_mode_count_min": 1.5615791082382202,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.33819580078125,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 32,
+        "readback_draws": 4
+      },
+      {
+        "step": 49,
+        "read_loss": 0.1902543157339096,
+        "write_loss": 1.7089910507202148,
+        "answer_cross_entropy": 1.6423622369766235,
+        "teacher_kl": 3.778189420700073e-05,
+        "exact_Z_mean": 0.04059990867972374,
+        "exact_Z_min": 0.03833111748099327,
+        "sampled_Z_mean": 0.0546875,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.0546875,
+        "successful_parent_draws": 14,
+        "per_query_sampled_success": [
+          0.03125,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.3333333432674408,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.25,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.0,
+        "reference_mode_probabilities_mean": [
+          0.142502561211586,
+          0.18256069719791412
+        ],
+        "effective_mode_count_mean": 4.542147159576416,
+        "effective_mode_count_min": 3.7332167625427246,
+        "zero_block_rate": 1.0,
+        "mean_slot_entropy": 1.5798124074935913,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 32,
+        "readback_draws": 4
+      },
+      {
+        "step": 99,
+        "read_loss": 0.10642962902784348,
+        "write_loss": 1.730015516281128,
+        "answer_cross_entropy": 1.6471548080444336,
+        "teacher_kl": 3.5878270864486694e-05,
+        "exact_Z_mean": 0.04062899947166443,
+        "exact_Z_min": 0.039198048412799835,
+        "sampled_Z_mean": 0.03515625,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.03515625,
+        "successful_parent_draws": 9,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.25,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.125,
+        "reference_mode_probabilities_mean": [
+          0.1570107340812683,
+          0.12412118911743164
+        ],
+        "effective_mode_count_mean": 4.718017101287842,
+        "effective_mode_count_min": 4.583437919616699,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.5939335823059082,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 32,
+        "readback_draws": 4
+      }
+    ]
+  },
+  "tiny-functional": {
+    "reader_objective": "functional",
+    "steps": 100,
+    "batch_size": 4,
+    "writer_only": null,
+    "freeze_backbone": false,
+    "backbone_lr": 0.0001,
+    "writer_lr": 0.0003,
+    "reader_lr": 0.001,
+    "initial": {
+      "step": 0,
+      "loss": 3.584599494934082,
+      "read_loss": 1.8338521718978882,
+      "reader_objective_loss": 1.614963173866272,
+      "write_loss": 1.9696364402770996,
+      "answer_cross_entropy": 1.6149555444717407,
+      "teacher_kl": 7.605552673339844e-05,
+      "exact_Z_mean": 0.04914730414748192,
+      "effective_mode_count_mean": 3.1007306575775146
+    },
+    "final": {
+      "step": 99,
+      "loss": 3.1964759826660156,
+      "read_loss": 2.0866594314575195,
+      "reader_objective_loss": 1.6577829122543335,
+      "write_loss": 1.5386930704116821,
+      "answer_cross_entropy": 1.6576703786849976,
+      "teacher_kl": 0.0011252090334892273,
+      "exact_Z_mean": 0.03698112070560455,
+      "effective_mode_count_mean": 4.111029624938965
+    },
+    "evaluation_history": [
+      {
+        "step": -1,
+        "read_loss": 1.9034194946289062,
+        "write_loss": 2.2138800621032715,
+        "answer_cross_entropy": 1.6305161714553833,
+        "teacher_kl": 0.000176306813955307,
+        "exact_Z_mean": 0.050352394580841064,
+        "exact_Z_min": 0.022802600637078285,
+        "sampled_Z_mean": 0.01953125,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.01953125,
+        "successful_parent_draws": 5,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.0,
+        "reference_mode_probabilities_mean": [
+          0.05866345763206482,
+          0.10265177488327026
+        ],
+        "effective_mode_count_mean": 2.5485196113586426,
+        "effective_mode_count_min": 1.5615791082382202,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.33819580078125,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 32,
+        "readback_draws": 4
+      },
+      {
+        "step": 49,
+        "read_loss": 1.8570116758346558,
+        "write_loss": 1.7201851606369019,
+        "answer_cross_entropy": 1.6105833053588867,
+        "teacher_kl": 0.00023791070270817727,
+        "exact_Z_mean": 0.04027670621871948,
+        "exact_Z_min": 0.038636673241853714,
+        "sampled_Z_mean": 0.03515625,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.03515625,
+        "successful_parent_draws": 9,
+        "per_query_sampled_success": [
+          0.0,
+          0.03125,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.5,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.375,
+          0.25,
+          0.125
+        ],
+        "reference_mode_coverage": 0.125,
+        "reference_mode_probabilities_mean": [
+          0.15550491213798523,
+          0.14175750315189362
+        ],
+        "effective_mode_count_mean": 4.672800064086914,
+        "effective_mode_count_min": 4.338881015777588,
+        "zero_block_rate": 0.125,
+        "mean_slot_entropy": 1.5881924629211426,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 32,
+        "readback_draws": 4
+      },
+      {
+        "step": 99,
+        "read_loss": 2.0874078273773193,
+        "write_loss": 1.4952527284622192,
+        "answer_cross_entropy": 1.598953127861023,
+        "teacher_kl": 0.003151656361296773,
+        "exact_Z_mean": 0.041188839823007584,
+        "exact_Z_min": 0.032721005380153656,
+        "sampled_Z_mean": 0.0234375,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.0234375,
+        "successful_parent_draws": 6,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.375,
+          0.25,
+          0.125
+        ],
+        "reference_mode_coverage": 0.75,
+        "reference_mode_probabilities_mean": [
+          0.3775443732738495,
+          0.23025837540626526
+        ],
+        "effective_mode_count_mean": 3.945615291595459,
+        "effective_mode_count_min": 3.2774109840393066,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.5303610563278198,
+        "first_reference_greedy_block_accuracy": 0.125,
+        "draws": 32,
+        "readback_draws": 4
+      }
+    ]
+  },
+  "tiny-hidden-500": {
+    "reader_objective": "hidden",
+    "steps": 500,
+    "batch_size": 4,
+    "writer_only": null,
+    "freeze_backbone": false,
+    "backbone_lr": 0.0001,
+    "writer_lr": 0.001,
+    "reader_lr": 0.001,
+    "initial": {
+      "step": 0,
+      "loss": 38.64667892456055,
+      "read_loss": 1.8338521718978882,
+      "reader_objective_loss": 1.8338521718978882,
+      "write_loss": 1.9696364402770996,
+      "answer_cross_entropy": 1.6149555444717407,
+      "teacher_kl": 7.605552673339844e-05,
+      "exact_Z_mean": 0.04914730414748192,
+      "effective_mode_count_mean": 3.1007306575775146
+    },
+    "final": {
+      "step": 499,
+      "loss": 3.1892895698547363,
+      "read_loss": 0.07903055101633072,
+      "reader_objective_loss": 0.07903055101633072,
+      "write_loss": 1.6086786985397339,
+      "answer_cross_entropy": 1.5869555473327637,
+      "teacher_kl": 0.00014420349907595664,
+      "exact_Z_mean": 0.04185439646244049,
+      "effective_mode_count_mean": 3.5552010536193848
+    },
+    "evaluation_history": [
+      {
+        "step": -1,
+        "read_loss": 1.9034194946289062,
+        "write_loss": 2.2138800621032715,
+        "answer_cross_entropy": 1.6305161714553833,
+        "teacher_kl": 0.000176306813955307,
+        "exact_Z_mean": 0.050352394580841064,
+        "exact_Z_min": 0.022802600637078285,
+        "sampled_Z_mean": 0.04296875,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.04296875,
+        "successful_parent_draws": 22,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.0,
+        "reference_mode_probabilities_mean": [
+          0.05866345763206482,
+          0.10265177488327026
+        ],
+        "effective_mode_count_mean": 2.5485196113586426,
+        "effective_mode_count_min": 1.5615791082382202,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.33819580078125,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 99,
+        "read_loss": 0.10110661387443542,
+        "write_loss": 1.756195068359375,
+        "answer_cross_entropy": 1.644010066986084,
+        "teacher_kl": 3.2993655622703955e-05,
+        "exact_Z_mean": 0.04061436280608177,
+        "exact_Z_min": 0.03908189386129379,
+        "sampled_Z_mean": 0.0390625,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.0390625,
+        "successful_parent_draws": 20,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.25,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.0,
+        "reference_mode_probabilities_mean": [
+          0.1411621868610382,
+          0.11952214688062668
+        ],
+        "effective_mode_count_mean": 4.640819549560547,
+        "effective_mode_count_min": 4.496488571166992,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.5884469747543335,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 199,
+        "read_loss": 0.19050569832324982,
+        "write_loss": 1.565976619720459,
+        "answer_cross_entropy": 1.641013264656067,
+        "teacher_kl": 0.0005829669535160065,
+        "exact_Z_mean": 0.04158688709139824,
+        "exact_Z_min": 0.03927120566368103,
+        "sampled_Z_mean": 0.0390625,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.0390625,
+        "successful_parent_draws": 20,
+        "per_query_sampled_success": [
+          0.03125,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.25,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.5,
+        "reference_mode_probabilities_mean": [
+          0.3045033812522888,
+          0.1669304072856903
+        ],
+        "effective_mode_count_mean": 4.366449356079102,
+        "effective_mode_count_min": 3.9124038219451904,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.5758123397827148,
+        "first_reference_greedy_block_accuracy": 0.125,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 299,
+        "read_loss": 0.22501249611377716,
+        "write_loss": 1.5414466857910156,
+        "answer_cross_entropy": 1.596201777458191,
+        "teacher_kl": 0.0010114448377862573,
+        "exact_Z_mean": 0.03976449370384216,
+        "exact_Z_min": 0.03570810332894325,
+        "sampled_Z_mean": 0.0390625,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.0390625,
+        "successful_parent_draws": 20,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0625
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.6666666865348816
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.25,
+          0.625
+        ],
+        "reference_mode_coverage": 0.75,
+        "reference_mode_probabilities_mean": [
+          0.27878156304359436,
+          0.2489650547504425
+        ],
+        "effective_mode_count_mean": 4.457008361816406,
+        "effective_mode_count_min": 3.9480926990509033,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.5664161443710327,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 399,
+        "read_loss": 0.8520822525024414,
+        "write_loss": 1.4293646812438965,
+        "answer_cross_entropy": 1.5886203050613403,
+        "teacher_kl": 0.0026794150471687317,
+        "exact_Z_mean": 0.042725250124931335,
+        "exact_Z_min": 0.030056284740567207,
+        "sampled_Z_mean": 0.046875,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.046875,
+        "successful_parent_draws": 24,
+        "per_query_sampled_success": [
+          0.03125,
+          0.03125,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          1.0,
+          1.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.5,
+          0.125,
+          0.0
+        ],
+        "reference_mode_coverage": 0.875,
+        "reference_mode_probabilities_mean": [
+          0.31058794260025024,
+          0.4371225833892822
+        ],
+        "effective_mode_count_mean": 3.4208264350891113,
+        "effective_mode_count_min": 2.6571595668792725,
+        "zero_block_rate": 0.125,
+        "mean_slot_entropy": 1.4773155450820923,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 499,
+        "read_loss": 0.06782934814691544,
+        "write_loss": 1.565056562423706,
+        "answer_cross_entropy": 1.6620320081710815,
+        "teacher_kl": 0.00012507662177085876,
+        "exact_Z_mean": 0.044510453939437866,
+        "exact_Z_min": 0.028869694098830223,
+        "sampled_Z_mean": 0.037109375,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.037109375,
+        "successful_parent_draws": 19,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.25,
+          0.125,
+          0.0
+        ],
+        "reference_mode_coverage": 0.5,
+        "reference_mode_probabilities_mean": [
+          0.36070191860198975,
+          0.19237181544303894
+        ],
+        "effective_mode_count_mean": 3.6279678344726562,
+        "effective_mode_count_min": 1.5357072353363037,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.4815312623977661,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      }
+    ]
+  },
+  "tiny-functional-500": {
+    "reader_objective": "functional",
+    "steps": 500,
+    "batch_size": 4,
+    "writer_only": null,
+    "freeze_backbone": false,
+    "backbone_lr": 0.0001,
+    "writer_lr": 0.001,
+    "reader_lr": 0.001,
+    "initial": {
+      "step": 0,
+      "loss": 3.584599494934082,
+      "read_loss": 1.8338521718978882,
+      "reader_objective_loss": 1.614963173866272,
+      "write_loss": 1.9696364402770996,
+      "answer_cross_entropy": 1.6149555444717407,
+      "teacher_kl": 7.605552673339844e-05,
+      "exact_Z_mean": 0.04914730414748192,
+      "effective_mode_count_mean": 3.1007306575775146
+    },
+    "final": {
+      "step": 499,
+      "loss": 3.1333155632019043,
+      "read_loss": 1.7418323755264282,
+      "reader_objective_loss": 1.7569993734359741,
+      "write_loss": 1.3763163089752197,
+      "answer_cross_entropy": 1.7546416521072388,
+      "teacher_kl": 0.023577377200126648,
+      "exact_Z_mean": 0.035145536065101624,
+      "effective_mode_count_mean": 1.993807077407837
+    },
+    "evaluation_history": [
+      {
+        "step": -1,
+        "read_loss": 1.9034194946289062,
+        "write_loss": 2.2138800621032715,
+        "answer_cross_entropy": 1.6305161714553833,
+        "teacher_kl": 0.000176306813955307,
+        "exact_Z_mean": 0.050352394580841064,
+        "exact_Z_min": 0.022802600637078285,
+        "sampled_Z_mean": 0.04296875,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.04296875,
+        "successful_parent_draws": 22,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.0,
+        "reference_mode_probabilities_mean": [
+          0.05866345763206482,
+          0.10265177488327026
+        ],
+        "effective_mode_count_mean": 2.5485196113586426,
+        "effective_mode_count_min": 1.5615791082382202,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.33819580078125,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 99,
+        "read_loss": 2.060763359069824,
+        "write_loss": 1.4806957244873047,
+        "answer_cross_entropy": 1.5990962982177734,
+        "teacher_kl": 0.004299885127693415,
+        "exact_Z_mean": 0.03948483243584633,
+        "exact_Z_min": 0.028091592714190483,
+        "sampled_Z_mean": 0.021484375,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.021484375,
+        "successful_parent_draws": 11,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.375,
+          0.25,
+          0.125
+        ],
+        "reference_mode_coverage": 0.75,
+        "reference_mode_probabilities_mean": [
+          0.39991843700408936,
+          0.2617920935153961
+        ],
+        "effective_mode_count_mean": 3.78840970993042,
+        "effective_mode_count_min": 3.150602340698242,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.5001133680343628,
+        "first_reference_greedy_block_accuracy": 0.125,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 199,
+        "read_loss": 1.8043055534362793,
+        "write_loss": 1.3204033374786377,
+        "answer_cross_entropy": 1.6055272817611694,
+        "teacher_kl": 0.011300117708742619,
+        "exact_Z_mean": 0.04545482248067856,
+        "exact_Z_min": 0.024088067933917046,
+        "sampled_Z_mean": 0.033203125,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.033203125,
+        "successful_parent_draws": 17,
+        "per_query_sampled_success": [
+          0.03125,
+          0.03125,
+          0.03125
+        ],
+        "min_query_sampled_success": 0.03125,
+        "per_query_conditional_answer_accuracy": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.375,
+          0.25,
+          0.125
+        ],
+        "reference_mode_coverage": 0.875,
+        "reference_mode_probabilities_mean": [
+          0.6234560012817383,
+          0.30876320600509644
+        ],
+        "effective_mode_count_mean": 2.394543409347534,
+        "effective_mode_count_min": 1.7729521989822388,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.3551011085510254,
+        "first_reference_greedy_block_accuracy": 0.125,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 299,
+        "read_loss": 1.8847293853759766,
+        "write_loss": 1.3277009725570679,
+        "answer_cross_entropy": 1.5898569822311401,
+        "teacher_kl": 0.01252366229891777,
+        "exact_Z_mean": 0.039415325969457626,
+        "exact_Z_min": 0.023970838636159897,
+        "sampled_Z_mean": 0.04296875,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.04296875,
+        "successful_parent_draws": 22,
+        "per_query_sampled_success": [
+          0.03125,
+          0.0625,
+          0.03125
+        ],
+        "min_query_sampled_success": 0.03125,
+        "per_query_conditional_answer_accuracy": [
+          0.5,
+          1.0,
+          0.5
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.375,
+          0.25,
+          0.125
+        ],
+        "reference_mode_coverage": 1.0,
+        "reference_mode_probabilities_mean": [
+          0.5220251083374023,
+          0.45101308822631836
+        ],
+        "effective_mode_count_mean": 2.217714786529541,
+        "effective_mode_count_min": 2.109459161758423,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.314919114112854,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 399,
+        "read_loss": 1.8168278932571411,
+        "write_loss": 1.2795751094818115,
+        "answer_cross_entropy": 1.556898593902588,
+        "teacher_kl": 0.010470730252563953,
+        "exact_Z_mean": 0.04788614809513092,
+        "exact_Z_min": 0.02662121318280697,
+        "sampled_Z_mean": 0.048828125,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.048828125,
+        "successful_parent_draws": 25,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.375,
+          0.25,
+          0.125
+        ],
+        "reference_mode_coverage": 0.875,
+        "reference_mode_probabilities_mean": [
+          0.7295547723770142,
+          0.25798219442367554
+        ],
+        "effective_mode_count_mean": 1.8820804357528687,
+        "effective_mode_count_min": 1.602979063987732,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.2603765726089478,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 499,
+        "read_loss": 1.8414150476455688,
+        "write_loss": 1.25046968460083,
+        "answer_cross_entropy": 1.5023623704910278,
+        "teacher_kl": 0.012863590382039547,
+        "exact_Z_mean": 0.05346095561981201,
+        "exact_Z_min": 0.026312917470932007,
+        "sampled_Z_mean": 0.048828125,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.048828125,
+        "successful_parent_draws": 25,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.5,
+          0.25,
+          0.25
+        ],
+        "reference_mode_coverage": 0.875,
+        "reference_mode_probabilities_mean": [
+          0.639227032661438,
+          0.3520123362541199
+        ],
+        "effective_mode_count_mean": 1.9246013164520264,
+        "effective_mode_count_min": 1.4927979707717896,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.2532154321670532,
+        "first_reference_greedy_block_accuracy": 0.125,
+        "draws": 64,
+        "readback_draws": 4
+      }
+    ]
+  },
+  "tiny-hidden-coverage": {
+    "reader_objective": "hidden",
+    "steps": 500,
+    "batch_size": 4,
+    "writer_only": null,
+    "freeze_backbone": false,
+    "backbone_lr": 0.0001,
+    "writer_lr": 0.001,
+    "reader_lr": 0.001,
+    "initial": {
+      "step": 0,
+      "loss": 41.45028305053711,
+      "read_loss": 1.8338521718978882,
+      "reader_objective_loss": 1.8338521718978882,
+      "write_loss": 1.9696364402770996,
+      "answer_cross_entropy": 1.6149555444717407,
+      "teacher_kl": 7.605552673339844e-05,
+      "success_floor_loss": 1.7527337074279785,
+      "mode_floor_loss": 1.0508675575256348,
+      "exact_Z_mean": 0.04914730414748192,
+      "effective_mode_count_mean": 3.1007306575775146
+    },
+    "final": {
+      "step": 499,
+      "loss": 4.043710708618164,
+      "read_loss": 0.047090839594602585,
+      "reader_objective_loss": 0.047090839594602585,
+      "write_loss": 1.4580010175704956,
+      "answer_cross_entropy": 1.5929516553878784,
+      "teacher_kl": 0.0005361040239222348,
+      "success_floor_loss": 1.643892765045166,
+      "mode_floor_loss": 0.0,
+      "exact_Z_mean": 0.038999512791633606,
+      "effective_mode_count_mean": 3.578134536743164
+    },
+    "evaluation_history": [
+      {
+        "step": -1,
+        "read_loss": 1.9034194946289062,
+        "write_loss": 2.2138800621032715,
+        "answer_cross_entropy": 1.6305161714553833,
+        "teacher_kl": 0.000176306813955307,
+        "exact_Z_mean": 0.050352394580841064,
+        "exact_Z_min": 0.022802600637078285,
+        "sampled_Z_mean": 0.04296875,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.04296875,
+        "successful_parent_draws": 22,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.0,
+        "reference_mode_probabilities_mean": [
+          0.05866345763206482,
+          0.10265177488327026
+        ],
+        "effective_mode_count_mean": 2.5485196113586426,
+        "effective_mode_count_min": 1.5615791082382202,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.33819580078125,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 99,
+        "read_loss": 0.1256849318742752,
+        "write_loss": 1.6128772497177124,
+        "answer_cross_entropy": 1.6448674201965332,
+        "teacher_kl": 5.2478164434432983e-05,
+        "exact_Z_mean": 0.040135134011507034,
+        "exact_Z_min": 0.03966500982642174,
+        "sampled_Z_mean": 0.044921875,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.044921875,
+        "successful_parent_draws": 23,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.03125
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.5
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.25,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.75,
+        "reference_mode_probabilities_mean": [
+          0.2020687609910965,
+          0.19569048285484314
+        ],
+        "effective_mode_count_mean": 4.894323348999023,
+        "effective_mode_count_min": 4.793018817901611,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.603430151939392,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 199,
+        "read_loss": 0.21632935106754303,
+        "write_loss": 1.5343832969665527,
+        "answer_cross_entropy": 1.643457055091858,
+        "teacher_kl": 0.000883574306499213,
+        "exact_Z_mean": 0.04271893575787544,
+        "exact_Z_min": 0.038189847022295,
+        "sampled_Z_mean": 0.041015625,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.041015625,
+        "successful_parent_draws": 21,
+        "per_query_sampled_success": [
+          0.03125,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.25,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.625,
+        "reference_mode_probabilities_mean": [
+          0.32179760932922363,
+          0.19280190765857697
+        ],
+        "effective_mode_count_mean": 4.273283004760742,
+        "effective_mode_count_min": 3.4988021850585938,
+        "zero_block_rate": 0.125,
+        "mean_slot_entropy": 1.572264552116394,
+        "first_reference_greedy_block_accuracy": 0.125,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 299,
+        "read_loss": 0.5502341389656067,
+        "write_loss": 1.452364444732666,
+        "answer_cross_entropy": 1.6330957412719727,
+        "teacher_kl": 0.004251513630151749,
+        "exact_Z_mean": 0.044443633407354355,
+        "exact_Z_min": 0.02699379436671734,
+        "sampled_Z_mean": 0.041015625,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.041015625,
+        "successful_parent_draws": 21,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.25,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.625,
+        "reference_mode_probabilities_mean": [
+          0.2838101089000702,
+          0.43731287121772766
+        ],
+        "effective_mode_count_mean": 3.3247783184051514,
+        "effective_mode_count_min": 2.1668193340301514,
+        "zero_block_rate": 0.125,
+        "mean_slot_entropy": 1.4480034112930298,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 399,
+        "read_loss": 0.24298501014709473,
+        "write_loss": 1.3499201536178589,
+        "answer_cross_entropy": 1.6235580444335938,
+        "teacher_kl": 0.001550145447254181,
+        "exact_Z_mean": 0.05445564538240433,
+        "exact_Z_min": 0.035123761743307114,
+        "sampled_Z_mean": 0.064453125,
+        "sampled_Z_min": 0.03125,
+        "successful_draw_fraction": 0.064453125,
+        "successful_parent_draws": 33,
+        "per_query_sampled_success": [
+          0.03125,
+          0.03125,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          1.0,
+          1.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.25,
+          0.25,
+          0.125
+        ],
+        "reference_mode_coverage": 1.0,
+        "reference_mode_probabilities_mean": [
+          0.38186848163604736,
+          0.3656655550003052
+        ],
+        "effective_mode_count_mean": 3.3188657760620117,
+        "effective_mode_count_min": 1.9503018856048584,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.442264437675476,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 499,
+        "read_loss": 0.148687943816185,
+        "write_loss": 1.3268871307373047,
+        "answer_cross_entropy": 1.6103061437606812,
+        "teacher_kl": 0.0012521942844614387,
+        "exact_Z_mean": 0.054835159331560135,
+        "exact_Z_min": 0.03243394196033478,
+        "sampled_Z_mean": 0.04296875,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.04296875,
+        "successful_parent_draws": 22,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.25
+        ],
+        "reference_mode_coverage": 1.0,
+        "reference_mode_probabilities_mean": [
+          0.41988465189933777,
+          0.38487401604652405
+        ],
+        "effective_mode_count_mean": 3.072535514831543,
+        "effective_mode_count_min": 1.9750216007232666,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.4059486389160156,
+        "first_reference_greedy_block_accuracy": 0.125,
+        "draws": 64,
+        "readback_draws": 4
+      }
+    ]
+  },
+  "tiny-functional-coverage": {
+    "reader_objective": "functional",
+    "steps": 500,
+    "batch_size": 4,
+    "writer_only": null,
+    "freeze_backbone": false,
+    "backbone_lr": 0.0001,
+    "writer_lr": 0.001,
+    "reader_lr": 0.001,
+    "initial": {
+      "step": 0,
+      "loss": 6.388200759887695,
+      "read_loss": 1.8338521718978882,
+      "reader_objective_loss": 1.614963173866272,
+      "write_loss": 1.9696364402770996,
+      "answer_cross_entropy": 1.6149555444717407,
+      "teacher_kl": 7.605552673339844e-05,
+      "success_floor_loss": 1.7527337074279785,
+      "mode_floor_loss": 1.0508675575256348,
+      "exact_Z_mean": 0.04914730414748192,
+      "effective_mode_count_mean": 3.1007306575775146
+    },
+    "final": {
+      "step": 499,
+      "loss": 4.9140400886535645,
+      "read_loss": 1.5437331199645996,
+      "reader_objective_loss": 1.7298885583877563,
+      "write_loss": 1.4338228702545166,
+      "answer_cross_entropy": 1.7273205518722534,
+      "teacher_kl": 0.025679493322968483,
+      "success_floor_loss": 1.7503286600112915,
+      "mode_floor_loss": 0.0,
+      "exact_Z_mean": 0.03574896231293678,
+      "effective_mode_count_mean": 2.3706932067871094
+    },
+    "evaluation_history": [
+      {
+        "step": -1,
+        "read_loss": 1.9034194946289062,
+        "write_loss": 2.2138800621032715,
+        "answer_cross_entropy": 1.6305161714553833,
+        "teacher_kl": 0.000176306813955307,
+        "exact_Z_mean": 0.050352394580841064,
+        "exact_Z_min": 0.022802600637078285,
+        "sampled_Z_mean": 0.04296875,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.04296875,
+        "successful_parent_draws": 22,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.0,
+        "reference_mode_probabilities_mean": [
+          0.05866345763206482,
+          0.10265177488327026
+        ],
+        "effective_mode_count_mean": 2.5485196113586426,
+        "effective_mode_count_min": 1.5615791082382202,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.33819580078125,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 99,
+        "read_loss": 2.0348756313323975,
+        "write_loss": 1.5310814380645752,
+        "answer_cross_entropy": 1.612587571144104,
+        "teacher_kl": 0.0026389819104224443,
+        "exact_Z_mean": 0.04089768975973129,
+        "exact_Z_min": 0.03567696362733841,
+        "sampled_Z_mean": 0.03515625,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.03515625,
+        "successful_parent_draws": 18,
+        "per_query_sampled_success": [
+          0.03125,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.5,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.375,
+          0.25,
+          0.125
+        ],
+        "reference_mode_coverage": 0.75,
+        "reference_mode_probabilities_mean": [
+          0.26458269357681274,
+          0.2805613577365875
+        ],
+        "effective_mode_count_mean": 4.269850730895996,
+        "effective_mode_count_min": 3.5023491382598877,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.5586620569229126,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 199,
+        "read_loss": 1.764470100402832,
+        "write_loss": 1.3904647827148438,
+        "answer_cross_entropy": 1.6157690286636353,
+        "teacher_kl": 0.008013084530830383,
+        "exact_Z_mean": 0.04285254329442978,
+        "exact_Z_min": 0.025317594408988953,
+        "sampled_Z_mean": 0.03515625,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.03515625,
+        "successful_parent_draws": 18,
+        "per_query_sampled_success": [
+          0.03125,
+          0.03125,
+          0.03125
+        ],
+        "min_query_sampled_success": 0.03125,
+        "per_query_conditional_answer_accuracy": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.375,
+          0.25,
+          0.125
+        ],
+        "reference_mode_coverage": 0.875,
+        "reference_mode_probabilities_mean": [
+          0.5198748707771301,
+          0.26026350259780884
+        ],
+        "effective_mode_count_mean": 3.245593786239624,
+        "effective_mode_count_min": 2.4829256534576416,
+        "zero_block_rate": 0.125,
+        "mean_slot_entropy": 1.452576994895935,
+        "first_reference_greedy_block_accuracy": 0.125,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 299,
+        "read_loss": 1.830344319343567,
+        "write_loss": 1.3842036724090576,
+        "answer_cross_entropy": 1.5928481817245483,
+        "teacher_kl": 0.012058543972671032,
+        "exact_Z_mean": 0.04244407266378403,
+        "exact_Z_min": 0.033885229378938675,
+        "sampled_Z_mean": 0.0546875,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.0546875,
+        "successful_parent_draws": 28,
+        "per_query_sampled_success": [
+          0.03125,
+          0.0625,
+          0.03125
+        ],
+        "min_query_sampled_success": 0.03125,
+        "per_query_conditional_answer_accuracy": [
+          0.5,
+          1.0,
+          0.5
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.375,
+          0.25,
+          0.125
+        ],
+        "reference_mode_coverage": 0.875,
+        "reference_mode_probabilities_mean": [
+          0.3981950283050537,
+          0.45880669355392456
+        ],
+        "effective_mode_count_mean": 2.7512149810791016,
+        "effective_mode_count_min": 2.5518088340759277,
+        "zero_block_rate": 0.125,
+        "mean_slot_entropy": 1.3974274396896362,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 399,
+        "read_loss": 1.742728590965271,
+        "write_loss": 1.2764248847961426,
+        "answer_cross_entropy": 1.59627103805542,
+        "teacher_kl": 0.01786871813237667,
+        "exact_Z_mean": 0.048057008534669876,
+        "exact_Z_min": 0.026071399450302124,
+        "sampled_Z_mean": 0.04296875,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.04296875,
+        "successful_parent_draws": 22,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.375,
+          0.25,
+          0.125
+        ],
+        "reference_mode_coverage": 1.0,
+        "reference_mode_probabilities_mean": [
+          0.614403486251831,
+          0.3296685218811035
+        ],
+        "effective_mode_count_mean": 2.3537604808807373,
+        "effective_mode_count_min": 2.1510932445526123,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.3333282470703125,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 499,
+        "read_loss": 1.783967137336731,
+        "write_loss": 1.2625406980514526,
+        "answer_cross_entropy": 1.585062861442566,
+        "teacher_kl": 0.023065656423568726,
+        "exact_Z_mean": 0.05547293275594711,
+        "exact_Z_min": 0.026691867038607597,
+        "sampled_Z_mean": 0.041015625,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.041015625,
+        "successful_parent_draws": 21,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.375,
+          0.25,
+          0.125
+        ],
+        "reference_mode_coverage": 0.75,
+        "reference_mode_probabilities_mean": [
+          0.5593580007553101,
+          0.4006737768650055
+        ],
+        "effective_mode_count_mean": 2.132983446121216,
+        "effective_mode_count_min": 1.5526528358459473,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.2986661195755005,
+        "first_reference_greedy_block_accuracy": 0.125,
+        "draws": 64,
+        "readback_draws": 4
+      }
+    ]
+  },
+  "tiny-writer-full": {
+    "reader_objective": "functional",
+    "steps": 500,
+    "batch_size": 4,
+    "writer_only": true,
+    "freeze_backbone": false,
+    "backbone_lr": 0.0001,
+    "writer_lr": 0.001,
+    "reader_lr": 0.001,
+    "initial": {
+      "step": 0,
+      "loss": 4.773237705230713,
+      "read_loss": 1.8338521718978882,
+      "reader_objective_loss": 1.614963173866272,
+      "write_loss": 1.9696364402770996,
+      "answer_cross_entropy": 1.6149555444717407,
+      "teacher_kl": 7.605552673339844e-05,
+      "success_floor_loss": 1.7527337074279785,
+      "mode_floor_loss": 1.0508675575256348,
+      "exact_Z_mean": 0.04914730414748192,
+      "effective_mode_count_mean": 3.1007306575775146
+    },
+    "final": {
+      "step": 499,
+      "loss": 3.3126168251037598,
+      "read_loss": 1.8588379621505737,
+      "reader_objective_loss": 1.6064612865447998,
+      "write_loss": 1.461138129234314,
+      "answer_cross_entropy": 1.6063419580459595,
+      "teacher_kl": 0.0011937692761421204,
+      "success_floor_loss": 1.8514788150787354,
+      "mode_floor_loss": 0.0,
+      "exact_Z_mean": 0.03257345035672188,
+      "effective_mode_count_mean": 2.653716564178467
+    },
+    "evaluation_history": [
+      {
+        "step": -1,
+        "read_loss": 1.9034194946289062,
+        "write_loss": 2.2138800621032715,
+        "answer_cross_entropy": 1.6305161714553833,
+        "teacher_kl": 0.000176306813955307,
+        "exact_Z_mean": 0.050352394580841064,
+        "exact_Z_min": 0.022802600637078285,
+        "sampled_Z_mean": 0.04296875,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.04296875,
+        "successful_parent_draws": 22,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.0,
+        "reference_mode_probabilities_mean": [
+          0.05866345763206482,
+          0.10265177488327026
+        ],
+        "effective_mode_count_mean": 2.5485196113586426,
+        "effective_mode_count_min": 1.5615791082382202,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.33819580078125,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 99,
+        "read_loss": 1.9024510383605957,
+        "write_loss": 1.532331943511963,
+        "answer_cross_entropy": 1.6461586952209473,
+        "teacher_kl": 0.0002854143676813692,
+        "exact_Z_mean": 0.041006673127412796,
+        "exact_Z_min": 0.03722801432013512,
+        "sampled_Z_mean": 0.0390625,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.0390625,
+        "successful_parent_draws": 20,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.0
+        ],
+        "reference_mode_coverage": 0.75,
+        "reference_mode_probabilities_mean": [
+          0.25684016942977905,
+          0.26937294006347656
+        ],
+        "effective_mode_count_mean": 4.4743218421936035,
+        "effective_mode_count_min": 3.934401750564575,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.576945185661316,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 199,
+        "read_loss": 1.8707423210144043,
+        "write_loss": 1.405716896057129,
+        "answer_cross_entropy": 1.646632194519043,
+        "teacher_kl": 0.0006947268848307431,
+        "exact_Z_mean": 0.04374773055315018,
+        "exact_Z_min": 0.028267813846468925,
+        "sampled_Z_mean": 0.03515625,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.03515625,
+        "successful_parent_draws": 18,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.0,
+          0.0
+        ],
+        "reference_mode_coverage": 0.75,
+        "reference_mode_probabilities_mean": [
+          0.46979954838752747,
+          0.2616528868675232
+        ],
+        "effective_mode_count_mean": 3.4310829639434814,
+        "effective_mode_count_min": 2.7337279319763184,
+        "zero_block_rate": 0.125,
+        "mean_slot_entropy": 1.478375792503357,
+        "first_reference_greedy_block_accuracy": 0.125,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 299,
+        "read_loss": 1.8955893516540527,
+        "write_loss": 1.4103970527648926,
+        "answer_cross_entropy": 1.6461018323898315,
+        "teacher_kl": 0.0008181768353097141,
+        "exact_Z_mean": 0.04122154787182808,
+        "exact_Z_min": 0.029077598825097084,
+        "sampled_Z_mean": 0.0390625,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.0390625,
+        "successful_parent_draws": 20,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.0,
+          0.0
+        ],
+        "reference_mode_coverage": 0.875,
+        "reference_mode_probabilities_mean": [
+          0.3833450973033905,
+          0.4104602038860321
+        ],
+        "effective_mode_count_mean": 3.1347734928131104,
+        "effective_mode_count_min": 2.653662919998169,
+        "zero_block_rate": 0.125,
+        "mean_slot_entropy": 1.4291601181030273,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 399,
+        "read_loss": 1.8757344484329224,
+        "write_loss": 1.288678526878357,
+        "answer_cross_entropy": 1.6415071487426758,
+        "teacher_kl": 0.0010015293955802917,
+        "exact_Z_mean": 0.04784098267555237,
+        "exact_Z_min": 0.02624894306063652,
+        "sampled_Z_mean": 0.044921875,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.044921875,
+        "successful_parent_draws": 23,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.0,
+          0.0,
+          0.125
+        ],
+        "reference_mode_coverage": 1.0,
+        "reference_mode_probabilities_mean": [
+          0.6237239241600037,
+          0.30385011434555054
+        ],
+        "effective_mode_count_mean": 2.402028799057007,
+        "effective_mode_count_min": 2.1910057067871094,
+        "zero_block_rate": 0.125,
+        "mean_slot_entropy": 1.3542226552963257,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 499,
+        "read_loss": 1.8750529289245605,
+        "write_loss": 1.2948037385940552,
+        "answer_cross_entropy": 1.6478413343429565,
+        "teacher_kl": 0.0009183622896671295,
+        "exact_Z_mean": 0.05339620262384415,
+        "exact_Z_min": 0.02185993269085884,
+        "sampled_Z_mean": 0.0546875,
+        "sampled_Z_min": 0.015625,
+        "successful_draw_fraction": 0.0546875,
+        "successful_parent_draws": 28,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "reference_mode_coverage": 0.875,
+        "reference_mode_probabilities_mean": [
+          0.6542431116104126,
+          0.2878102660179138
+        ],
+        "effective_mode_count_mean": 2.2055585384368896,
+        "effective_mode_count_min": 1.4378856420516968,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.277772307395935,
+        "first_reference_greedy_block_accuracy": 0.125,
+        "draws": 64,
+        "readback_draws": 4
+      }
+    ]
+  },
+  "tiny-writer-frozen": {
+    "reader_objective": "functional",
+    "steps": 500,
+    "batch_size": 4,
+    "writer_only": true,
+    "freeze_backbone": true,
+    "backbone_lr": 1e-06,
+    "writer_lr": 0.001,
+    "reader_lr": 0.001,
+    "initial": {
+      "step": 0,
+      "loss": 4.773237705230713,
+      "read_loss": 1.8338521718978882,
+      "reader_objective_loss": 1.614963173866272,
+      "write_loss": 1.9696364402770996,
+      "answer_cross_entropy": 1.6149555444717407,
+      "teacher_kl": 7.605552673339844e-05,
+      "success_floor_loss": 1.7527337074279785,
+      "mode_floor_loss": 1.0508675575256348,
+      "exact_Z_mean": 0.04914730414748192,
+      "effective_mode_count_mean": 3.1007306575775146
+    },
+    "final": {
+      "step": 499,
+      "loss": 3.202765941619873,
+      "read_loss": 1.8417243957519531,
+      "reader_objective_loss": 1.6122921705245972,
+      "write_loss": 1.596057415008545,
+      "answer_cross_entropy": 1.6122785806655884,
+      "teacher_kl": 0.0001355012209387496,
+      "success_floor_loss": 1.6067086458206177,
+      "mode_floor_loss": 0.0,
+      "exact_Z_mean": 0.04011397063732147,
+      "effective_mode_count_mean": 4.876341819763184
+    },
+    "evaluation_history": [
+      {
+        "step": -1,
+        "read_loss": 1.9034194946289062,
+        "write_loss": 2.2138800621032715,
+        "answer_cross_entropy": 1.6305161714553833,
+        "teacher_kl": 0.000176306813955307,
+        "exact_Z_mean": 0.050352394580841064,
+        "exact_Z_min": 0.022802600637078285,
+        "sampled_Z_mean": 0.04296875,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.04296875,
+        "successful_parent_draws": 22,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.0,
+        "reference_mode_probabilities_mean": [
+          0.05866345763206482,
+          0.10265177488327026
+        ],
+        "effective_mode_count_mean": 2.5485196113586426,
+        "effective_mode_count_min": 1.5615791082382202,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.33819580078125,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 99,
+        "read_loss": 1.9034194946289062,
+        "write_loss": 1.667919635772705,
+        "answer_cross_entropy": 1.6305161714553833,
+        "teacher_kl": 0.000176306813955307,
+        "exact_Z_mean": 0.04009045287966728,
+        "exact_Z_min": 0.03980593755841255,
+        "sampled_Z_mean": 0.041015625,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.041015625,
+        "successful_parent_draws": 21,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.625,
+        "reference_mode_probabilities_mean": [
+          0.17325545847415924,
+          0.1618891805410385
+        ],
+        "effective_mode_count_mean": 4.903604507446289,
+        "effective_mode_count_min": 4.862522125244141,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.6036351919174194,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 199,
+        "read_loss": 1.9034194946289062,
+        "write_loss": 1.5790941715240479,
+        "answer_cross_entropy": 1.6305161714553833,
+        "teacher_kl": 0.000176306813955307,
+        "exact_Z_mean": 0.04022723436355591,
+        "exact_Z_min": 0.03966641053557396,
+        "sampled_Z_mean": 0.0390625,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.0390625,
+        "successful_parent_draws": 20,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.03125
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.75,
+        "reference_mode_probabilities_mean": [
+          0.24777469038963318,
+          0.1905779391527176
+        ],
+        "effective_mode_count_mean": 4.8727006912231445,
+        "effective_mode_count_min": 4.735334873199463,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.6027981042861938,
+        "first_reference_greedy_block_accuracy": 0.125,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 299,
+        "read_loss": 1.9034194946289062,
+        "write_loss": 1.639804482460022,
+        "answer_cross_entropy": 1.6305161714553833,
+        "teacher_kl": 0.000176306813955307,
+        "exact_Z_mean": 0.040149886161088943,
+        "exact_Z_min": 0.03915414959192276,
+        "sampled_Z_mean": 0.046875,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.046875,
+        "successful_parent_draws": 24,
+        "per_query_sampled_success": [
+          0.03125,
+          0.03125,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.25,
+          0.25,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.75,
+        "reference_mode_probabilities_mean": [
+          0.17003510892391205,
+          0.21273405849933624
+        ],
+        "effective_mode_count_mean": 4.837254047393799,
+        "effective_mode_count_min": 4.71746301651001,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.5994633436203003,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 399,
+        "read_loss": 1.9034194946289062,
+        "write_loss": 1.6129662990570068,
+        "answer_cross_entropy": 1.6305161714553833,
+        "teacher_kl": 0.000176306813955307,
+        "exact_Z_mean": 0.03990954905748367,
+        "exact_Z_min": 0.03938674554228783,
+        "sampled_Z_mean": 0.044921875,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.044921875,
+        "successful_parent_draws": 23,
+        "per_query_sampled_success": [
+          0.03125,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 0.75,
+        "reference_mode_probabilities_mean": [
+          0.20218735933303833,
+          0.20161223411560059
+        ],
+        "effective_mode_count_mean": 4.912111282348633,
+        "effective_mode_count_min": 4.779156684875488,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.6025571823120117,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      },
+      {
+        "step": 499,
+        "read_loss": 1.9034194946289062,
+        "write_loss": 1.5522483587265015,
+        "answer_cross_entropy": 1.6305161714553833,
+        "teacher_kl": 0.000176306813955307,
+        "exact_Z_mean": 0.040321461856365204,
+        "exact_Z_min": 0.03918370604515076,
+        "sampled_Z_mean": 0.025390625,
+        "sampled_Z_min": 0.0,
+        "successful_draw_fraction": 0.025390625,
+        "successful_parent_draws": 13,
+        "per_query_sampled_success": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "min_query_sampled_success": 0.0,
+        "per_query_conditional_answer_accuracy": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "per_query_teacher_forced_answer_accuracy": [
+          0.125,
+          0.125,
+          0.125
+        ],
+        "reference_mode_coverage": 1.0,
+        "reference_mode_probabilities_mean": [
+          0.2504437565803528,
+          0.22807446122169495
+        ],
+        "effective_mode_count_mean": 4.810459613800049,
+        "effective_mode_count_min": 4.570390701293945,
+        "zero_block_rate": 0.0,
+        "mean_slot_entropy": 1.5988935232162476,
+        "first_reference_greedy_block_accuracy": 0.0,
+        "draws": 64,
+        "readback_draws": 4
+      }
+    ]
+  }
+}

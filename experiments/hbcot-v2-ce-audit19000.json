@@ -1,0 +1,52 @@
+{
+  "checkpoint": "/jfs/liuhanzuo/cot-research/hbcot-v2-writer-ce50",
+  "format_version": 2,
+  "reader_objective": "functional",
+  "training_seed": 101,
+  "base_seed": 19000,
+  "eval_batch_size": 8,
+  "training_seed_range": [
+    100000,
+    100200
+  ],
+  "train_eval_overlap_count": 0,
+  "passes_initialization_gate": false,
+  "read_loss": 0.6768689155578613,
+  "write_loss": 1.5802055597305298,
+  "answer_cross_entropy": 7.018700122833252,
+  "teacher_kl": 0.08574285358190536,
+  "exact_Z_mean": 0.04097013175487518,
+  "exact_Z_min": 0.037584852427244186,
+  "sampled_Z_mean": 0.033203125,
+  "sampled_Z_min": 0.0,
+  "successful_draw_fraction": 0.033203125,
+  "successful_parent_draws": 17,
+  "per_query_sampled_success": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "min_query_sampled_success": 0.0,
+  "per_query_conditional_answer_accuracy": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "per_query_teacher_forced_answer_accuracy": [
+    0.25,
+    0.0,
+    0.25
+  ],
+  "reference_mode_coverage": 0.875,
+  "reference_mode_probabilities_mean": [
+    0.22961550951004028,
+    0.22360831499099731
+  ],
+  "effective_mode_count_mean": 4.695230960845947,
+  "effective_mode_count_min": 4.310789585113525,
+  "zero_block_rate": 0.25,
+  "mean_slot_entropy": 1.5919177532196045,
+  "first_reference_greedy_block_accuracy": 0.25,
+  "draws": 64,
+  "readback_draws": 4
+}

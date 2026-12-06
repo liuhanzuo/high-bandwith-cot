@@ -1,0 +1,52 @@
+{
+  "checkpoint": "/jfs/liuhanzuo/cot-research/hbcot-v2-writer-smoke",
+  "format_version": 2,
+  "reader_objective": "functional",
+  "training_seed": 101,
+  "base_seed": 9000,
+  "eval_batch_size": 2,
+  "training_seed_range": [
+    100000,
+    100010
+  ],
+  "train_eval_overlap_count": 0,
+  "passes_initialization_gate": false,
+  "read_loss": 0.5814611315727234,
+  "write_loss": 126.10970306396484,
+  "answer_cross_entropy": 1.9428682327270508,
+  "teacher_kl": 0.004345349036157131,
+  "exact_Z_mean": 8.127531093083939e-44,
+  "exact_Z_min": 0.0,
+  "sampled_Z_mean": 0.0,
+  "sampled_Z_min": 0.0,
+  "successful_draw_fraction": 0.0,
+  "successful_parent_draws": 0,
+  "per_query_sampled_success": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "min_query_sampled_success": 0.0,
+  "per_query_conditional_answer_accuracy": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "per_query_teacher_forced_answer_accuracy": [
+    0.5,
+    1.0,
+    0.0
+  ],
+  "reference_mode_coverage": 0.0,
+  "reference_mode_probabilities_mean": [
+    0.0,
+    0.5
+  ],
+  "effective_mode_count_mean": 1.0,
+  "effective_mode_count_min": 1.0,
+  "zero_block_rate": 0.0,
+  "mean_slot_entropy": 0.017901048064231873,
+  "first_reference_greedy_block_accuracy": 0.0,
+  "draws": 16,
+  "readback_draws": 2
+}

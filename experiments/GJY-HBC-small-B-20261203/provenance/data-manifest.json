@@ -1,0 +1,21 @@
+{
+  "model_revision": "aafeb0fc6f22cbf0eaeed126eff8be45b0360a35",
+  "sft_examples": 20000,
+  "gsm8k_examples": 7273,
+  "metamath_examples": 12727,
+  "dev_examples": 200,
+  "test_examples": 1319,
+  "rl_examples": 7273,
+  "seed": 0,
+  "max_sequence": 1536,
+  "data_origin": "GSM8K human solutions plus public MetaMathQA reference responses",
+  "heldout_rule": "200 SHA256-ranked GSM8K questions excluded before SFT; MetaMath parent/query dedup",
+  "paraphrase_rule": "Distinct MetaMath queries from one training parent stay in SFT together",
+  "hashes": {
+    "sft.jsonl": "ac7c1c41b7dd0166cbe4c20daf277935e8af37d1c1d86c36a562402982445459",
+    "dev.jsonl": "70c7865d239ef176dadddf8542872f14eee962ced9fb4635f2a86d82ea0ff16f",
+    "test.jsonl": "6714ec4cc3e30237b38e472192e0de4c1cb075ba28b98e0d44332864bd56900e",
+    "rl.jsonl": "ef06ad5ef4d9229f485a793388b4cc318df28124b645ef9763f76a56a817a98f",
+    "removed.jsonl": "8f2913c4b6f238984102559ac203e40cc0d62f4ea25d975625189c1606a04369"
+  }
+}

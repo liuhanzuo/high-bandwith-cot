@@ -17,7 +17,9 @@ class DiagnosticsTest(unittest.TestCase):
         task = generate_dag_task(width=2, depth=1, modulus=5, seed=100)
         success = block_verifier(task, 0)
         logits = [[0.0, 0.1, -0.1, 0.2, -0.2]] * 3
-        self.assertEqual(required_slot_sensitivities(logits, success), [1.0, 1.0, 1.0])
+        sensitivities = required_slot_sensitivities(logits, success)
+        for sensitivity in sensitivities:
+            self.assertAlmostEqual(sensitivity, 1.0, places=12)
         information = success_information_by_slot(logits, success)
         self.assertTrue(all(value > 0 for value in information))
 

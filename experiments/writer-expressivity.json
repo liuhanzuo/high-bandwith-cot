@@ -1,0 +1,25 @@
+{
+  "seed": 13,
+  "steps": 500,
+  "learning_rate": 0.05,
+  "shared": {
+    "initial": {
+      "loss": 1.6228511333465576,
+      "block_accuracy": 0.0
+    },
+    "final": {
+      "loss": 1.0879215002059937,
+      "block_accuracy": 0.0
+    }
+  },
+  "independent": {
+    "initial": {
+      "loss": 1.6266812086105347,
+      "block_accuracy": 0.0
+    },
+    "final": {
+      "loss": 0.0017266905633732677,
+      "block_accuracy": 1.0
+    }
+  }
+}

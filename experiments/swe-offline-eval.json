@@ -1,0 +1,73 @@
+{
+  "args": {
+    "model": "/jfs/hf/Qwen/Qwen3.8-27B",
+    "checkpoints": [
+      "/jfs/liuhanzuo/cot-research/gsm8k/blocks-27b-big2-mtp-std-k2",
+      "/jfs/liuhanzuo/cot-research/gsm8k/blocks-27b-big2-mtp-std-k3",
+      "/jfs/liuhanzuo/cot-research/gsm8k/blocks-27b-big2-mtp-std-k4"
+    ],
+    "swe_instances": 40,
+    "turns_per_instance": 4,
+    "max_context": 12000,
+    "max_completion": 1024,
+    "gsm_samples": 100,
+    "seed": 0,
+    "output": "/jfs/liuhanzuo/cot-research/gsm8k-27b/swe-offline-eval.json"
+  },
+  "base": {
+    "swe": {
+      "ar": 0.8355151701832743,
+      "mtp1": 0.8085106382978723,
+      "mtp2": 0.7568352567578034,
+      "mtp3": 0.6986056627956655
+    },
+    "gsm8k": {
+      "ar": 0.9978537596210776,
+      "mtp1": 0.9655999604312988,
+      "mtp2": 0.9218316144387148,
+      "mtp3": 0.8617407296948006
+    }
+  },
+  "compressed": {
+    "blocks-27b-big2-mtp-std-k2": {
+      "k": 2,
+      "swe": {
+        "slot0": 0.6435270602706027,
+        "slot1": 0.6475624807158284
+      },
+      "gsm8k": {
+        "slot0": 0.9616218346635137,
+        "slot1": 0.955973910465461
+      }
+    },
+    "blocks-27b-big2-mtp-std-k3": {
+      "k": 3,
+      "swe": {
+        "slot0": 0.5263703362505757,
+        "slot1": 0.5594825594825594,
+        "slot2": 0.547045191193511
+      },
+      "gsm8k": {
+        "slot0": 0.950686549534918,
+        "slot1": 0.9501924215512138,
+        "slot2": 0.9403472325270812
+      }
+    },
+    "blocks-27b-big2-mtp-std-k4": {
+      "k": 4,
+      "swe": {
+        "slot0": 0.4233185230580665,
+        "slot1": 0.48606620477290224,
+        "slot2": 0.469372010492208,
+        "slot3": 0.44659143607976504
+      },
+      "gsm8k": {
+        "slot0": 0.9407429245283019,
+        "slot1": 0.936914736323312,
+        "slot2": 0.9328196008693934,
+        "slot3": 0.9248984444664619
+      }
+    }
+  },
+  "elapsed_seconds": 451.89414256002055
+}

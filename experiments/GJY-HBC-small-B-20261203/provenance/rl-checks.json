@@ -1,0 +1,68 @@
+{
+  "passed": true,
+  "groups": [
+    {
+      "group": "A",
+      "k": 1,
+      "mode": "expanded",
+      "sft_decoder": true,
+      "sampled_replay": true,
+      "eos_mask": true,
+      "microbatch_loss_and_gradients": true
+    },
+    {
+      "group": "B",
+      "k": 2,
+      "mode": "compressed",
+      "sft_decoder": true,
+      "sampled_replay": true,
+      "eos_mask": true,
+      "microbatch_loss_and_gradients": true
+    },
+    {
+      "group": "C",
+      "k": 2,
+      "mode": "expanded",
+      "sft_decoder": true,
+      "sampled_replay": true,
+      "eos_mask": true,
+      "microbatch_loss_and_gradients": true
+    },
+    {
+      "group": "D",
+      "k": 2,
+      "mode": "compressed",
+      "sft_decoder": true,
+      "sampled_replay": true,
+      "eos_mask": true,
+      "microbatch_loss_and_gradients": true
+    },
+    {
+      "group": "E",
+      "k": 4,
+      "mode": "expanded",
+      "sft_decoder": true,
+      "sampled_replay": true,
+      "eos_mask": true,
+      "microbatch_loss_and_gradients": true
+    },
+    {
+      "group": "F",
+      "k": 4,
+      "mode": "compressed",
+      "sft_decoder": true,
+      "sampled_replay": true,
+      "eos_mask": true,
+      "microbatch_loss_and_gradients": true
+    },
+    {
+      "group": "G",
+      "k": 4,
+      "mode": "compressed",
+      "sft_decoder": true,
+      "sampled_replay": true,
+      "eos_mask": true,
+      "microbatch_loss_and_gradients": true
+    }
+  ]
+}

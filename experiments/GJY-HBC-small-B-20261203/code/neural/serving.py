@@ -1,0 +1,539 @@
+"""Serving engine for agent workloads on Qwen3.5-family hybrid models (Gated DeltaNet + full attention):
+continuous batching + a per-session prompt-prefix cache, for every decoding mode of this project.
+
+Modes (decoding is token-for-token the same algorithm as the offline functions in ``neural/mtp.py``):
+  chain, k=1   plain autoregressive decoding (== ``mtp_chain_generate(k=1)``)
+  chain, k>1   backbone token + k-1 chained MTP tokens per step, fed back as k positions, no verification
+               (== ``mtp_chain_generate``)
+  compressed   trained K-block model: k tokens per step from one backbone position; the reader compresses the
+               block into ONE input position (== ``mtp_block_generate``)
+
+Continuous batching: rows join after their own (batch-1, chunked) prefill and leave as soon as they finish, so a long
+generation never holds the others. Rows of different lengths share one left-padded KV cache (2-D attention mask);
+linear-attention states are per row and need no padding.
+
+Prefix cache: an agent re-sends the whole history every call, and the new prompt extends the previous prompt. Per
+session we keep a snapshot taken right after the prompt prefill (before decoding): backbone cache over the prompt
+[0, P), MTP depth-d cache over [0, P-d) (its last d positions read sampled slots, so they are dropped) and, for
+each depth d, the depth d-1 state at position P-d (the one position the next prefill cannot recompute). The next
+call then prefills only the new suffix. Recurrent states cannot be rolled back, so a prompt that does not extend
+the snapshot exactly falls back to a full prefill (counted as a miss).
+
+forward_steps per request = number of blocks emitted (backbone forwards that produced tokens, prefill included).
+"""
+import copy
+import queue
+import time
+from collections import deque
+from dataclasses import dataclass, field
+
+import torch
+from transformers import DynamicCache
+from transformers.cache_utils import LinearAttentionCacheLayerMixin
+
+from .mtp import _choose, _head
+
+_FLAGS = ("is_conv_states_initialized", "is_recurrent_states_initialized", "has_previous_state", "conv_kernel_size")
+
+# cuDNN SDPA (picked by default with torch 2.14 on B300) returns wrong values -- sometimes NaN -- for multi-token
+# queries that continue from a KV cache with an explicit mask (found 2026-12-02: continued prefill of a real agent
+# prompt, logit error up to 28 / NaN, which crashed the first full SWE runs with a device-side assert in sampling).
+# The efficient and math kernels are correct there; square prefill, q=1 and q=2 decode were within bf16 noise.
+# Every process that uses this engine (block_server, distill_chat) therefore runs without cuDNN attention.
+torch.backends.cuda.enable_cudnn_sdp(False)
+
+
+def _install_packed_gqa_sdpa(max_packed_query=64):
+    """GQA without repeat_kv for short multi-token queries.
+
+    transformers' sdpa path packs the query onto the KV heads only for q_len == 1; with a mask and 1 < q_len it
+    calls repeat_kv, which copies the whole KV cache num_key_value_groups times in every full-attention layer at
+    every step (27B: 6x). That made MTP K=2 decoding (q_len = 2) ~5x slower per step than AR on long agent contexts
+    (found 2026-12-03). Here a (B, H, q, D) query becomes (B, KV, n_rep*q, D) -- rows ordered (group, position), the
+    same head order as repeat_kv -- and the (B, 1, q, L) mask is tiled n_rep times along the query axis.
+    """
+    import torch.nn.functional as F
+    from transformers.integrations import sdpa_attention
+    from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
+
+    original = sdpa_attention.sdpa_attention_forward
+
+    def forward(module, query, key, value, attention_mask, dropout=0.0, scaling=None, is_causal=None, **kwargs):
+        n_rep = getattr(module, "num_key_value_groups", 1)
+        bsz, heads, q_len, dim = query.shape
+        if (n_rep > 1 and 1 < q_len <= max_packed_query and attention_mask is not None
+                and attention_mask.dim() == 4 and attention_mask.shape[1] == 1 and key.shape[1] * n_rep == heads
+                and not kwargs.get("output_attentions") and kwargs.get("position_bias") is None):
+            packed = query.reshape(bsz, heads // n_rep, n_rep * q_len, dim)
+            mask = attention_mask.repeat(1, 1, n_rep, 1)
+            out = F.scaled_dot_product_attention(packed, key, value, attn_mask=mask, dropout_p=0.0, scale=scaling)
+            return out.reshape(bsz, heads, q_len, dim).transpose(1, 2).contiguous(), None
+        return original(module, query, key, value, attention_mask, dropout=dropout, scaling=scaling,
+                        is_causal=is_causal, **kwargs)
+
+    ALL_ATTENTION_FUNCTIONS["sdpa"] = forward
+    sdpa_attention.sdpa_attention_forward = forward
+    return original
+
+
+_ORIGINAL_SDPA = _install_packed_gqa_sdpa()
+
+
+def _install_short_query_recurrent(max_tokens=4):
+    """Route short multi-token continuations of the Gated DeltaNet layers through the decode kernels.
+
+    transformers uses the fused per-step conv update and the recurrent delta rule only for seq_len == 1; a 2-token
+    MTP step falls into the chunked prefill kernels (padded to 64-token chunks) in all 48 linear-attention layers of
+    the 27B model. Both decode functions handle seq_len > 1 (the conv update concatenates the state, the recurrent
+    rule loops over time), so with a cached state, seq_len <= max_tokens now takes that path. Mathematically the
+    same computation; returns False (and leaves transformers untouched) if the source does not match.
+    """
+    import inspect
+    import textwrap
+    import warnings
+    from transformers.models.qwen3_5 import modeling_qwen3_5 as module
+
+    cls = module.Qwen3_5GatedDeltaNet
+    source = textwrap.dedent(inspect.getsource(cls.forward))
+    conv = "if conv_state is not None and seq_len == 1 and not cache.is_recording_past(self.layer_idx):"
+    recurrent = "if recurrent_state is not None and seq_len == 1:"
+    if source.count(conv) != 1 or source.count(recurrent) != 1:
+        warnings.warn("Qwen3_5GatedDeltaNet.forward changed; short-query recurrent path not installed")
+        return False
+    source = source.replace(conv, conv.replace("seq_len == 1", f"seq_len <= {max_tokens}"))
+    source = source.replace(recurrent, recurrent.replace("seq_len == 1", f"seq_len <= {max_tokens}"))
+    namespace = {}
+    exec(compile(source, module.__file__, "exec"), module.__dict__, namespace)
+    cls._original_forward = cls.forward
+    cls.forward = namespace["forward"]
+    return True
+
+
+SHORT_QUERY_RECURRENT = _install_short_query_recurrent()
+
+
+def _install_contiguous_kv_update():
+    """For q_len > 1 the new key/value states reach DynamicLayer.update as a transposed, non-contiguous view
+    ([B, KV, q, D] from [B, q, KV, D]); torch.cat then copies the WHOLE cached KV with its slow generic kernel.
+    That was most of the remaining MTP K=2 step cost on 27B (cat 167 ms vs 24 ms per step for AR; 2026-12-03).
+    Making the few new rows contiguous first keeps cat on the fast path (q_len == 1 views are already contiguous)."""
+    from transformers.cache_utils import DynamicLayer
+
+    original = DynamicLayer.update
+
+    def update(self, key_states, value_states, *args, **kwargs):
+        return original(self, key_states.contiguous(), value_states.contiguous(), *args, **kwargs)
+
+    DynamicLayer.update = update
+    return original
+
+
+_ORIGINAL_KV_UPDATE = _install_contiguous_kv_update()
+
+
+def _pad_left(t, n):
+    if n == 0:
+        return t
+    return torch.cat([t.new_zeros(t.shape[0], t.shape[1], n, t.shape[3]), t], dim=2)
+
+
+def stack_caches(parts):
+    """parts: [(cache, seq_len)], each cache with batch B_i and full-attention length seq_len. Returns a new cache
+    with batch sum(B_i), KV left-padded to the max length. Always allocates new tensors (inputs stay valid)."""
+    lmax = max(length for _, length in parts)
+    base = parts[0][0]
+    out = copy.copy(base)
+    out.layers = []
+    for i, layer in enumerate(base.layers):
+        group = [cache.layers[i] for cache, _ in parts]
+        new = copy.copy(layer)
+        if isinstance(layer, LinearAttentionCacheLayerMixin):
+            new.conv_states = {s: (torch.cat([g.conv_states[s] for g in group]) if layer.is_conv_states_initialized[s]
+                                   else None) for s in layer.conv_states}
+            new.recurrent_states = {s: (torch.cat([g.recurrent_states[s] for g in group])
+                                        if layer.is_recurrent_states_initialized[s] else None)
+                                    for s in layer.recurrent_states}
+            for attr in _FLAGS:
+                setattr(new, attr, dict(getattr(layer, attr)))
+        else:
+            new.keys = torch.cat([_pad_left(g.keys, lmax - length) for g, (_, length) in zip(group, parts)])
+            new.values = torch.cat([_pad_left(g.values, lmax - length) for g, (_, length) in zip(group, parts)])
+        out.layers.append(new)
+    return out
+
+
+def select_rows(cache, index, trim=0):
+    """Keep batch rows ``index`` (LongTensor) and drop the first ``trim`` (all-padding) KV columns, in place."""
+    for layer in cache.layers:
+        if isinstance(layer, LinearAttentionCacheLayerMixin):
+            for s in layer.conv_states:
+                if layer.is_conv_states_initialized[s]:
+                    layer.conv_states[s] = layer.conv_states[s][index]
+                if layer.is_recurrent_states_initialized[s]:
+                    layer.recurrent_states[s] = layer.recurrent_states[s][index]
+        else:
+            layer.keys = layer.keys[index, :, trim:]
+            layer.values = layer.values[index, :, trim:]
+
+
+def _crop(cache, length):
+    for layer in cache.layers:
+        if not isinstance(layer, LinearAttentionCacheLayerMixin):
+            layer.keys = layer.keys[:, :, :length]
+            layer.values = layer.values[:, :, :length]
+
+
+def _cache_bytes(caches):
+    total = 0
+    for cache in caches:
+        for layer in cache.layers:
+            if isinstance(layer, LinearAttentionCacheLayerMixin):
+                tensors = list(layer.conv_states.values()) + list(layer.recurrent_states.values())
+            else:
+                tensors = [layer.keys, layer.values]
+            total += sum(t.numel() * t.element_size() for t in tensors if t is not None)
+    return total
+
+
+@dataclass
+class Session:
+    ids: list
+    caches: list
+    bounds: list
+    nbytes: int
+    last_used: float
+
+
+@dataclass
+class Row:
+    item: dict
+    plen: int
+    last: int
+    tokens: list = field(default_factory=list)
+    steps: int = 0
+    finished: bool = False
+    started: float = 0.0
+
+
+class Engine:
+    def __init__(self, backbone, mode, k, eos_id, mtp=None, reader=None, max_new_tokens=8192, temperature=0.7,
+                 top_k=20, top_p=0.8, seed=0, max_batch=24, token_budget=1_200_000, prefill_chunk=8192,
+                 session_budget_bytes=80 * 2**30, device="cuda", on_done=None):
+        assert mode in ("chain", "compressed")
+        assert k == 1 or mtp is not None, "k > 1 needs the MTP head"
+        assert mode == "chain" or reader is not None
+        self.backbone, self.mode, self.k, self.eos = backbone, mode, k, eos_id
+        self.mtp, self.reader = mtp, reader
+        self.depths = k - 1
+        self.max_new_tokens, self.temperature, self.top_k, self.top_p = max_new_tokens, temperature, top_k, top_p
+        self.generator = torch.Generator(device=device).manual_seed(seed)
+        self.max_batch, self.token_budget, self.chunk = max_batch, token_budget, prefill_chunk
+        self.session_budget_bytes = session_budget_bytes
+        self.device = device
+        self.on_done = on_done or (lambda row, result: None)
+        self.inbox = queue.Queue()
+        self.sessions = {}
+        self.rows, self.caches, self.mask, self.block = [], None, None, None
+        self.row_ok = None          # per-row flag: all logits of the last step were finite
+        self._ok = None
+        self.fatal = None           # set on an unrecoverable CUDA error; the server then refuses requests
+        self.stats = {"requests": 0, "generated_tokens": 0, "forward_steps": 0, "prompt_tokens": 0,
+                      "prefill_tokens": 0, "prefix_hits": 0, "prefix_misses": 0, "evictions": 0, "engine_steps": 0,
+                      "max_rows": 0, "oom_recoveries": 0, "errors": 0, "nonfinite_rows": 0}
+
+    # ------------------------------------------------------------------ helpers
+    def _choose(self, logits):
+        """Sample; rows with non-finite logits are sampled from zeros (never a device assert) and flagged."""
+        logits = logits.float()
+        finite = torch.isfinite(logits).all(-1)
+        self._ok = finite if self._ok is None else self._ok & finite
+        logits = torch.where(finite[..., None], logits, torch.zeros_like(logits))
+        return _choose(logits, self.temperature, self.generator, self.top_k, self.top_p)
+
+    def _new_caches(self):
+        caches = [DynamicCache(config=self.backbone.config)]
+        caches += [DynamicCache(config=self.mtp.config) for _ in range(self.depths)]
+        return caches
+
+    def _evict(self, keep=()):
+        total = sum(s.nbytes for s in self.sessions.values())
+        for sid, sess in sorted(self.sessions.items(), key=lambda kv: kv[1].last_used):
+            if total <= self.session_budget_bytes:
+                break
+            if sid in keep:
+                continue
+            total -= sess.nbytes
+            del self.sessions[sid]
+            self.stats["evictions"] += 1
+
+    # ------------------------------------------------------------------ prefill (batch 1, chunked, prefix-cached)
+    @torch.no_grad()
+    def _prefill(self, sid, ids):
+        dev, chunk, depths = self.device, self.chunk, self.depths
+        sess = self.sessions.pop(sid, None) if sid else None
+        p = 0
+        if (sess is not None and depths < len(sess.ids) < len(ids) and ids[:len(sess.ids)] == sess.ids):
+            p, caches, bounds = len(sess.ids), sess.caches, sess.bounds
+            self.stats["prefix_hits"] += 1
+        else:
+            if sess is not None:
+                self.stats["prefix_misses"] += 1
+            caches, bounds = self._new_caches(), None
+        length = len(ids)
+        self.stats["prefill_tokens"] += length - p
+        t = torch.tensor([ids], device=dev)
+        hidden = []
+        for a in range(p, length, chunk):
+            b = min(length, a + chunk)
+            pos = torch.arange(a, b, device=dev)[None]
+            hidden.append(self.backbone.model(input_ids=t[:, a:b], position_ids=pos, cache=caches[0],
+                                              use_cache=True).last_hidden_state)
+        state = torch.cat(hidden, 1) if len(hidden) > 1 else hidden[0]       # s_0 over [p, length)
+        start_prev = p
+        slots = [self._choose(self.backbone.lm_head(state[:, -1]))]
+        new_bounds = []
+        for d in range(1, depths + 1):
+            new_bounds.append(state[:, length - d - start_prev].clone())      # s_{d-1} at length-d (next call)
+            start = p - d if p else 0
+            state_in = torch.cat([bounds[d - 1][:, None], state], 1) if p else state     # s_{d-1} over [start, L)
+            tokens = torch.cat([t[:, start + d:], torch.stack(slots[:d], 1)], 1)       # token_{pos+d}
+            outs = []
+            for a in range(start, length, chunk):
+                b = min(length, a + chunk)
+                pos = torch.arange(a, b, device=dev)[None]
+                outs.append(self.mtp(state_in[:, a - start:b - start], tokens[:, a - start:b - start], pos,
+                                     cache=caches[d]))
+            state = torch.cat(outs, 1) if len(outs) > 1 else outs[0]
+            start_prev = start
+            slots.append(self._choose(_head(self.mtp, state[:, -1])))
+        return caches, torch.stack(slots, 1), new_bounds
+
+    def _snapshot(self, sid, ids, caches, bounds):
+        if not sid:
+            return
+        for d in range(1, self.depths + 1):
+            _crop(caches[d], len(ids) - d)
+        self.sessions[sid] = Session(list(ids), caches, bounds, _cache_bytes(caches), time.monotonic())
+
+    # ------------------------------------------------------------------ batch management
+    def _admit(self, items):
+        parts, new_rows, snaps = [], [], []
+        for item in items:
+            self._ok = None
+            caches, block, bounds = self._prefill(item.get("sid"), item["ids"])
+            if not bool(self._ok.all()):                   # corrupt prefill: fail this request only
+                self.stats["nonfinite_rows"] += 1
+                self.sessions.pop(item.get("sid"), None)
+                self._finish(Row(item=item, plen=len(item["ids"]), last=0), "non-finite logits in prefill")
+                continue
+            parts.append((caches, len(item["ids"]), block))
+            new_rows.append(Row(item=item, plen=len(item["ids"]), last=len(item["ids"]) - 1,
+                                started=time.monotonic()))
+            snaps.append((item.get("sid"), item["ids"], caches, bounds))
+        if not parts:
+            return
+        old = [(self.caches, self.mask.shape[1], self.block)] if self.rows else []
+        everything = old + parts
+        lmax = max(length for _, length, _ in everything)
+        self.caches = [stack_caches([(c[j], length) for c, length, _ in everything]) for j in range(1 + self.depths)]
+        masks = []
+        if old:
+            masks.append(torch.nn.functional.pad(self.mask, (lmax - self.mask.shape[1], 0)))
+        for _, length, _ in parts:
+            m = torch.zeros((1, lmax), dtype=torch.long, device=self.device)
+            m[:, lmax - length:] = 1
+            masks.append(m)
+        self.mask = torch.cat(masks)
+        self.block = torch.cat([blk for _, _, blk in everything])
+        if self.row_ok is not None:
+            self.row_ok = torch.cat([self.row_ok, torch.ones(len(parts), dtype=torch.bool, device=self.device)])
+        self.rows += new_rows
+        for sid, ids, caches, bounds in snaps:            # after stacking: the batch holds its own copies
+            self._snapshot(sid, ids, caches, bounds)
+        self._evict(keep={r.item.get("sid") for r in self.rows})
+        self.stats["max_rows"] = max(self.stats["max_rows"], len(self.rows))
+
+    def _keep(self, keep):
+        if len(keep) == len(self.rows):
+            return
+        self.rows = [self.rows[i] for i in keep]
+        if not self.rows:
+            self.caches = self.mask = self.block = self.row_ok = None
+            return
+        index = torch.tensor(keep, device=self.device)
+        mask = self.mask[index]
+        trim = int((mask.sum(0) > 0).nonzero()[0])
+        for cache in self.caches:
+            select_rows(cache, index, trim)
+        self.mask = mask[:, trim:]
+        self.block = self.block[index]
+        if self.row_ok is not None:
+            self.row_ok = self.row_ok[index]
+
+    def _finish(self, row, error=None):
+        self.stats["requests"] += 1
+        if error is None:
+            self.stats["generated_tokens"] += len(row.tokens)
+            self.stats["forward_steps"] += row.steps
+            self.stats["prompt_tokens"] += row.plen
+        else:
+            self.stats["errors"] += 1
+        self.on_done(row, error)
+
+    # ------------------------------------------------------------------ one decoding step for all rows
+    @torch.no_grad()
+    def _step(self):
+        self.stats["engine_steps"] += 1
+        blocks = self.block.tolist()
+        oks = self.row_ok.tolist() if self.row_ok is not None else [True] * len(self.rows)
+        keep = []
+        for i, row in enumerate(self.rows):
+            if not oks[i]:                                  # its state went non-finite: fail this row only
+                self.stats["nonfinite_rows"] += 1
+                self.sessions.pop(row.item.get("sid"), None)
+                self._finish(row, "non-finite logits in decoding")
+                continue
+            row.steps += 1
+            done = False
+            if self.mode == "chain":
+                for token in blocks[i]:
+                    if token == self.eos:
+                        done = row.finished = True
+                        break
+                    row.tokens.append(token)
+                    if len(row.tokens) >= self.max_new_tokens:
+                        done = True
+                        break
+            elif self.eos in blocks[i]:
+                row.tokens.extend(blocks[i][:blocks[i].index(self.eos)])
+                done = row.finished = True
+            else:
+                row.tokens.extend(blocks[i])
+                done = len(row.tokens) >= self.max_new_tokens
+            if done:
+                self._finish(row)
+            else:
+                keep.append(i)
+        self._keep(keep)
+        if not self.rows:
+            return
+        bsz, dev, k = len(self.rows), self.device, self.k
+        self._ok = None
+        if self.mode == "chain":
+            last = torch.tensor([r.last for r in self.rows], device=dev)
+            positions = last[:, None] + torch.arange(1, k + 1, device=dev)[None]
+            self.mask = torch.cat([self.mask, torch.ones((bsz, k), dtype=self.mask.dtype, device=dev)], 1)
+            hidden = self.backbone.model(input_ids=self.block, attention_mask=self.mask, position_ids=positions,
+                                         cache=self.caches[0], use_cache=True).last_hidden_state
+            slots = [self._choose(self.backbone.lm_head(hidden[:, -1]))]
+            stream, state = self.block, hidden
+            for d in range(1, k):
+                nxt = torch.cat([stream[:, d:]] + [s[:, None] for s in slots[:d]], dim=1)[:, :k]
+                state = self.mtp(state, nxt, positions, attention_mask=self.mask, cache=self.caches[d])
+                slots.append(self._choose(_head(self.mtp, state[:, -1])))
+            for r in self.rows:
+                r.last += k
+        else:
+            positions = torch.tensor([r.plen - 1 + k * r.steps for r in self.rows], device=dev)[:, None]
+            self.mask = torch.cat([self.mask, torch.ones((bsz, 1), dtype=self.mask.dtype, device=dev)], 1)
+            macro = self.reader(self.block).to(self.backbone.lm_head.weight.dtype).unsqueeze(1)
+            hidden = self.backbone.model(inputs_embeds=macro, position_ids=positions, attention_mask=self.mask,
+                                         cache=self.caches[0], use_cache=True).last_hidden_state
+            slots = [self._choose(self.backbone.lm_head(hidden[:, -1]))]
+            state = hidden
+            for d in range(1, k):
+                state = self.mtp(state, slots[-1][:, None], positions, attention_mask=self.mask, cache=self.caches[d])
+                slots.append(self._choose(_head(self.mtp, state[:, -1])))
+        self.block = torch.stack(slots, 1)
+        self.row_ok = self._ok
+
+    # ------------------------------------------------------------------ scheduler
+    def submit(self, item):
+        """item: {"ids": [...], "sid": str|None}; on_done(row, error) is called from the engine thread."""
+        self.inbox.put(item)
+
+    def release(self, sid):
+        self.inbox.put({"release": sid})
+
+    def _fits(self, admit, nxt):
+        rows = len(self.rows) + len(admit) + 1
+        if rows > self.max_batch:
+            return False
+        if not self.rows and not admit:
+            return True
+        lmax = max([self.mask.shape[1] if self.rows else 0] + [len(i["ids"]) for i in admit] + [len(nxt["ids"])])
+        return rows * lmax <= self.token_budget
+
+    def _requeue_all(self, pending):
+        """Drop the running batch and restart its requests from scratch (the client only sees latency)."""
+        for row in reversed(self.rows):
+            pending.appendleft(row.item)
+        self.rows, self.caches, self.mask, self.block, self.row_ok = [], None, None, None, None
+
+    def _take(self, item, pending):
+        if "release" in item:
+            self.sessions.pop(item["release"], None)
+        else:
+            pending.append(item)
+
+    def loop(self):
+        pending = deque()
+        hold = False                      # after an OOM: admit nothing new until the batch shrinks
+        while True:
+            try:
+                if not self.rows and not pending:
+                    self._take(self.inbox.get(), pending)
+                while True:
+                    self._take(self.inbox.get_nowait(), pending)
+            except queue.Empty:
+                pass
+            admit = []
+            if not hold or not self.rows:
+                while pending and self._fits(admit, pending[0]):
+                    admit.append(pending.popleft())
+            hold = hold and bool(self.rows)
+            try:
+                if admit:
+                    self._admit(admit)
+                if self.rows:
+                    before = len(self.rows)
+                    self._step()
+                    if len(self.rows) < before:
+                        hold = False
+            except torch.OutOfMemoryError:
+                self.stats["oom_recoveries"] += 1
+                admitted = {id(r.item) for r in self.rows}
+                lonely = not self.rows or len(self.rows) == 1
+                for item in reversed([i for i in admit if id(i) not in admitted]):
+                    pending.appendleft(item)
+                self._requeue_all(pending)
+                self.sessions.clear()
+                torch.cuda.empty_cache()
+                self.token_budget = max(200_000, int(self.token_budget * 0.8))
+                hold = True
+                if lonely and pending and pending[0].get("_oom"):
+                    item = pending.popleft()
+                    self._finish(Row(item=item, plen=len(item["ids"]), last=0), "OutOfMemoryError on a single request")
+                elif pending:
+                    pending[0]["_oom"] = True
+            except Exception as error:  # report instead of hanging the requests
+                message = f"{type(error).__name__}: {error}"
+                for item in admit:
+                    if not any(r.item is item for r in self.rows):
+                        self._finish(Row(item=item, plen=len(item["ids"]), last=0), message)
+                for row in self.rows:
+                    self._finish(row, message)
+                self.rows, self.caches, self.mask, self.block, self.row_ok = [], None, None, None, None
+                try:
+                    torch.cuda.empty_cache()
+                except Exception as sticky:              # the CUDA context is gone (e.g. device-side assert)
+                    self.fatal = f"{message} / {type(sticky).__name__}"
+                if isinstance(error, getattr(torch, "AcceleratorError", ())) or self.fatal:
+                    self.fatal = self.fatal or message
+                    for item in pending:
+                        self._finish(Row(item=item, plen=len(item["ids"]), last=0), "server fatal: " + message)
+                    pending.clear()
+                    while True:                          # refuse everything from now on
+                        item = self.inbox.get()
+                        if "release" not in item:
+                            self._finish(Row(item=item, plen=len(item["ids"]), last=0), "server fatal: " + self.fatal)

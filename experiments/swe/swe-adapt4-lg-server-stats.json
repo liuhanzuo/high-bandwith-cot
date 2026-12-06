@@ -1,0 +1,24 @@
+{
+  "requests": 5072,
+  "generated_tokens": 532181,
+  "forward_steps": 150816,
+  "prompt_tokens": 70908939,
+  "prefill_tokens": 2252503,
+  "prefix_hits": 4971,
+  "prefix_misses": 0,
+  "evictions": 0,
+  "engine_steps": 10320,
+  "max_rows": 24,
+  "oom_recoveries": 1,
+  "errors": 0,
+  "nonfinite_rows": 0,
+  "accept_hist": [
+    0,
+    10934,
+    10604,
+    7747,
+    125289
+  ],
+  "peak_gib": 256.9,
+  "fatal": null
+}

@@ -1,0 +1,91 @@
+{
+ "run": "/jfs/liuhanzuo/cot-research/antiloop/rollouts/gym1000-ar-nudge3",
+ "tasks": 911,
+ "resolved": 182,
+ "resolve_rate": 0.1998,
+ "submitted": 255,
+ "end_reason": {
+  "max": 646,
+  "submitted": 255,
+  "HTTP": 5,
+  "finish_reason=length": 5
+ },
+ "mean_calls": 80.3,
+ "tasks_with_loop": 445,
+ "loop_share": 0.4885,
+ "resolve_rate_looped": 0.036,
+ "resolve_rate_not_looped": 0.3562,
+ "hit_max_calls_in_loop": 438,
+ "share_of_calls_in_loops": 0.2792,
+ "nudges": 6798,
+ "nudge_replies": {
+  "changed_cmd": 238,
+  "same_cmd": 6417,
+  "end_of_run": 143
+ },
+ "changed_after_nudge": 0.0358,
+ "deloop_pairs": 426,
+ "deloop_pairs_from_loops": 267,
+ "deloop_pairs_tasks": 260,
+ "deloop_pairs_resolved_rollouts": 18,
+ "deloop_chosen_kind": {
+  "tool_call": 426
+ },
+ "by_repo": {
+  "Project-MONAI/MONAI": {
+   "n": 137,
+   "resolved": 33,
+   "looped": 58
+  },
+  "bokeh/bokeh": {
+   "n": 6,
+   "resolved": 0,
+   "looped": 6
+  },
+  "conan-io/conan": {
+   "n": 31,
+   "resolved": 6,
+   "looped": 13
+  },
+  "dask/dask": {
+   "n": 61,
+   "resolved": 12,
+   "looped": 31
+  },
+  "facebookresearch/hydra": {
+   "n": 17,
+   "resolved": 1,
+   "looped": 11
+  },
+  "getmoto/moto": {
+   "n": 147,
+   "resolved": 48,
+   "looped": 37
+  },
+  "iterative/dvc": {
+   "n": 76,
+   "resolved": 17,
+   "looped": 40
+  },
+  "modin-project/modin": {
+   "n": 7,
+   "resolved": 2,
+   "looped": 4
+  },
+  "pandas-dev/pandas": {
+   "n": 300,
+   "resolved": 53,
+   "looped": 180
+  },
+  "pydantic/pydantic": {
+   "n": 33,
+   "resolved": 2,
+   "looped": 23
+  },
+  "python/mypy": {
+   "n": 96,
+   "resolved": 8,
+   "looped": 42
+  }
+ }
+}

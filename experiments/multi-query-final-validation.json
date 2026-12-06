@@ -1,0 +1,181 @@
+{
+  "mxb-s303": {
+    "steps": 300,
+    "query_count": 3,
+    "distribution_weight": 1.0,
+    "resample": true,
+    "nonzero_offset": true,
+    "initial": {
+      "step": 0,
+      "loss": 30.61760139465332,
+      "read_loss": 0.4333750009536743,
+      "write_loss": 19.967945098876953,
+      "query_write_losses": [
+        20.509557723999023,
+        19.79686737060547,
+        19.597412109375
+      ],
+      "worst_query_write_loss": 20.509557723999023,
+      "distribution_loss": 1.982156753540039,
+      "token_accuracy": 0.0
+    },
+    "final": {
+      "step": 299,
+      "loss": 21.035335540771484,
+      "read_loss": 0.2510967254638672,
+      "write_loss": 8.561514854431152,
+      "query_write_losses": [
+        9.087592124938965,
+        6.1014084815979,
+        10.49554443359375
+      ],
+      "worst_query_write_loss": 10.49554443359375,
+      "distribution_loss": 7.451887130737305,
+      "token_accuracy": 0.1388888955116272
+    },
+    "evaluation_final": {
+      "read_loss": 0.3268854320049286,
+      "write_loss": 9.193840026855469,
+      "token_accuracy": 0.1388888955116272,
+      "block_accuracy": 0.0,
+      "zero_block_rate": 1.0,
+      "per_query_block_accuracy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "min_query_block_accuracy": 0.0
+    },
+    "peak_cuda_gib": 75.88970756530762
+  },
+  "mxb-s505": {
+    "steps": 300,
+    "query_count": 3,
+    "distribution_weight": 1.0,
+    "resample": true,
+    "nonzero_offset": true,
+    "initial": {
+      "step": 0,
+      "loss": 58.05889129638672,
+      "read_loss": 1.8599685430526733,
+      "write_loss": 18.784738540649414,
+      "query_write_losses": [
+        18.31424331665039,
+        19.433807373046875,
+        18.606168746948242
+      ],
+      "worst_query_write_loss": 19.433807373046875,
+      "distribution_loss": 2.0747828483581543,
+      "token_accuracy": 0.0
+    },
+    "final": {
+      "step": 299,
+      "loss": 34.909236907958984,
+      "read_loss": 0.8635612726211548,
+      "write_loss": 11.004815101623535,
+      "query_write_losses": [
+        14.263575553894043,
+        7.74787712097168,
+        11.0029935836792
+      ],
+      "worst_query_write_loss": 14.263575553894043,
+      "distribution_loss": 6.633197784423828,
+      "token_accuracy": 0.1944444477558136
+    },
+    "evaluation_final": {
+      "read_loss": 1.823696494102478,
+      "write_loss": 12.024384498596191,
+      "token_accuracy": 0.0555555559694767,
+      "block_accuracy": 0.0,
+      "zero_block_rate": 0.0,
+      "per_query_block_accuracy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "min_query_block_accuracy": 0.0
+    },
+    "peak_cuda_gib": 75.88970756530762
+  },
+  "mxb-s606": {
+    "steps": 300,
+    "query_count": 3,
+    "distribution_weight": 1.0,
+    "resample": true,
+    "nonzero_offset": true,
+    "initial": {
+      "step": 0,
+      "loss": 31.86849594116211,
+      "read_loss": 0.5815777778625488,
+      "write_loss": 18.32178497314453,
+      "query_write_losses": [
+        18.355798721313477,
+        18.62479019165039,
+        17.984766006469727
+      ],
+      "worst_query_write_loss": 18.62479019165039,
+      "distribution_loss": 1.9151544570922852,
+      "token_accuracy": 0.0
+    },
+    "final": {
+      "step": 299,
+      "loss": 20.285476684570312,
+      "read_loss": 0.2999897599220276,
+      "write_loss": 7.669270038604736,
+      "query_write_losses": [
+        7.606955051422119,
+        8.530014991760254,
+        6.870838165283203
+      ],
+      "worst_query_write_loss": 8.530014991760254,
+      "distribution_loss": 6.616412162780762,
+      "token_accuracy": 0.2222222238779068
+    },
+    "evaluation_final": {
+      "read_loss": 0.33175069093704224,
+      "write_loss": 10.10415267944336,
+      "token_accuracy": 0.1388888955116272,
+      "block_accuracy": 0.0,
+      "zero_block_rate": 1.0,
+      "per_query_block_accuracy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "min_query_block_accuracy": 0.0
+    },
+    "peak_cuda_gib": 75.88970756530762
+  },
+  "validate-matched-s505": {
+    "checkpoint": "/jfs/liuhanzuo/cot-research/mqd-s505-1129",
+    "base_seed": 9000,
+    "eval_batch_size": 8,
+    "read_loss": 0.6528141498565674,
+    "write_loss": 6.43310546875,
+    "token_accuracy": 0.375,
+    "block_accuracy": 0.0416666679084301,
+    "zero_block_rate": 0.0,
+    "per_query_block_accuracy": [
+      0.125,
+      0.0,
+      0.0
+    ],
+    "min_query_block_accuracy": 0.0
+  },
+  "validate-matched-s606": {
+    "checkpoint": "/jfs/liuhanzuo/cot-research/mqd-s606-1129",
+    "base_seed": 9000,
+    "eval_batch_size": 8,
+    "read_loss": 0.30056923627853394,
+    "write_loss": 7.586543560028076,
+    "token_accuracy": 0.375,
+    "block_accuracy": 0.0416666679084301,
+    "zero_block_rate": 0.0,
+    "per_query_block_accuracy": [
+      0.125,
+      0.0,
+      0.0
+    ],
+    "min_query_block_accuracy": 0.0
+  }
+}

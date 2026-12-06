@@ -1,0 +1,16 @@
+{
+  "model": "/jfs/hf/Qwen/Qwen3-8B",
+  "hidden_size": 4096,
+  "vocab_size": 151936,
+  "prefix_tokens": 12,
+  "packet_tokens": 8,
+  "prefix_cache_length": 12,
+  "branch_cache_length": 13,
+  "mixed_cache_length": 13,
+  "loss": 7.78125,
+  "writer_role_grad_sum": 73.0,
+  "reader_role_grad_sum": 948.0,
+  "mix_recompute_max_abs_error": 0.0,
+  "peak_cuda_gib": 15.541831970214844,
+  "elapsed_seconds": 14.65253256399592
+}

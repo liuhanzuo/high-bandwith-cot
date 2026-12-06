@@ -1,0 +1,8 @@
+{
+  "model_revision": "aafeb0fc6f22cbf0eaeed126eff8be45b0360a35",
+  "gsm8k": [
+    "/data/GJY-HBC-small-B-20261203/raw/gsm8k/main/train-00000-of-00001.parquet",
+    "/data/GJY-HBC-small-B-20261203/raw/gsm8k/main/test-00000-of-00001.parquet"
+  ],
+  "metamath": "/data/GJY-HBC-small-B-20261203/raw/metamath/MetaMathQA-395K.json"
+}

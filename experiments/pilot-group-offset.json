@@ -1,0 +1,1732 @@
+{
+  "args": {
+    "seeds": 8,
+    "steps": 300,
+    "learning_rate": 0.2,
+    "output": "../experiments/pilot-group-offset.json"
+  },
+  "summary": {
+    "shared/z": {
+      "z": 0.05248540829233214,
+      "kappa_all": 0.6380861672234548,
+      "kappa_respecting": null,
+      "kappa_splitting": 0.6380861672234548,
+      "mean_slot_entropy": 1.5694785346427054,
+      "effective_successful_blocks": 3.8220320571643938,
+      "mask_counts": {
+        "respecting": 0,
+        "splitting": 6
+      }
+    },
+    "shared/cross": {
+      "z": 0.03985264136755947,
+      "kappa_all": 0.79010533162415,
+      "kappa_respecting": null,
+      "kappa_splitting": 0.79010533162415,
+      "mean_slot_entropy": 1.6006291238515513,
+      "effective_successful_blocks": 4.88472351038213,
+      "mask_counts": {
+        "respecting": 0,
+        "splitting": 6
+      }
+    },
+    "shared/survival": {
+      "z": 0.41078691800538275,
+      "kappa_all": 0.0049864457626034725,
+      "kappa_respecting": null,
+      "kappa_splitting": 0.0049864457626034725,
+      "mean_slot_entropy": 0.9223687011626012,
+      "effective_successful_blocks": 1.0211341329383796,
+      "mask_counts": {
+        "respecting": 0,
+        "splitting": 6
+      }
+    },
+    "grouped/z": {
+      "z": 0.04137703912321285,
+      "kappa_all": 0.7195768984322359,
+      "kappa_respecting": 8.326672684688674e-17,
+      "kappa_splitting": 0.8395063815042754,
+      "mean_slot_entropy": 1.597783669445865,
+      "effective_successful_blocks": 23.073687463480006,
+      "mask_counts": {
+        "respecting": 2,
+        "splitting": 12
+      }
+    },
+    "grouped/cross": {
+      "z": 0.039886992171295786,
+      "kappa_all": 0.7273484966722508,
+      "kappa_respecting": 8.326672684688674e-17,
+      "kappa_splitting": 0.8485732461176259,
+      "mean_slot_entropy": 1.6013718240481196,
+      "effective_successful_blocks": 24.27600144680855,
+      "mask_counts": {
+        "respecting": 2,
+        "splitting": 12
+      }
+    },
+    "grouped/survival": {
+      "z": 0.44937921560632166,
+      "kappa_all": 0.02921641301137634,
+      "kappa_respecting": -7.216449660063518e-16,
+      "kappa_splitting": 0.034085815179939555,
+      "mean_slot_entropy": 0.73716271219187,
+      "effective_successful_blocks": 1.190118779073891,
+      "mask_counts": {
+        "respecting": 2,
+        "splitting": 12
+      }
+    }
+  },
+  "runs": {
+    "shared": {
+      "z": [
+        {
+          "seed": 0,
+          "initial": {
+            "z": 0.03946102162448795,
+            "kappa_all": 0.798543294546124,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.798543294546124,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.955061548674805
+            ],
+            "mean_slot_entropy": 1.603915234576203,
+            "effective_successful_blocks": 4.982189420169347
+          },
+          "final": {
+            "z": 0.04055822893949333,
+            "kappa_all": 0.7864323055641602,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7864323055641602,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.9578061361563295
+            ],
+            "mean_slot_entropy": 1.6042222027230102,
+            "effective_successful_blocks": 4.8454137840587475
+          }
+        },
+        {
+          "seed": 1,
+          "initial": {
+            "z": 0.039259828676184,
+            "kappa_all": 0.7974756090353037,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7974756090353037,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.958639640992512
+            ],
+            "mean_slot_entropy": 1.6008240480978424,
+            "effective_successful_blocks": 4.9674217063933455
+          },
+          "final": {
+            "z": 0.04062214765545427,
+            "kappa_all": 0.7866380130251194,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7866380130251194,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.978765054330822
+            ],
+            "mean_slot_entropy": 1.6023290270823893,
+            "effective_successful_blocks": 4.829889410529568
+          }
+        },
+        {
+          "seed": 2,
+          "initial": {
+            "z": 0.039593072110165384,
+            "kappa_all": 0.7914589725241906,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7914589725241906,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.955835818698096
+            ],
+            "mean_slot_entropy": 1.5995945729802508,
+            "effective_successful_blocks": 4.899622067471018
+          },
+          "final": {
+            "z": 0.046887272364873306,
+            "kappa_all": 0.6698269598191281,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.6698269598191281,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.825930199735009
+            ],
+            "mean_slot_entropy": 1.5811947269413968,
+            "effective_successful_blocks": 3.840036383849256
+          }
+        },
+        {
+          "seed": 3,
+          "initial": {
+            "z": 0.0396141511768419,
+            "kappa_all": 0.7904964469785601,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7904964469785601,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.938925978982014
+            ],
+            "mean_slot_entropy": 1.5993378772798261,
+            "effective_successful_blocks": 4.889853722797895
+          },
+          "final": {
+            "z": 0.04984365075591932,
+            "kappa_all": 0.6130005389450588,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.6130005389450588,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.7962795024522284
+            ],
+            "mean_slot_entropy": 1.5726761283368478,
+            "effective_successful_blocks": 3.480625087586836
+          }
+        },
+        {
+          "seed": 4,
+          "initial": {
+            "z": 0.03977455783387572,
+            "kappa_all": 0.7943786959682714,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7943786959682714,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.9239420959092515
+            ],
+            "mean_slot_entropy": 1.6028437853613509,
+            "effective_successful_blocks": 4.930652527145138
+          },
+          "final": {
+            "z": 0.04307557314856486,
+            "kappa_all": 0.7451071889141869,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7451071889141869,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.885230546113234
+            ],
+            "mean_slot_entropy": 1.5949856414821695,
+            "effective_successful_blocks": 4.424411949402615
+          }
+        },
+        {
+          "seed": 5,
+          "initial": {
+            "z": 0.03969849549571016,
+            "kappa_all": 0.7921708432429798,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7921708432429798,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.942387341549045
+            ],
+            "mean_slot_entropy": 1.600448285867764,
+            "effective_successful_blocks": 4.903584649383213
+          },
+          "final": {
+            "z": 0.0437481445352217,
+            "kappa_all": 0.7386893691603816,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7386893691603816,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.9265889105374665
+            ],
+            "mean_slot_entropy": 1.5906196404658215,
+            "effective_successful_blocks": 4.32874728433067
+          }
+        },
+        {
+          "seed": 6,
+          "initial": {
+            "z": 0.039902022625211975,
+            "kappa_all": 0.7887217680083782,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7887217680083782,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.961959079409561
+            ],
+            "mean_slot_entropy": 1.600218421328271,
+            "effective_successful_blocks": 4.868489854255634
+          },
+          "final": {
+            "z": 0.052685372069736856,
+            "kappa_all": 0.5714147691540683,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.5714147691540683,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.82651491438609
+            ],
+            "mean_slot_entropy": 1.565069331035481,
+            "effective_successful_blocks": 3.224855179487264
+          }
+        },
+        {
+          "seed": 7,
+          "initial": {
+            "z": 0.04096736505023613,
+            "kappa_all": 0.7753697388779309,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7753697388779309,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.9446069393218925
+            ],
+            "mean_slot_entropy": 1.5988023550226493,
+            "effective_successful_blocks": 4.720448607485898
+          },
+          "final": {
+            "z": 0.10246287686939348,
+            "kappa_all": 0.19358019320553466,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.19358019320553466,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.238971368026658
+            ],
+            "mean_slot_entropy": 1.444731579074526,
+            "effective_successful_blocks": 1.6022773780701938
+          }
+        }
+      ],
+      "cross": [
+        {
+          "seed": 0,
+          "initial": {
+            "z": 0.03946102162448795,
+            "kappa_all": 0.798543294546124,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.798543294546124,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.955061548674805
+            ],
+            "mean_slot_entropy": 1.603915234576203,
+            "effective_successful_blocks": 4.982189420169347
+          },
+          "final": {
+            "z": 0.03947812918174415,
+            "kappa_all": 0.7984152952523697,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7984152952523697,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.955222566334948
+            ],
+            "mean_slot_entropy": 1.6039583977091265,
+            "effective_successful_blocks": 4.980650315949797
+          }
+        },
+        {
+          "seed": 1,
+          "initial": {
+            "z": 0.039259828676184,
+            "kappa_all": 0.7974756090353037,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7974756090353037,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.958639640992512
+            ],
+            "mean_slot_entropy": 1.6008240480978424,
+            "effective_successful_blocks": 4.9674217063933455
+          },
+          "final": {
+            "z": 0.03928517631258735,
+            "kappa_all": 0.7973130191487315,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7973130191487315,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.959479598602165
+            ],
+            "mean_slot_entropy": 1.6008924138511422,
+            "effective_successful_blocks": 4.965313656832041
+          }
+        },
+        {
+          "seed": 2,
+          "initial": {
+            "z": 0.039593072110165384,
+            "kappa_all": 0.7914589725241906,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7914589725241906,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.955835818698096
+            ],
+            "mean_slot_entropy": 1.5995945729802508,
+            "effective_successful_blocks": 4.899622067471018
+          },
+          "final": {
+            "z": 0.03965890786434867,
+            "kappa_all": 0.7905746545406398,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7905746545406398,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.954167638751713
+            ],
+            "mean_slot_entropy": 1.5995109412689816,
+            "effective_successful_blocks": 4.889701769893443
+          }
+        },
+        {
+          "seed": 3,
+          "initial": {
+            "z": 0.0396141511768419,
+            "kappa_all": 0.7904964469785601,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7904964469785601,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.938925978982014
+            ],
+            "mean_slot_entropy": 1.5993378772798261,
+            "effective_successful_blocks": 4.889853722797895
+          },
+          "final": {
+            "z": 0.03968886843423406,
+            "kappa_all": 0.7894288311646572,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7894288311646572,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.937950093551224
+            ],
+            "mean_slot_entropy": 1.5992300339445416,
+            "effective_successful_blocks": 4.878190367678738
+          }
+        },
+        {
+          "seed": 4,
+          "initial": {
+            "z": 0.03977455783387572,
+            "kappa_all": 0.7943786959682714,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7943786959682714,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.9239420959092515
+            ],
+            "mean_slot_entropy": 1.6028437853613509,
+            "effective_successful_blocks": 4.930652527145138
+          },
+          "final": {
+            "z": 0.03981489820357452,
+            "kappa_all": 0.7939017139997105,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7939017139997105,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.923387534640736
+            ],
+            "mean_slot_entropy": 1.6028040478986942,
+            "effective_successful_blocks": 4.924950197080758
+          }
+        },
+        {
+          "seed": 5,
+          "initial": {
+            "z": 0.03969849549571016,
+            "kappa_all": 0.7921708432429798,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7921708432429798,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.942387341549045
+            ],
+            "mean_slot_entropy": 1.600448285867764,
+            "effective_successful_blocks": 4.903584649383213
+          },
+          "final": {
+            "z": 0.0397521064520791,
+            "kappa_all": 0.7915313109866641,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7915313109866641,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.942865372979513
+            ],
+            "mean_slot_entropy": 1.6003688586073899,
+            "effective_successful_blocks": 4.895906290619438
+          }
+        },
+        {
+          "seed": 6,
+          "initial": {
+            "z": 0.039902022625211975,
+            "kappa_all": 0.7887217680083782,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7887217680083782,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.961959079409561
+            ],
+            "mean_slot_entropy": 1.600218421328271,
+            "effective_successful_blocks": 4.868489854255634
+          },
+          "final": {
+            "z": 0.039987421836606696,
+            "kappa_all": 0.7874608165543246,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7874608165543246,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.962508447182026
+            ],
+            "mean_slot_entropy": 1.6000593652202746,
+            "effective_successful_blocks": 4.854743106981901
+          }
+        },
+        {
+          "seed": 7,
+          "initial": {
+            "z": 0.04096736505023613,
+            "kappa_all": 0.7753697388779309,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7753697388779309,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.9446069393218925
+            ],
+            "mean_slot_entropy": 1.5988023550226493,
+            "effective_successful_blocks": 4.720448607485898
+          },
+          "final": {
+            "z": 0.04115562265530121,
+            "kappa_all": 0.7722170113461023,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7722170113461023,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.941609921225352
+            ],
+            "mean_slot_entropy": 1.5982089323122606,
+            "effective_successful_blocks": 4.688332378020924
+          }
+        }
+      ],
+      "survival": [
+        {
+          "seed": 0,
+          "initial": {
+            "z": 0.03946102162448795,
+            "kappa_all": 0.798543294546124,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.798543294546124,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.955061548674805
+            ],
+            "mean_slot_entropy": 1.603915234576203,
+            "effective_successful_blocks": 4.982189420169347
+          },
+          "final": {
+            "z": 0.40807249757362446,
+            "kappa_all": 0.005180651123094293,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.005180651123094293,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              2.405956734086833
+            ],
+            "mean_slot_entropy": 0.9284317126675823,
+            "effective_successful_blocks": 1.0218708402382417
+          }
+        },
+        {
+          "seed": 1,
+          "initial": {
+            "z": 0.039259828676184,
+            "kappa_all": 0.7974756090353037,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7974756090353037,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.958639640992512
+            ],
+            "mean_slot_entropy": 1.6008240480978424,
+            "effective_successful_blocks": 4.9674217063933455
+          },
+          "final": {
+            "z": 0.40454266304465886,
+            "kappa_all": 0.00525982737098496,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.00525982737098496,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              2.593690447993702
+            ],
+            "mean_slot_entropy": 0.9308367707121729,
+            "effective_successful_blocks": 1.0221612268388247
+          }
+        },
+        {
+          "seed": 2,
+          "initial": {
+            "z": 0.039593072110165384,
+            "kappa_all": 0.7914589725241906,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7914589725241906,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.955835818698096
+            ],
+            "mean_slot_entropy": 1.5995945729802508,
+            "effective_successful_blocks": 4.899622067471018
+          },
+          "final": {
+            "z": 0.41068599500061476,
+            "kappa_all": 0.004910036711321952,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.004910036711321952,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              2.325368738291725
+            ],
+            "mean_slot_entropy": 0.920354338061465,
+            "effective_successful_blocks": 1.0208482373006513
+          }
+        },
+        {
+          "seed": 3,
+          "initial": {
+            "z": 0.0396141511768419,
+            "kappa_all": 0.7904964469785601,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7904964469785601,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.938925978982014
+            ],
+            "mean_slot_entropy": 1.5993378772798261,
+            "effective_successful_blocks": 4.889853722797895
+          },
+          "final": {
+            "z": 0.41210063173000216,
+            "kappa_all": 0.00488138233483093,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.00488138233483093,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              2.446787953420727
+            ],
+            "mean_slot_entropy": 0.9198263340538141,
+            "effective_successful_blocks": 1.0207412640310018
+          }
+        },
+        {
+          "seed": 4,
+          "initial": {
+            "z": 0.03977455783387572,
+            "kappa_all": 0.7943786959682714,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7943786959682714,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.9239420959092515
+            ],
+            "mean_slot_entropy": 1.6028437853613509,
+            "effective_successful_blocks": 4.930652527145138
+          },
+          "final": {
+            "z": 0.4121090496066376,
+            "kappa_all": 0.005004650863161486,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.005004650863161486,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              2.423493379622903
+            ],
+            "mean_slot_entropy": 0.9227050274060723,
+            "effective_successful_blocks": 1.0212037720894018
+          }
+        },
+        {
+          "seed": 5,
+          "initial": {
+            "z": 0.03969849549571016,
+            "kappa_all": 0.7921708432429798,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7921708432429798,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.942387341549045
+            ],
+            "mean_slot_entropy": 1.600448285867764,
+            "effective_successful_blocks": 4.903584649383213
+          },
+          "final": {
+            "z": 0.408426665990684,
+            "kappa_all": 0.005004715377904034,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.005004715377904034,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              2.8634054176900245
+            ],
+            "mean_slot_entropy": 0.9224447119398078,
+            "effective_successful_blocks": 1.0211971995811833
+          }
+        },
+        {
+          "seed": 6,
+          "initial": {
+            "z": 0.039902022625211975,
+            "kappa_all": 0.7887217680083782,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7887217680083782,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.961959079409561
+            ],
+            "mean_slot_entropy": 1.600218421328271,
+            "effective_successful_blocks": 4.868489854255634
+          },
+          "final": {
+            "z": 0.41413024742213456,
+            "kappa_all": 0.004866752523853601,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.004866752523853601,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              2.625220356093446
+            ],
+            "mean_slot_entropy": 0.9189034244818811,
+            "effective_successful_blocks": 1.0206847809816981
+          }
+        },
+        {
+          "seed": 7,
+          "initial": {
+            "z": 0.04096736505023613,
+            "kappa_all": 0.7753697388779309,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.7753697388779309,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              4.9446069393218925
+            ],
+            "mean_slot_entropy": 1.5988023550226493,
+            "effective_successful_blocks": 4.720448607485898
+          },
+          "final": {
+            "z": 0.4162275936747057,
+            "kappa_all": 0.004783549795676523,
+            "kappa_respecting": null,
+            "kappa_splitting": 0.004783549795676523,
+            "mask_counts": {
+              "respecting": 0,
+              "splitting": 6
+            },
+            "offset_slot_effective_counts": [
+              2.5014377105992187
+            ],
+            "mean_slot_entropy": 0.9154472899780134,
+            "effective_successful_blocks": 1.0203657424460344
+          }
+        }
+      ]
+    },
+    "grouped": {
+      "z": [
+        {
+          "seed": 0,
+          "initial": {
+            "z": 0.03958321830528399,
+            "kappa_all": 0.7301781487473067,
+            "kappa_respecting": 4.440892098500626e-16,
+            "kappa_splitting": 0.8518745068718584,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.955061548674805,
+              4.994053604920691
+            ],
+            "mean_slot_entropy": 1.6047007609355712,
+            "effective_successful_blocks": 24.774640037890546
+          },
+          "final": {
+            "z": 0.04026347846333871,
+            "kappa_all": 0.7279730092848692,
+            "kappa_respecting": 2.220446049250313e-16,
+            "kappa_splitting": 0.8493018441656801,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.957487688868653,
+              4.990537008892505
+            ],
+            "mean_slot_entropy": 1.604987154592289,
+            "effective_successful_blocks": 24.386126694525988
+          }
+        },
+        {
+          "seed": 1,
+          "initial": {
+            "z": 0.03990965196609784,
+            "kappa_all": 0.7280478735491462,
+            "kappa_respecting": -4.440892098500626e-16,
+            "kappa_splitting": 0.849389185807337,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.958639640992512,
+              4.948822262413042
+            ],
+            "mean_slot_entropy": 1.602751820778745,
+            "effective_successful_blocks": 24.39975396734375
+          },
+          "final": {
+            "z": 0.04111748670189127,
+            "kappa_all": 0.7221312160518484,
+            "kappa_respecting": 1.7763568394002505e-15,
+            "kappa_splitting": 0.8424864187271568,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.94514851413437,
+              4.9337722262803485
+            ],
+            "mean_slot_entropy": 1.5998895830552766,
+            "effective_successful_blocks": 23.405519759097228
+          }
+        },
+        {
+          "seed": 2,
+          "initial": {
+            "z": 0.03997378647285387,
+            "kappa_all": 0.727291871523605,
+            "kappa_respecting": -8.881784197001252e-16,
+            "kappa_splitting": 0.8485071834442057,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.955835818698096,
+              4.933188469792568
+            ],
+            "mean_slot_entropy": 1.6013204749287748,
+            "effective_successful_blocks": 24.238967300013897
+          },
+          "final": {
+            "z": 0.0412680485706848,
+            "kappa_all": 0.7218135896712052,
+            "kappa_respecting": -4.440892098500626e-16,
+            "kappa_splitting": 0.842115854616406,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.953414203886225,
+              4.90728978260897
+            ],
+            "mean_slot_entropy": 1.598322947665443,
+            "effective_successful_blocks": 23.254114547009785
+          }
+        },
+        {
+          "seed": 3,
+          "initial": {
+            "z": 0.039904901316715424,
+            "kappa_all": 0.7259475891667581,
+            "kappa_respecting": -2.220446049250313e-16,
+            "kappa_splitting": 0.8469388540278843,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.938925978982014,
+              4.990674070127899
+            ],
+            "mean_slot_entropy": 1.5994109290894376,
+            "effective_successful_blocks": 24.04659891189351
+          },
+          "final": {
+            "z": 0.042139608586690594,
+            "kappa_all": 0.7126746483776727,
+            "kappa_respecting": 4.440892098500626e-16,
+            "kappa_splitting": 0.8314537564406181,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.88219783275067,
+              4.98146221219768
+            ],
+            "mean_slot_entropy": 1.5928766451343181,
+            "effective_successful_blocks": 22.104249343692338
+          }
+        },
+        {
+          "seed": 4,
+          "initial": {
+            "z": 0.03983361807264037,
+            "kappa_all": 0.7285329723099581,
+            "kappa_respecting": 2.220446049250313e-16,
+            "kappa_splitting": 0.8499551343616176,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.9239420959092515,
+              4.982451482839843
+            ],
+            "mean_slot_entropy": 1.6032497316286165,
+            "effective_successful_blocks": 24.48748857359862
+          },
+          "final": {
+            "z": 0.040944499158601655,
+            "kappa_all": 0.7231430979530673,
+            "kappa_respecting": -6.661338147750939e-16,
+            "kappa_splitting": 0.8436669476119123,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.9171414927032115,
+              4.967212692534693
+            ],
+            "mean_slot_entropy": 1.6009674143111716,
+            "effective_successful_blocks": 23.589926197581097
+          }
+        },
+        {
+          "seed": 5,
+          "initial": {
+            "z": 0.03949657579811584,
+            "kappa_all": 0.7278443954529998,
+            "kappa_respecting": 1.1102230246251565e-15,
+            "kappa_splitting": 0.8491517946951664,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.942387341549045,
+              4.953857199534182
+            ],
+            "mean_slot_entropy": 1.5994357697767387,
+            "effective_successful_blocks": 24.337022091268416
+          },
+          "final": {
+            "z": 0.04091959843160627,
+            "kappa_all": 0.7228905702850883,
+            "kappa_respecting": -1.9984014443252818e-15,
+            "kappa_splitting": 0.8433723319992696,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.939211409373207,
+              4.945443747329605
+            ],
+            "mean_slot_entropy": 1.5986145668660436,
+            "effective_successful_blocks": 23.45450490013026
+          }
+        },
+        {
+          "seed": 6,
+          "initial": {
+            "z": 0.03972487855314507,
+            "kappa_all": 0.7275278181939357,
+            "kappa_respecting": 1.1102230246251565e-15,
+            "kappa_splitting": 0.8487824545595923,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.961959079409561,
+              4.918464029156636
+            ],
+            "mean_slot_entropy": 1.599543504953599,
+            "effective_successful_blocks": 24.252454665936057
+          },
+          "final": {
+            "z": 0.041038082529690253,
+            "kappa_all": 0.723068472641833,
+            "kappa_respecting": 8.881784197001252e-16,
+            "kappa_splitting": 0.8435798847488055,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.955024963580791,
+              4.9107487158958705
+            ],
+            "mean_slot_entropy": 1.5983882734168458,
+            "effective_successful_blocks": 23.43152604918449
+          }
+        },
+        {
+          "seed": 7,
+          "initial": {
+            "z": 0.040400130567068634,
+            "kappa_all": 0.7244978615068722,
+            "kappa_respecting": 1.1102230246251565e-16,
+            "kappa_splitting": 0.8452475050913504,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.9446069393218925,
+              4.962798781982707
+            ],
+            "mean_slot_entropy": 1.6007427341311797,
+            "effective_successful_blocks": 23.853295048331606
+          },
+          "final": {
+            "z": 0.04332551054319923,
+            "kappa_all": 0.7029205831923035,
+            "kappa_respecting": 4.440892098500626e-16,
+            "kappa_splitting": 0.8200740137243545,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.836123884319667,
+              4.956020035270237
+            ],
+            "mean_slot_entropy": 1.5882227705255314,
+            "effective_successful_blocks": 20.963532216618862
+          }
+        }
+      ],
+      "cross": [
+        {
+          "seed": 0,
+          "initial": {
+            "z": 0.03958321830528399,
+            "kappa_all": 0.7301781487473067,
+            "kappa_respecting": 4.440892098500626e-16,
+            "kappa_splitting": 0.8518745068718584,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.955061548674805,
+              4.994053604920691
+            ],
+            "mean_slot_entropy": 1.6047007609355712,
+            "effective_successful_blocks": 24.774640037890546
+          },
+          "final": {
+            "z": 0.03960106737647969,
+            "kappa_all": 0.7301366170159327,
+            "kappa_respecting": -6.661338147750939e-16,
+            "kappa_splitting": 0.8518260531852553,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.955261490019602,
+              4.994040281602925
+            ],
+            "mean_slot_entropy": 1.6047390165604318,
+            "effective_successful_blocks": 24.767226790624036
+          }
+        },
+        {
+          "seed": 1,
+          "initial": {
+            "z": 0.03990965196609784,
+            "kappa_all": 0.7280478735491462,
+            "kappa_respecting": -4.440892098500626e-16,
+            "kappa_splitting": 0.849389185807337,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.958639640992512,
+              4.948822262413042
+            ],
+            "mean_slot_entropy": 1.602751820778745,
+            "effective_successful_blocks": 24.39975396734375
+          },
+          "final": {
+            "z": 0.039937408486857374,
+            "kappa_all": 0.7279360674532317,
+            "kappa_respecting": 6.661338147750939e-16,
+            "kappa_splitting": 0.8492587453621038,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.958557672488093,
+              4.9485249522519705
+            ],
+            "mean_slot_entropy": 1.6027285307667776,
+            "effective_successful_blocks": 24.38035224467014
+          }
+        },
+        {
+          "seed": 2,
+          "initial": {
+            "z": 0.03997378647285387,
+            "kappa_all": 0.727291871523605,
+            "kappa_respecting": -8.881784197001252e-16,
+            "kappa_splitting": 0.8485071834442057,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.955835818698096,
+              4.933188469792568
+            ],
+            "mean_slot_entropy": 1.6013204749287748,
+            "effective_successful_blocks": 24.238967300013897
+          },
+          "final": {
+            "z": 0.04000533061657672,
+            "kappa_all": 0.7271768274110431,
+            "kappa_respecting": 0.0,
+            "kappa_splitting": 0.8483729653128832,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.955973646516036,
+              4.932653432734746
+            ],
+            "mean_slot_entropy": 1.6012921691676099,
+            "effective_successful_blocks": 24.21796105873668
+          }
+        },
+        {
+          "seed": 3,
+          "initial": {
+            "z": 0.039904901316715424,
+            "kappa_all": 0.7259475891667581,
+            "kappa_respecting": -2.220446049250313e-16,
+            "kappa_splitting": 0.8469388540278843,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.938925978982014,
+              4.990674070127899
+            ],
+            "mean_slot_entropy": 1.5994109290894376,
+            "effective_successful_blocks": 24.04659891189351
+          },
+          "final": {
+            "z": 0.03995063725344983,
+            "kappa_all": 0.7257398448184258,
+            "kappa_respecting": -6.661338147750939e-16,
+            "kappa_splitting": 0.8466964856214967,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.938433793513524,
+              4.990692910816914
+            ],
+            "mean_slot_entropy": 1.5993569657824762,
+            "effective_successful_blocks": 24.012887990156525
+          }
+        },
+        {
+          "seed": 4,
+          "initial": {
+            "z": 0.03983361807264037,
+            "kappa_all": 0.7285329723099581,
+            "kappa_respecting": 2.220446049250313e-16,
+            "kappa_splitting": 0.8499551343616176,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.9239420959092515,
+              4.982451482839843
+            ],
+            "mean_slot_entropy": 1.6032497316286165,
+            "effective_successful_blocks": 24.48748857359862
+          },
+          "final": {
+            "z": 0.03985924062038978,
+            "kappa_all": 0.7284342574211049,
+            "kappa_respecting": -8.881784197001252e-16,
+            "kappa_splitting": 0.8498399669912889,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.9238547340194145,
+              4.982289009454658
+            ],
+            "mean_slot_entropy": 1.6032393993010783,
+            "effective_successful_blocks": 24.470451368025902
+          }
+        },
+        {
+          "seed": 5,
+          "initial": {
+            "z": 0.03949657579811584,
+            "kappa_all": 0.7278443954529998,
+            "kappa_respecting": 1.1102230246251565e-15,
+            "kappa_splitting": 0.8491517946951664,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.942387341549045,
+              4.953857199534182
+            ],
+            "mean_slot_entropy": 1.5994357697767387,
+            "effective_successful_blocks": 24.337022091268416
+          },
+          "final": {
+            "z": 0.039532756885190874,
+            "kappa_all": 0.727745343272465,
+            "kappa_respecting": -2.220446049250313e-16,
+            "kappa_splitting": 0.8490362338178757,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.942431029765711,
+              4.954001000777719
+            ],
+            "mean_slot_entropy": 1.599472341934047,
+            "effective_successful_blocks": 24.31896819775232
+          }
+        },
+        {
+          "seed": 6,
+          "initial": {
+            "z": 0.03972487855314507,
+            "kappa_all": 0.7275278181939357,
+            "kappa_respecting": 1.1102230246251565e-15,
+            "kappa_splitting": 0.8487824545595923,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.961959079409561,
+              4.918464029156636
+            ],
+            "mean_slot_entropy": 1.599543504953599,
+            "effective_successful_blocks": 24.252454665936057
+          },
+          "final": {
+            "z": 0.03975883437050626,
+            "kappa_all": 0.7274355256755478,
+            "kappa_respecting": 9.992007221626409e-16,
+            "kappa_splitting": 0.8486747799548056,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.961958547351094,
+              4.918412585173327
+            ],
+            "mean_slot_entropy": 1.599565161639945,
+            "effective_successful_blocks": 24.234998754384296
+          }
+        },
+        {
+          "seed": 7,
+          "initial": {
+            "z": 0.040400130567068634,
+            "kappa_all": 0.7244978615068722,
+            "kappa_respecting": 1.1102230246251565e-16,
+            "kappa_splitting": 0.8452475050913504,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.9446069393218925,
+              4.962798781982707
+            ],
+            "mean_slot_entropy": 1.6007427341311797,
+            "effective_successful_blocks": 23.853295048331606
+          },
+          "final": {
+            "z": 0.04045066176091576,
+            "kappa_all": 0.7241834903102549,
+            "kappa_respecting": 1.4432899320127035e-15,
+            "kappa_splitting": 0.8448807386952975,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.943290299239994,
+              4.9627571947295746
+            ],
+            "mean_slot_entropy": 1.6005810072325917,
+            "effective_successful_blocks": 23.80516517011849
+          }
+        }
+      ],
+      "survival": [
+        {
+          "seed": 0,
+          "initial": {
+            "z": 0.03958321830528399,
+            "kappa_all": 0.7301781487473067,
+            "kappa_respecting": 4.440892098500626e-16,
+            "kappa_splitting": 0.8518745068718584,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.955061548674805,
+              4.994053604920691
+            ],
+            "mean_slot_entropy": 1.6047007609355712,
+            "effective_successful_blocks": 24.774640037890546
+          },
+          "final": {
+            "z": 0.4121917614965811,
+            "kappa_all": 0.03662199937469146,
+            "kappa_respecting": -4.440892098500626e-16,
+            "kappa_splitting": 0.04272566593713889,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              2.1012616708320193,
+              2.2168520624085137
+            ],
+            "mean_slot_entropy": 0.7905346026056879,
+            "effective_successful_blocks": 1.2356654648947647
+          }
+        },
+        {
+          "seed": 1,
+          "initial": {
+            "z": 0.03990965196609784,
+            "kappa_all": 0.7280478735491462,
+            "kappa_respecting": -4.440892098500626e-16,
+            "kappa_splitting": 0.849389185807337,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.958639640992512,
+              4.948822262413042
+            ],
+            "mean_slot_entropy": 1.602751820778745,
+            "effective_successful_blocks": 24.39975396734375
+          },
+          "final": {
+            "z": 0.45569830814776247,
+            "kappa_all": 0.02782494023410964,
+            "kappa_respecting": -4.6629367034256575e-15,
+            "kappa_splitting": 0.03246243027312934,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              2.1971615674677456,
+              1.9582389682464085
+            ],
+            "mean_slot_entropy": 0.7280177542865531,
+            "effective_successful_blocks": 1.1815797079293342
+          }
+        },
+        {
+          "seed": 2,
+          "initial": {
+            "z": 0.03997378647285387,
+            "kappa_all": 0.727291871523605,
+            "kappa_respecting": -8.881784197001252e-16,
+            "kappa_splitting": 0.8485071834442057,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.955835818698096,
+              4.933188469792568
+            ],
+            "mean_slot_entropy": 1.6013204749287748,
+            "effective_successful_blocks": 24.238967300013897
+          },
+          "final": {
+            "z": 0.4358638531199836,
+            "kappa_all": 0.03136926041741339,
+            "kappa_respecting": 1.3322676295501878e-15,
+            "kappa_splitting": 0.0365974704869817,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              1.9590793574531669,
+              2.1150078331399627
+            ],
+            "mean_slot_entropy": 0.7545625381086478,
+            "effective_successful_blocks": 1.2031817919598273
+          }
+        },
+        {
+          "seed": 3,
+          "initial": {
+            "z": 0.039904901316715424,
+            "kappa_all": 0.7259475891667581,
+            "kappa_respecting": -2.220446049250313e-16,
+            "kappa_splitting": 0.8469388540278843,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.938925978982014,
+              4.990674070127899
+            ],
+            "mean_slot_entropy": 1.5994109290894376,
+            "effective_successful_blocks": 24.04659891189351
+          },
+          "final": {
+            "z": 0.4823020193006501,
+            "kappa_all": 0.02347467748532206,
+            "kappa_respecting": -2.220446049250313e-16,
+            "kappa_splitting": 0.027387123732876884,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              2.0040483389863626,
+              2.0980312148042466
+            ],
+            "mean_slot_entropy": 0.6926461507058909,
+            "effective_successful_blocks": 1.155170892335115
+          }
+        },
+        {
+          "seed": 4,
+          "initial": {
+            "z": 0.03983361807264037,
+            "kappa_all": 0.7285329723099581,
+            "kappa_respecting": 2.220446049250313e-16,
+            "kappa_splitting": 0.8499551343616176,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.9239420959092515,
+              4.982451482839843
+            ],
+            "mean_slot_entropy": 1.6032497316286165,
+            "effective_successful_blocks": 24.48748857359862
+          },
+          "final": {
+            "z": 0.4481107481594995,
+            "kappa_all": 0.029221863587065355,
+            "kappa_respecting": -2.4424906541753444e-15,
+            "kappa_splitting": 0.03409217418491228,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              1.9497887634329922,
+              2.0916715768985843
+            ],
+            "mean_slot_entropy": 0.7376892864504284,
+            "effective_successful_blocks": 1.189814141844454
+          }
+        },
+        {
+          "seed": 5,
+          "initial": {
+            "z": 0.03949657579811584,
+            "kappa_all": 0.7278443954529998,
+            "kappa_respecting": 1.1102230246251565e-15,
+            "kappa_splitting": 0.8491517946951664,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.942387341549045,
+              4.953857199534182
+            ],
+            "mean_slot_entropy": 1.5994357697767387,
+            "effective_successful_blocks": 24.337022091268416
+          },
+          "final": {
+            "z": 0.43642813593206914,
+            "kappa_all": 0.03113201069402083,
+            "kappa_respecting": 1.3322676295501878e-15,
+            "kappa_splitting": 0.036320679143021506,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              2.013205904172171,
+              2.1826756885650567
+            ],
+            "mean_slot_entropy": 0.753942964964268,
+            "effective_successful_blocks": 1.201832398006772
+          }
+        },
+        {
+          "seed": 6,
+          "initial": {
+            "z": 0.03972487855314507,
+            "kappa_all": 0.7275278181939357,
+            "kappa_respecting": 1.1102230246251565e-15,
+            "kappa_splitting": 0.8487824545595923,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.961959079409561,
+              4.918464029156636
+            ],
+            "mean_slot_entropy": 1.599543504953599,
+            "effective_successful_blocks": 24.252454665936057
+          },
+          "final": {
+            "z": 0.43704387276901224,
+            "kappa_all": 0.031202386632674495,
+            "kappa_respecting": -1.5543122344752192e-15,
+            "kappa_splitting": 0.03640278440479039,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              2.148150281189211,
+              2.038874563533165
+            ],
+            "mean_slot_entropy": 0.7535833661377482,
+            "effective_successful_blocks": 1.2021805850361542
+          }
+        },
+        {
+          "seed": 7,
+          "initial": {
+            "z": 0.040400130567068634,
+            "kappa_all": 0.7244978615068722,
+            "kappa_respecting": 1.1102230246251565e-16,
+            "kappa_splitting": 0.8452475050913504,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              4.9446069393218925,
+              4.962798781982707
+            ],
+            "mean_slot_entropy": 1.6007427341311797,
+            "effective_successful_blocks": 23.853295048331606
+          },
+          "final": {
+            "z": 0.4873950259250152,
+            "kappa_all": 0.022884165665713496,
+            "kappa_respecting": 8.881784197001252e-16,
+            "kappa_splitting": 0.02669819327666545,
+            "mask_counts": {
+              "respecting": 2,
+              "splitting": 12
+            },
+            "offset_slot_effective_counts": [
+              2.0105936615116486,
+              2.0542026889646445
+            ],
+            "mean_slot_entropy": 0.6863250342757354,
+            "effective_successful_blocks": 1.1515252505847062
+          }
+        }
+      ]
+    }
+  }
+}

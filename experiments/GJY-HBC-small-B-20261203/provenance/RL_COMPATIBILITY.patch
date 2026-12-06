@@ -1,0 +1,155 @@
+--- upstream/scripts/gsm8k_block_rl.py
++++ scripts/small_b_rl.py
+@@ -49,43 +49,10 @@
+ SHARED = ("lm_head.", "embedding.")
+ 
+ 
+-def split_train(rows, dev_size):
+-    ranked = sorted(rows, key=lambda r: hashlib.sha256(r["id"].encode()).hexdigest())
+-    return ranked[dev_size:], ranked[:dev_size]
+-
+-
+-def build_modules(args, device):
+-    model = load_causal_lm(args.model, device)
+-    model.config.use_cache = False
+-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+-    model.enable_input_require_grads()
+-    student = PeftModel.from_pretrained(model, Path(args.init_dir) / "lora", is_trainable=True)
+-    backbone = student.get_base_model()
+-    adapters = torch.load(Path(args.init_dir) / "adapters.pt", map_location=device)
+-    if adapters["k"] != args.k:
+-        raise ValueError(f"checkpoint K={adapters['k']} but --k {args.k}")
+-    kind = adapters.get("writer_kind", "independent")
+-    hidden_size = backbone.config.hidden_size
+-    if kind == "mtp":
+-        from neural.mtp import MTPBlockWriter, MTPHead
+-        writer = MTPBlockWriter(MTPHead.from_checkpoint(args.model, backbone, device=device, dtype=torch.float32),
+-                                slots=args.k)
+-    elif kind == "serial":
+-        serial_rank = adapters["writer"]["source"].shape[-1]
+-        rank = adapters["writer"]["down"].shape[-1]
+-        writer = SerialSlotWriter(backbone.get_output_embeddings(), backbone.get_input_embeddings(), args.k,
+-                                  hidden_size, rank=rank, serial_rank=serial_rank).to(device)
+-    else:
+-        rank = adapters["writer"]["down"].shape[-1]
+-        writer = CalibratedSlotWriter(backbone.get_output_embeddings(), args.k, hidden_size, rank=rank).to(device)
+-    reader_kind = adapters.get("reader_kind", "residual")
+-    reader_rank = adapters["reader"]["down"].shape[-1] if reader_kind == "residual" else 0
+-    reader = build_reader(reader_kind, backbone.get_input_embeddings(), args.k, hidden_size, rank=reader_rank).to(device)
+-    for module, state in ((writer, adapters["writer"]), (reader, adapters["reader"])):
+-        missing, unexpected = module.load_state_dict(state, strict=False)
+-        if unexpected or any(not name.startswith(SHARED) for name in missing):
+-            raise RuntimeError(f"adapter reload mismatch: missing={missing} unexpected={unexpected}")
+-    return student, backbone, writer, reader, kind, adapters.get("format", "standard")
++from scripts.small_b_rl_support import (
++    build_modules, split_train, teacher_forced_hidden, block_generate, evaluate,
++    save_training_checkpoint, restore_training_checkpoint,
++)
+ 
+ 
+ def slot_microbatches(lengths, k, budget):
+@@ -107,6 +74,10 @@
+     parser = argparse.ArgumentParser()
+     parser.add_argument("--model", default="/jfs/hf/Qwen/Qwen3-8B")
+     parser.add_argument("--init-dir", required=True)
++    parser.add_argument("--group", required=True, choices=tuple("ABCDEFG"))
++    parser.add_argument("--dev", required=True)
++    parser.add_argument("--memory-limit-gib", type=float, default=16.0)
++    parser.add_argument("--resume", help="Continue the full training state from an RL checkpoint")
+     parser.add_argument("--k", type=int, required=True)
+     parser.add_argument("--train", default="/jfs/liuhanzuo/datasets/gsm8k/train.jsonl")
+     parser.add_argument("--test", default="/jfs/liuhanzuo/datasets/gsm8k/test.jsonl")
+@@ -140,6 +111,11 @@
+ 
+     def log(entry):
+         print(json.dumps(entry), flush=True)
++        with (out_dir / "events.jsonl").open("a") as handle:
++            handle.write(json.dumps(entry) + "\n")
++        if "reward_mean" in entry:
++            with (out_dir / "history.jsonl").open("a") as handle:
++                handle.write(json.dumps(entry) + "\n")
+ 
+     tokenizer = AutoTokenizer.from_pretrained(args.model)
+     eos_id, pad_id = tokenizer.eos_token_id, tokenizer.pad_token_id
+@@ -192,17 +168,35 @@
+             live.final(args.k, prefix, {k: v for k, v in entry.items() if k not in ("split", "step")})
+         return entry, results
+ 
+-    evaluations = []
+-    if args.test_before:
+-        report["test_before"], _ = run_eval(test_rows, "test-before", 0)
+-    best_entry, _ = run_eval(dev_rows, "dev", 0)
+-    evaluations.append(best_entry)
+-    best_state = snapshot()
+-    best_step = 0
+     generator = torch.Generator(device=device).manual_seed(args.seed + 1)
+-    order = []
+-    history = []
+-    for step in range(1, args.steps + 1):
++    if args.resume:
++        resumed = restore_training_checkpoint(args.resume, args, student, writer, reader,
++                                              optimizer, scheduler, generator)
++        order, history, evaluations = resumed["order"], resumed["history"], resumed["evaluations"]
++        best_state, best_step, best_entry = resumed["best_state"], resumed["best_step"], resumed["best_entry"]
++        first_step = resumed["step"] + 1
++        with (out_dir / "history.jsonl").open("w") as handle:
++            for entry in history:
++                handle.write(json.dumps(entry) + "\n")
++        for entry in evaluations:
++            log({"eval": entry, "inherited_from_resume": True})
++        student.train()
++        log({"resumed_from": args.resume, "completed_steps": resumed["step"], "target_steps": args.steps,
++             "optimizer_lrs": [group["lr"] for group in optimizer.param_groups],
++             "scheduler_last_epoch": scheduler.last_epoch})
++        del resumed
++    else:
++        evaluations = []
++        if args.test_before:
++            report["test_before"], _ = run_eval(test_rows, "test-before", 0)
++        best_entry, _ = run_eval(dev_rows, "dev", 0)
++        evaluations.append(best_entry)
++        best_state = snapshot()
++        best_step = 0
++        order = []
++        history = []
++        first_step = 1
++    for step in range(first_step, args.steps + 1):
+         step_started = time.monotonic()
+         questions = []
+         for _ in range(args.prompts_per_step):
+@@ -294,6 +288,9 @@
+             evaluations.append(dev_entry)
+             if dev_entry["accuracy"] > best_entry["accuracy"]:
+                 best_entry, best_state, best_step = dev_entry, snapshot(), step
++            save_training_checkpoint(out_dir / f"checkpoint-{step:05d}", args, step,
++                student, writer, reader, optimizer, scheduler, generator, order, history,
++                evaluations, best_state, best_step, best_entry)
+ 
+     report["history"] = history
+     report["dev_evaluations"] = evaluations
+@@ -301,6 +298,8 @@
+     final_test, final_results = run_eval(test_rows, "test", args.steps)
+     report["test_final"] = final_test
+     final_state = snapshot()
++    save_training_checkpoint(out_dir / "final", args, args.steps, student, writer, reader,
++        optimizer, scheduler, generator, order, history, evaluations, best_state, best_step, best_entry)
+     if best_step != args.steps:
+         restore(best_state)
+         best_test, best_results = run_eval(test_rows, "test-best-dev", best_step)
+@@ -311,6 +310,7 @@
+     student.save_pretrained(out_dir / "lora")
+     torch.save({
+         "k": args.k, "writer_kind": kind, "format": fmt, "rl_step": best_step,
++        "group": args.group, "read_mode": backbone._small_b_read_mode,
+         "reader_kind": getattr(reader, "__class__").__name__.replace("BlockReader", "").lower(),
+         "writer": {n: v.cpu() for n, v in writer.state_dict().items() if not n.startswith(SHARED)},
+         "reader": {n: v.cpu() for n, v in reader.state_dict().items() if not n.startswith(SHARED)},
+@@ -326,6 +326,8 @@
+          "best_dev_step": best_step})
+     live.summary({"best_dev_step": best_step})
+     live.finish()
++    (out_dir / "RL_DONE.json").write_text(json.dumps({"group":args.group,"steps":args.steps,
++        "best_dev_step":best_step,"test_final":final_test,"test_best_dev":best_test}) + "\n")
+ 
+ 
+ if __name__ == "__main__":

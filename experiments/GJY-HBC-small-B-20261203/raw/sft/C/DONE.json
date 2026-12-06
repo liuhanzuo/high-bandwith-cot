@@ -1,0 +1,14 @@
+{
+  "group": "C",
+  "seed": 0,
+  "updates": 1250,
+  "train_examples": 20000,
+  "test": {
+    "count": 1319,
+    "accuracy": 0.4291129643669447,
+    "mean_forward_steps": 77.36163760424564,
+    "mean_tokens": 153.26686884003033,
+    "unfinished": 0.0356330553449583
+  },
+  "elapsed_seconds": 11665.17708414048
+}
