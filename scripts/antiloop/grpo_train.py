@@ -4,7 +4,7 @@ Policy v(k) = Qwen3.8-27B with the DPO adapters PLAN.base_lora (r1, r2) merged i
 targets) trained here; v0 is the merged DPO model itself (no new LoRA). This script turns the rollouts of v(k) (PLAN
 step k: G samples of each of its tasks, grpo_rollouts.py -> rollouts/<rollout_dir>/sNNN/g<j>/<iid>/) into v(k+1).
   reward     resolved * (1 - call_penalty * n_calls / max_calls): a resolved patch counts even if the agent never
-             submitted, fewer calls is a little better. Samples without RESULT.json (sandbox / grading errors) are
+             submitted (times PLAN.unsubmitted_credit, default 1), fewer calls is a little better. Samples without RESULT.json (sandbox / grading errors) are
              left out of their group.
   advantage  reward - group mean, not divided by the group std (Dr. GRPO): an all-resolved group only carries its
              small call-count differences instead of a full-size signal. Groups with < 2 samples are skipped.
@@ -29,9 +29,14 @@ ROLL = Path('/jfs/liuhanzuo/cot-research/antiloop/rollouts')
 
 
 def reward(res, plan):
+    """PLAN.unsubmitted_credit (default 1.0, the original rule) scales the reward of a resolved rollout whose agent
+    never submitted (its final working tree is graded anyway). 12-07: with full credit, block GRPO (K=2 from v4, K=4
+    from v2) drifted to not submitting at all (resolved-but-unsubmitted 7% -> 26%, submitted 87% -> 13%), since
+    submitting early only saves part of the 0.2 call penalty and risks a wrong patch."""
     if not res.get('resolved'):
         return 0.
-    return 1. - plan['call_penalty'] * min(res['n_calls'], plan['max_calls']) / plan['max_calls']
+    r = 1. - plan['call_penalty'] * min(res['n_calls'], plan['max_calls']) / plan['max_calls']
+    return r if res.get('submitted') else r * plan.get('unsubmitted_credit', 1.0)
 
 
 def collect(plan, step):
