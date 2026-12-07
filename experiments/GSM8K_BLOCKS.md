@@ -854,3 +854,8 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
   - 配对（`scripts/antiloop/build_traj_pairs.py`，三个 run 合起来）：好轨迹 785 条、差轨迹 801 条；130 道题同时有好有差，每题最多 2 对，共 **244 对**；差的那条 144 条是用满调用、100 条是提交了错补丁。好轨迹中位 53 次调用，差的中位 100 次。242 对在 65,536 token 以内（训练上限）。数据 `/jfs/liuhanzuo/cot-research/antiloop/dpo/r2/pairs.jsonl`。
   - 训练：整条轨迹一起打分（`dpo_train.py`，一次前向给所有回合打分，每回合的前文和当时服务器输入逐 token 一致），在 r1 LoRA 合并后的模型上新训一个 LoRA（rank 64），参考模型 = r1 模型；beta 0.1、学习率 1e-5（r1 是 2e-5）、2 轮、SFT 权重 0.1、累积 8。冒烟测试（8 对 3–6 万 token）峰值显存 156 GiB、每对 25–40 秒。代码 7f0e250。
   - 训练完后 Verified 100 题同时跑 AR + r1 + r2（swe-ar-dpo-r2）和 AR + r1 第三次（swe-ar-dpo-r1c）。
+- 12-07 02:05：**DPO r2 训完：留出的 24 对分对 83%（训练前 54%）；Verified 两组已提交。** 作业 hbcot-dpo-r2，3.5 小时，242 对可用（218 训练 / 24 留出，按题目分开），55 步，峰值显存 168 GiB。
+  - 训练曲线：每 10 步平均 loss 0.62 → 0.39 → 0.48 → 0.17 → 0.09，训练批次分对 55% → 99%。
+  - 留出集：用 DPO 的打分（相对参考模型）分对 20/24（83%），平均差距 +4.0；只看模型本身每 token 的概率，更偏好好轨迹的比例 54% → 62%。r1 那次留出集是 100%（单回合"换做法"的配对更好学）；这次是整条轨迹的好坏，难很多。训练集到最后接近全对，留出 83%，有一定过拟合，但没有发散。
+  - LoRA `/jfs/liuhanzuo/cot-research/antiloop/dpo/r2/lora`（叠在 r1 上用：`--lora r1/lora,r2/lora`）。
+  - Verified 100 题两组同时：swe-ar-dpo-r2（AR + r1 + r2）和 swe-ar-dpo-r1c（AR + r1，第三次），都不加防循环提示；服务器 hbcot-swe-ar-dpo-r2 / hbcot-swe-ar-dpo-r1c，agent 在 hbcot-eval。
