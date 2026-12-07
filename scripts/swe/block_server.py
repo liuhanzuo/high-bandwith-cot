@@ -21,10 +21,14 @@ Writes {"url": ...} to --ready-file once loaded; exits when <ready-file dir>/STO
 weights, applied before READY and swapped in place whenever FILE names another DIR (polled every 15 s): every weight
 it touches is reset to its loaded value (base + --lora, CPU copy) plus scale * B @ A (fp32, then the weight dtype),
 between two engine steps. Rows and session caches in flight continue with the new weights. Responses carry the version
-(hbcot_metrics.lora_version).
+(hbcot_metrics.lora_version). FILE may also name "mtp": a trained MTP head (scripts/mtp_train.py / GRPO format
+{num_layers, state}) loaded into the served head in place (block-decoding GRPO, K > 1).
+--return-tokens: responses carry the generated token ids (hbcot_metrics.tokens, without the stop token), so a trainer
+can score exactly the sampled tokens and their block slots.
 """
 import argparse
 import json
+import os
 import socket
 import sys
 import threading
@@ -87,10 +91,28 @@ class LoraSwap:
     """In-place swap of one extra LoRA adapter (PEFT directory) on top of the loaded weights."""
 
     def __init__(self, model, engine=None):
-        self.model, self.engine, self.base, self.version, self.path = model, engine, {}, None, None
+        self.model, self.engine, self.base, self.version, self.path, self.mtp_path = model, engine, {}, None, None, None
 
     @torch.no_grad()
-    def apply(self, path, version=None):
+    def apply_mtp(self, path):
+        """copy a saved MTP head state into the served head (same architecture)"""
+        saved = torch.load(path, map_location="cpu")
+        target = self.engine.mtp.state_dict()
+        assert set(saved["state"]) == set(target), (sorted(set(saved["state"]) ^ set(target)))[:5]
+        for key, value in saved["state"].items():
+            target[key].copy_(value.to(target[key].device))
+        self.mtp_path = str(path)
+        return len(target)
+
+    @torch.no_grad()
+    def apply(self, path, version=None, mtp=None):
+        if mtp and str(mtp) != self.mtp_path:
+            self.apply_mtp(mtp)
+        if path is None or str(path) == self.path:
+            self.version = version
+            if self.engine is not None:
+                self.engine.lora_version = version
+            return 0
         from safetensors.torch import load_file
         cfg = json.loads((Path(path) / "adapter_config.json").read_text())
         assert not cfg.get("use_dora") and not cfg.get("use_rslora"), cfg
@@ -124,10 +146,10 @@ def watch_lora(args, engine, swap):
             info = json.loads(Path(args.lora_watch).read_text())
         except (OSError, ValueError):
             continue
-        if not info.get("lora") or info["lora"] == swap.path:
+        if not info.get("lora") or (info["lora"] == swap.path and info.get("mtp") in (None, swap.mtp_path)):
             continue
         t0 = time.monotonic()
-        error = engine.run_between_steps(lambda: swap.apply(info["lora"], info.get("version")))
+        error = engine.run_between_steps(lambda: swap.apply(info["lora"], info.get("version"), info.get("mtp")))
         print(json.dumps({"lora_swap": info.get("version"), "path": info["lora"], "seconds": round(time.monotonic() - t0, 1),
                           "error": repr(error) if error else None}), flush=True)
         if engine.fatal:
@@ -185,6 +207,7 @@ def make_handler(args, tok, engine):
                           "total_tokens": len(ids) + len(row.tokens)},
                 "hbcot_metrics": {"mode": args.mode, "k": engine.k, "forward_steps": row.steps,
                                   "lora_version": getattr(engine, "lora_version", None),
+                                  **({"tokens": list(row.tokens)} if args.return_tokens else {}),
                                   "queue_seconds": round(row.started - item["t0"], 2),
                                   "request_seconds": round(time.monotonic() - item["t0"], 2)},
             })
@@ -209,6 +232,7 @@ def main():
                         "a comma-separated list is merged in order (e.g. DPO r1,r2)")
     parser.add_argument("--lora-watch", help="async GRPO: JSON file {version, lora}; swap that adapter in place "
                         "on top of the served weights whenever it changes")
+    parser.add_argument("--return-tokens", action="store_true", help="add the generated token ids to each response")
     parser.add_argument("--port", type=int, default=8711)
     parser.add_argument("--ready-file", required=True)
     parser.add_argument("--thinking", action="store_true")
@@ -228,9 +252,10 @@ def main():
     if args.lora_watch:
         swap = LoraSwap(engine.backbone, engine)
         info = json.loads(Path(args.lora_watch).read_text()) if Path(args.lora_watch).exists() else {}
+        engine.lora_version = info.get("version", 0)          # the policy before the first trained version
         if info.get("lora"):
             t0 = time.monotonic()
-            n = swap.apply(info["lora"], info.get("version"))
+            n = swap.apply(info["lora"], info.get("version"), info.get("mtp"))
             print(json.dumps({"lora_swap": info.get("version"), "path": info["lora"], "modules": n,
                               "seconds": round(time.monotonic() - t0, 1)}), flush=True)
     threading.Thread(target=engine.loop, daemon=True).start()
@@ -263,6 +288,8 @@ def main():
     final = {**engine.stats, "peak_gib": peak, "fatal": engine.fatal}
     print(json.dumps({"stopping": True, "stats": final}), flush=True)
     (ready.parent / "FINAL_STATS.json").write_text(json.dumps(final, indent=2) + "\n")
+    sys.stdout.flush()
+    os._exit(0)          # skip interpreter teardown: with the --lora-watch thread it ended in std::terminate (12-07)
 
 
 if __name__ == "__main__":

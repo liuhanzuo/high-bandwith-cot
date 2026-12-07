@@ -12,6 +12,15 @@ PROGRESS.json {version, processed} lets the controllers hold back new tasks when
 Resumable: TRAIN_STATE.json lists the groups of every finished step; a restart redoes the unfinished batch.
 Ends when every controller wrote ROLLOUTS_DONE.<name>.json and all groups are processed (the last partial batch is
 stepped if it has a learning signal).
+Block decoding (PLAN.k > 1, 2026-12-07): the policy is the K-token chain of block_server.py --mode mtp-noverify
+(each forward emits the backbone token, then K-1 tokens of the chained MTP head; nothing is verified). The servers
+return the sampled token ids (--return-tokens); in each assistant turn generated token j sits in slot j % K (the stop
+token included). Teacher-forced over the whole rollout: s_0 = backbone states, s_d = mtp(s_{d-1}, token_{t+d}) (exactly
+the serving chain, neural/mtp.py chain_acceptance); slot-0 tokens are scored by lm_head(s_0[p-1]), slot-d tokens by
+lm_head(s_d[p-1-d]), at T 0.7. Trained: the backbone LoRA (PLAN.lr) and the whole MTP head in fp32 (PLAN.mtp_lr),
+starting from PLAN.mtp_weights (None = the pretrained head). Checkpoints add mtp_head.pt (scripts/mtp_train.py
+format, so block_server.py --mtp-weights serves it); LATEST.json adds "mtp". The first groups check the slot
+alignment: a slot whose mean log-prob is below -3 means the tokens are scored by the wrong head (stop).
 Usage: grpo_async_train.py --plan PLAN.json --init-ckpt <grpo dir>/ckpt/vN --init-version N [--batch-groups 20]
 """
 import argparse, json, math, os, sys, time
@@ -31,6 +40,36 @@ def write_json(path, obj):
 
 def log(**d):
     print(json.dumps(dict(t=time.strftime('%H:%M:%S', time.gmtime()), **d)), flush=True)
+
+
+def render_block(tok, msgs, calls, k, eos):
+    """(ids, scored positions, slots): the rollout rendered as the server saw it (prompt segments of the chat
+    template), with the recorded token ids of every assistant turn (+ the stop token if it stopped); generated token j
+    of a turn sits in block slot j % k"""
+    import run_swe_agent as A
+    render = lambda m: tok.apply_chat_template(m, tools=A.TOOLS, tokenize=False, add_generation_prompt=True,
+                                               enable_thinking=False)
+    context, msgs = msgs[:2], msgs[2:]
+    ids, pos, slots, done = [], [], [], ''
+    turns = [i for i, m in enumerate(msgs) if m['role'] == 'assistant']
+    if len(turns) != len(calls):
+        raise ValueError(f'{len(turns)} assistant turns, {len(calls)} calls')
+    for i, c in zip(turns, calls):
+        prompt = render(context + msgs[:i])
+        if not prompt.startswith(done):
+            raise ValueError(f'rendering is not prefix-stable at message {i}')
+        toks = (c.get('hbcot') or {}).get('tokens')
+        if toks is None:
+            raise ValueError('no recorded tokens (server without --return-tokens)')
+        if tok.decode(toks, skip_special_tokens=True) != (msgs[i]['content'] or ''):
+            raise ValueError(f'recorded tokens do not decode to the message at {i}')
+        ids += tok(prompt[len(done):], add_special_tokens=False)['input_ids']
+        resp = list(toks) + ([eos] if c.get('finish') == 'stop' else [])
+        pos += range(len(ids), len(ids) + len(resp))
+        slots += [j % k for j in range(len(resp))]
+        ids += resp
+        done = prompt + (msgs[i]['content'] or '') + '<|im_end|>'
+    return ids, pos, slots
 
 
 def main():
@@ -54,7 +93,9 @@ def main():
     from dpo_train import render_rollout
     from grpo_train import reward
     from neural.model_loading import LORA_TARGETS, load_causal_lm
+    from neural.mtp import MTPHead
     from peft import LoraConfig, PeftModel, get_peft_model
+    K = int(plan.get('k', 1))
 
     t0 = time.time()
     device = torch.device('cuda', 0)
@@ -76,23 +117,73 @@ def main():
     base = model.get_base_model()
     core, head = base.model, base.lm_head
     params = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(params, lr=plan['lr'], weight_decay=0.0)
+    groups = [dict(params=params, lr=plan['lr'])]
+    mtp = None
+    if K > 1:
+        w = start/'mtp_head.pt' if start is not None and (start/'mtp_head.pt').exists() else plan.get('mtp_weights')
+        mtp = MTPHead.from_checkpoint(plan['model'], base, device=device, dtype=torch.float32, weights=w).train()
+        mtp_params = [p for p in mtp.parameters()]
+        for p in mtp_params:
+            p.requires_grad_(True)
+        groups.append(dict(params=mtp_params, lr=plan['mtp_lr']))
+        params = params + mtp_params
+        log(stage='mtp', k=K, init=str(w), params=sum(p.numel() for p in mtp_params))
+    opt = torch.optim.AdamW(groups, weight_decay=0.0)
     if start is not None and (start/'optim.pt').exists():
         opt.load_state_dict(torch.load(start/'optim.pt', map_location=device))
-        for gr in opt.param_groups:
-            gr['lr'] = plan['lr']
+        for gr, want in zip(opt.param_groups, groups):
+            gr['lr'] = want['lr']
     log(stage='loaded', seconds=round(time.time() - t0), version=version, start=str(start), resumed_steps=len(state['steps']),
         trainable=sum(p.numel() for p in params))
     if start is not None and not (ad/'LATEST.json').exists():
-        write_json(ad/'LATEST.json', dict(version=version, lora=str(start/'lora'), time=time.time()))
+        write_json(ad/'LATEST.json', dict(version=version, lora=str(start/'lora'), time=time.time(),
+                                          **({'mtp': str(start/'mtp_head.pt')} if K > 1 else {})))
+    eos = tok.convert_tokens_to_ids('<|im_end|>')
+    slot_lp, slot_n = [0.] * K, [0] * K                  # run totals per block slot (alignment check)
     inv_t = 1.0 / plan['temperature']
 
     def chunk_logp(h, w, t):
         logits = torch.nn.functional.linear(h, w).float() * inv_t
         return torch.log_softmax(logits, -1).gather(-1, t[:, None]).squeeze(-1).sum()
 
+    def backward_block(s):
+        msgs = json.loads((Path(s['dir'])/'messages.json').read_text())
+        res = json.loads((Path(s['dir'])/'RESULT.json').read_text())
+        ids, pos, slots = render_block(tok, msgs, res['calls'], K, eos)
+        keep = [i for i, p in enumerate(pos) if p < plan['max_tokens']]
+        pos, slots = [pos[i] for i in keep], [slots[i] for i in keep]
+        if not pos:
+            return 0, 0.
+        ids = ids[:pos[-1] + 1]
+        T = len(ids)
+        ids_t = torch.tensor([ids], device=device)
+        state = core(input_ids=ids_t, use_cache=False).last_hidden_state          # s_0 [1, T, H]
+        positions = torch.arange(T, device=device)[None]
+        total, per = 0., []
+        for d in range(K):
+            if d > 0:                                    # s_d over every position (its attention needs all of them)
+                state = torch.utils.checkpoint.checkpoint(lambda st, nx: mtp(st, nx, positions), state,
+                                                          torch.roll(ids_t, -d, 1), use_reentrant=False)
+            idx = [p - 1 - d for p, sl in zip(pos, slots) if sl == d]
+            if not idx:
+                per.append((0., 0)); continue
+            sel = state[0].index_select(0, torch.tensor(idx, device=device)).to(head.weight.dtype)
+            tgt = torch.tensor([ids[p] for p, sl in zip(pos, slots) if sl == d], device=device)
+            lp = 0.
+            for i in range(0, len(idx), 4096):
+                lp = lp + torch.utils.checkpoint.checkpoint(chunk_logp, sel[i:i + 4096], head.weight, tgt[i:i + 4096],
+                                                            use_reentrant=False)
+            total = total + lp
+            per.append((float(lp), len(idx)))
+        (-s['adv'] * total).backward()
+        for d, (v, n) in enumerate(per):
+            slot_lp[d] += v; slot_n[d] += n
+        return len(pos), float(total)
+
     def backward_sample(s):
         """-A * sum log pi of one rollout, backward (gradient summed into p.grad); returns (scored tokens, logp)"""
+        if K > 1:
+            return backward_block(s)
         msgs = json.loads((Path(s['dir'])/'messages.json').read_text())
         ids, pos = render_rollout(tok, msgs[:2], msgs[2:])
         if s['cut'] and pos and pos[-1] == len(ids) - 1:
@@ -149,6 +240,9 @@ def main():
         out = gd/'ckpt'/f'v{version}'
         tmp = gd/'ckpt'/f'.v{version}.tmp'
         model.save_pretrained(tmp/'lora')
+        if mtp is not None:
+            torch.save(dict(num_layers=1 + len(mtp.extra), feature_layers=mtp.feature_layers or None,
+                            state={k: v.detach().cpu() for k, v in mtp.state_dict().items()}), tmp/'mtp_head.pt')
         torch.save(opt.state_dict(), tmp/'optim.pt')
         samples = [s for _, ss in batch for s in ss]
         stats = dict(version=version, groups=len(batch), samples=len(samples), items=acc['items'], scored_tokens=acc['tok'],
@@ -169,7 +263,8 @@ def main():
         state['version'] = version
         state['steps'].append(dict(version=version, groups=[i for i, _ in batch], stats=stats))
         write_json(state_f, state)
-        write_json(ad/'LATEST.json', dict(version=version, lora=str(out/'lora'), time=time.time()))
+        write_json(ad/'LATEST.json', dict(version=version, lora=str(out/'lora'), time=time.time(),
+                                          **({'mtp': str(out/'mtp_head.pt')} if mtp is not None else {})))
         log(stage='step', **stats)
         done_groups.update(i for i, _ in batch)
         batch, acc = [], dict(tok=0, lp=0., lp_pos=[0., 0], lp_neg=[0., 0], items=0)
@@ -199,8 +294,15 @@ def main():
                 side = acc['lp_pos'] if s['adv'] > 0 else acc['lp_neg']
                 side[0] += lp; side[1] += n
             batch.append((iid, samples))
+            extra = {}
+            if K > 1 and sum(slot_n):
+                means = [round(slot_lp[d] / max(1, slot_n[d]), 3) for d in range(K)]
+                extra = dict(slot_logp=means, slot_tokens=slot_n)
+                if sum(slot_n) < 200_000 and min(m for m, n in zip(means, slot_n) if n) < -3:
+                    log(stage='alignment check failed', **extra)
+                    raise SystemExit('slot alignment check failed: some slot has mean log-prob < -3')
             log(stage='group', iid=iid, n=len(samples), resolved=sum(s['resolved'] for s in samples), lag=lag,
-                in_batch=len(batch), seconds=round(time.time() - tg))
+                in_batch=len(batch), seconds=round(time.time() - tg), **extra)
             write_json(ad/'PROGRESS.json', dict(version=version, processed=len(done_groups) + len(batch) + dropped,
                                                 in_batch=len(batch), time=time.time()))
             if len(batch) >= args.batch_groups:
