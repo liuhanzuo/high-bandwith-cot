@@ -16,6 +16,12 @@ Thinking is off by default (enable_thinking=False), matching how the block check
 rendered with the model's own chat template (native XML tool calls). Sampling defaults follow Qwen's non-thinking
 recommendation and override the request (applied to all arms).
 Writes {"url": ...} to --ready-file once loaded; exits when <ready-file dir>/STOP appears (stats in FINAL_STATS.json).
+
+--lora-watch FILE (async GRPO, 2026-12-07): FILE = {"version": k, "lora": DIR}; one more LoRA on top of the served
+weights, applied before READY and swapped in place whenever FILE names another DIR (polled every 15 s): every weight
+it touches is reset to its loaded value (base + --lora, CPU copy) plus scale * B @ A (fp32, then the weight dtype),
+between two engine steps. Rows and session caches in flight continue with the new weights. Responses carry the version
+(hbcot_metrics.lora_version).
 """
 import argparse
 import json
@@ -77,6 +83,57 @@ def build_engine(args):
     return tok, engine
 
 
+class LoraSwap:
+    """In-place swap of one extra LoRA adapter (PEFT directory) on top of the loaded weights."""
+
+    def __init__(self, model, engine=None):
+        self.model, self.engine, self.base, self.version, self.path = model, engine, {}, None, None
+
+    @torch.no_grad()
+    def apply(self, path, version=None):
+        from safetensors.torch import load_file
+        cfg = json.loads((Path(path) / "adapter_config.json").read_text())
+        assert not cfg.get("use_dora") and not cfg.get("use_rslora"), cfg
+        scale = cfg["lora_alpha"] / cfg["r"]
+        sd = load_file(str(Path(path) / "adapter_model.safetensors"))
+        names = sorted({k[:k.index(".lora_A.")] for k in sd if ".lora_A." in k})
+        touched = set()
+        for n in names:
+            mod = n.removeprefix("base_model.model.")
+            w = self.model.get_submodule(mod).weight
+            if mod not in self.base:
+                self.base[mod] = w.detach().to("cpu", copy=True)
+            a = sd[n + ".lora_A.weight"].to(w.device, torch.float32)
+            b = sd[n + ".lora_B.weight"].to(w.device, torch.float32)
+            w.copy_((self.base[mod].to(w.device).float() + scale * (b @ a)).to(w.dtype))
+            touched.add(mod)
+        for mod in set(self.base) - touched:     # weights the previous adapter touched and this one does not
+            w = self.model.get_submodule(mod).weight
+            w.copy_(self.base[mod].to(w.device))
+        self.path, self.version = str(path), version
+        if self.engine is not None:
+            self.engine.lora_version = version
+        return len(touched)
+
+
+def watch_lora(args, engine, swap):
+    """poll --lora-watch; swap when it names another adapter (a failed swap is retried at the next poll)"""
+    while True:
+        time.sleep(15)
+        try:
+            info = json.loads(Path(args.lora_watch).read_text())
+        except (OSError, ValueError):
+            continue
+        if not info.get("lora") or info["lora"] == swap.path:
+            continue
+        t0 = time.monotonic()
+        error = engine.run_between_steps(lambda: swap.apply(info["lora"], info.get("version")))
+        print(json.dumps({"lora_swap": info.get("version"), "path": info["lora"], "seconds": round(time.monotonic() - t0, 1),
+                          "error": repr(error) if error else None}), flush=True)
+        if engine.fatal:
+            return
+
+
 def make_handler(args, tok, engine):
     def encode(body):
         text = tok.apply_chat_template(body["messages"], tools=body.get("tools") or None, tokenize=False,
@@ -97,7 +154,8 @@ def make_handler(args, tok, engine):
 
         def do_GET(self):
             self.reply(200, {"ok": True, "mode": args.mode, "k": engine.k, "rows": len(engine.rows),
-                             "sessions": len(engine.sessions), **engine.stats})
+                             "sessions": len(engine.sessions), "lora_version": getattr(engine, "lora_version", None),
+                             **engine.stats})
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
@@ -126,6 +184,7 @@ def make_handler(args, tok, engine):
                 "usage": {"prompt_tokens": len(ids), "completion_tokens": len(row.tokens),
                           "total_tokens": len(ids) + len(row.tokens)},
                 "hbcot_metrics": {"mode": args.mode, "k": engine.k, "forward_steps": row.steps,
+                                  "lora_version": getattr(engine, "lora_version", None),
                                   "queue_seconds": round(row.started - item["t0"], 2),
                                   "request_seconds": round(time.monotonic() - item["t0"], 2)},
             })
@@ -148,6 +207,8 @@ def main():
     parser.add_argument("--mtp-weights", help="mtp-noverify: trained MTP head from scripts/mtp_train.py")
     parser.add_argument("--lora", help="merge this PEFT LoRA adapter into the backbone before serving (any mode); "
                         "a comma-separated list is merged in order (e.g. DPO r1,r2)")
+    parser.add_argument("--lora-watch", help="async GRPO: JSON file {version, lora}; swap that adapter in place "
+                        "on top of the served weights whenever it changes")
     parser.add_argument("--port", type=int, default=8711)
     parser.add_argument("--ready-file", required=True)
     parser.add_argument("--thinking", action="store_true")
@@ -164,7 +225,17 @@ def main():
     args = parser.parse_args()
     tok, engine = build_engine(args)
     engine.on_done = on_done
+    if args.lora_watch:
+        swap = LoraSwap(engine.backbone, engine)
+        info = json.loads(Path(args.lora_watch).read_text()) if Path(args.lora_watch).exists() else {}
+        if info.get("lora"):
+            t0 = time.monotonic()
+            n = swap.apply(info["lora"], info.get("version"))
+            print(json.dumps({"lora_swap": info.get("version"), "path": info["lora"], "modules": n,
+                              "seconds": round(time.monotonic() - t0, 1)}), flush=True)
     threading.Thread(target=engine.loop, daemon=True).start()
+    if args.lora_watch:
+        threading.Thread(target=watch_lora, args=(args, engine, swap), daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", args.port), make_handler(args, tok, engine))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     host = socket.gethostbyname(socket.gethostname())

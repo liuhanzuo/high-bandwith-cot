@@ -34,6 +34,7 @@ forward_steps per request = number of blocks emitted (backbone forwards that pro
 import copy
 import os
 import queue
+import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -973,9 +974,23 @@ class Engine:
             pending.appendleft(row.item)
         self.rows, self.caches, self.mask, self.block, self.row_ok = [], None, None, None, None
 
+    def run_between_steps(self, fn):
+        """Run fn() on the engine thread between two engine steps (e.g. swap LoRA weights in place, async GRPO);
+        returns fn's exception or None once it has run. Rows in flight continue with the changed weights."""
+        done, box = threading.Event(), {}
+        self.inbox.put({"call": fn, "done": done, "box": box})
+        done.wait()
+        return box.get("error")
+
     def _take(self, item, pending):
         if "release" in item:
             self.sessions.pop(item["release"], None)
+        elif "call" in item:
+            try:
+                item["call"]()
+            except Exception as error:      # never kill the engine thread
+                item["box"]["error"] = error
+            item["done"].set()
         else:
             pending.append(item)
 
@@ -1038,5 +1053,8 @@ class Engine:
                     pending.clear()
                     while True:                          # refuse everything from now on
                         item = self.inbox.get()
-                        if "release" not in item:
+                        if "call" in item:
+                            item["box"]["error"] = RuntimeError("engine fatal: " + self.fatal)
+                            item["done"].set()
+                        elif "release" not in item:
                             self._finish(Row(item=item, plen=len(item["ids"]), last=0), "server fatal: " + self.fatal)
