@@ -1099,7 +1099,7 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
   - 压缩 GRPO 的打算：`--length-norm --kl-coef 0.1`，学习率减半（LoRA 1e-5、MTP 头 5e-6、reader 5e-6；第一步的漂移大约降到四分之一）。
   - 冒烟留下的检查点和 KL_REF.pt（共 28 GB）已删，日志和两步的 report 留在 `grpo/c2t/async/`。
 - 12-08 07:55：**用户说"停掉重开"：K=2 旧 run（r3k2b）已停，用新训练方式从 v4 重开（run r3k2c）。K=4（r3k4c）收尾完成。压缩 K=2 的蒸馏结束（和老师的一致率 91.9% → 95.3% / 94.3%），蒸馏后测题 c2d1 已开跑。**
-  - 停 r3k2b：07:46 按 PID 结束 sbxa 上的控制器（没有留下沙箱进程），开发机 GPU 6 上的服务器收到 STOP 后退出（3754 次请求，0 报错），训练作业 hbcot-grpo-r3k2b-train2 已取消；GPU 6 回到只有别人的 3.5 GB。r3k2b 停在 v5，共采了 362 条轨迹；v5 采的那些不再用。
+  - 停 r3k2b：07:46 按 PID 结束 sbxa 上的控制器（没有留下沙箱进程），开发机 GPU 6 上的服务器收到 STOP 后退出（3754 次请求，0 报错），训练作业 hbcot-grpo-r3k2b-train2 已取消；GPU 6 回到只有别人的 3.5 GB。r3k2b 停在 v5，共采了 335 条轨迹；v5 采的那些不再用。
   - 新 run r3k2c（`grpo_block_plan.py --run r3k2c --k 2 --from-plan .../r3k2b/PLAN.json --init r3k2b:4 --length-norm --kl-coef 0.1 --lr 1e-5 --mtp-lr 5e-6 --fresh-optimizer ...`）和 r3k2b 的区别：
     1. 每条轨迹按词数平均（`length_norm`）；
     2. 对起点（v4）的 KL 约束，β = 0.1（`kl_coef`）；
