@@ -46,6 +46,8 @@ PLAN.kl_coef (beta > 0): adds beta * KL(pi_ref || pi) at T 0.7 over the full voc
 normalisation as the policy term). pi_ref = the trainable weights (LoRA, MTP head, reader) as they were when this run
 first started, kept in async/KL_REF.pt; its states come from one extra no-grad pass per rollout with those weights
 swapped in. Step stats add kl_per_token (0 before the first step, then the drift from the start policy).
+PLAN.fresh_optimizer: the first start does not load <init ckpt>/optim.pt (a restart under another objective: Adam's
+momentum would carry the old objective's gradients, about three quarters of the first update).
 Usage: grpo_async_train.py --plan PLAN.json --init-ckpt <grpo dir>/ckpt/vN --init-version N [--batch-groups 20]
 """
 import argparse, json, math, os, sys, time
@@ -174,7 +176,7 @@ def main():
         params = params + reader_params
         log(stage='reader', init=str(rw), kind=saved.get('kind', 'mixing'), params=sum(q.numel() for q in reader_params))
     opt = torch.optim.AdamW(groups, weight_decay=0.0)
-    if start is not None and (start/'optim.pt').exists():
+    if start is not None and (start/'optim.pt').exists() and not (plan.get('fresh_optimizer') and not state['steps']):
         opt.load_state_dict(torch.load(start/'optim.pt', map_location=device))
         for gr, want in zip(opt.param_groups, groups):
             gr['lr'] = want['lr']

@@ -14,7 +14,7 @@ Compressed history (12-08): --block-mode compressed (servers: block_server.py --
 trainer also trains the block reader, PLAN.reader_weights / PLAN.reader_lr) and --init-dir DIR (a start checkpoint
 that is not a GRPO version, e.g. comp_distill_swe.py output: lora/, mtp_head.pt, reader.pt; no tasks dropped).
 Usage: grpo_block_plan.py --run r3k2 --k 2 [--mtp-weights FILE] [--mtp-lr 1e-5] [--from-plan .../r3/PLAN.json]
-       [--unsubmitted-credit 0] [--cut-reward -0.5] [--init r3k2:3] [--guard JSON] [--length-norm] [--kl-coef 0.1] [--lr 1e-5]
+       [--unsubmitted-credit 0] [--cut-reward -0.5] [--init r3k2:3] [--guard JSON] [--length-norm] [--kl-coef 0.1] [--lr 1e-5] [--fresh-optimizer]
 """
 import argparse, json, time
 from pathlib import Path
@@ -32,6 +32,7 @@ ap.add_argument('--guard', help='JSON {min_submit, max_cut, batches} for grpo_as
 ap.add_argument('--length-norm', action='store_true', help='PLAN.length_norm: per-rollout mean log-prob (grpo_async_train.py)')
 ap.add_argument('--kl-coef', type=float, help='PLAN.kl_coef: KL(start policy || policy) penalty (grpo_async_train.py)')
 ap.add_argument('--lr', type=float, help='PLAN.lr (LoRA learning rate; default: the K=1 plan, 2e-5)')
+ap.add_argument('--fresh-optimizer', action='store_true', help='PLAN.fresh_optimizer: do not load the init checkpoint optimizer state')
 ap.add_argument('--block-mode', choices=('chain', 'compressed'), default='chain')
 ap.add_argument('--reader-weights'); ap.add_argument('--reader-lr', type=float, default=1e-5)
 ap.add_argument('--exclude-tasks', help='JSON list of task ids to drop from the plan')
@@ -56,6 +57,8 @@ if args.kl_coef:
     plan['kl_coef'] = args.kl_coef
 if args.lr:
     plan['lr'] = args.lr
+if args.fresh_optimizer:
+    plan['fresh_optimizer'] = True
 if args.exclude_tasks:
     drop = set(json.load(open(args.exclude_tasks)))
     tasks = [t for step in plan['steps'] for t in step if t not in drop]
@@ -95,5 +98,5 @@ out.write_text(json.dumps(plan, indent=1) + '\n')
 print(json.dumps(dict(plan=str(out), k=args.k, mtp_weights=plan.get('mtp_weights'), steps=len(plan['steps']),
                  tasks=sum(map(len, plan['steps'])), G=plan['G'], init=plan.get('init'), cut_reward=plan.get('cut_reward'),
                  unsubmitted_credit=plan.get('unsubmitted_credit'), guard=plan.get('guard'),
-                 length_norm=plan.get('length_norm'), kl_coef=plan.get('kl_coef'), lr=plan['lr'],
+                 length_norm=plan.get('length_norm'), kl_coef=plan.get('kl_coef'), lr=plan['lr'], fresh_optimizer=plan.get('fresh_optimizer'),
                  block_mode=plan.get('block_mode', 'chain'), reader_weights=plan.get('reader_weights'))))
