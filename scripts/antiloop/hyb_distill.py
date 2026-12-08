@@ -19,6 +19,7 @@ import torch
 from transformers.cache_utils import DynamicCache, LinearAttentionCacheLayerMixin
 
 from neural.comp_history import BLK, TOK, flatten, mixed_embeds, mtp_tokens
+from neural.masked_lora import lora_mask
 
 
 def _conv_view(self, conv_states, state_idx=0, conv_kernel_size=None, **kwargs):
@@ -66,8 +67,10 @@ class HybridScorer:
     """states of scored turns in the hybrid layout. core = backbone inner model, mtp = MTP head, k = tokens written
     per step (= history block width here)."""
 
-    def __init__(self, core, reader, mtp, k, device, chunk=8192):
+    def __init__(self, core, reader, mtp, k, device, chunk=8192, block_lora=False):
+        """block_lora: the LoRA only at block positions (neural/masked_lora.py; patch_peft must have been applied)"""
         self.core, self.reader, self.mtp, self.k, self.device, self.chunk = core, reader, mtp, k, device, chunk
+        self.block_lora = block_lora
         self.config = core.config
 
     def _new_caches(self):
@@ -81,7 +84,9 @@ class HybridScorer:
             y = min(b, x + self.chunk)
             pos = torch.tensor(fl.flat[x:y], device=dev)[None]
             emb = mixed_embeds(self.core.get_input_embeddings(), self.reader, fl, x, y, dev)
-            s = self.core(inputs_embeds=emb, position_ids=pos, cache=caches[0], use_cache=True).last_hidden_state
+            mask = torch.tensor(fl.kind[x:y], device=dev)[None] if self.block_lora else None
+            with lora_mask(mask):
+                s = self.core(inputs_embeds=emb, position_ids=pos, cache=caches[0], use_cache=True).last_hidden_state
             outs[0].append(s)
             for d in range(1, self.k):
                 s = self.mtp(s, mtp_tokens(fl, d, x, y, dev), pos, cache=caches[d])

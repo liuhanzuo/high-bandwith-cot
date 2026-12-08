@@ -7,7 +7,7 @@ For AR (DPO r1) rollouts of held-out tasks, every scored turn's tokens are predi
 and KL(teacher || student) per token is dumped (teacher = DPO r1+r2 without the LoRA on the ordinary sequence), with
 the teacher stream and the turn spans, so hyb_kl_where_report.py can split the gap by where a token could be copied
 from (an earlier assistant turn = compressed history in hyb, or tool output / template text, or nowhere).
-Usage: hyb_kl_where.py --ckpt DIR --out FILE.pt [--turns-per-rollout 16]
+Usage: hyb_kl_where.py --ckpt DIR --out FILE.pt [--turns-per-rollout 16] [--block-lora]
 """
 import argparse, glob, json, random, sys, time
 from pathlib import Path
@@ -22,6 +22,7 @@ from transformers import AutoTokenizer
 import run_swe_agent as A
 from neural.comp_history import BLK, TOK, flatten, layout_states, rollout_segments
 from hyb_distill import HybridScorer, turn_plan
+from neural.masked_lora import lora_mask, patch_peft
 
 torch.backends.cuda.enable_cudnn_sdp(False)
 from neural.model_loading import load_causal_lm
@@ -45,6 +46,8 @@ def main():
     ap.add_argument('--max-turn-tokens', type=int, default=1536)
     ap.add_argument('--max-tokens', type=int, default=49152)
     ap.add_argument('--out', required=True)
+    ap.add_argument('--block-lora', action='store_true',
+                    help='the LoRA only at block positions (neural/masked_lora.py); plain layout = no LoRA')
     args = ap.parse_args()
     t0 = time.time()
     log = lambda **d: print(json.dumps(dict(t=round(time.time() - t0), **d)), flush=True)
@@ -101,6 +104,8 @@ def main():
     for p in model.parameters():
         p.requires_grad_(False)
     model = PeftModel.from_pretrained(model, f'{args.ckpt}/lora').eval()
+    if args.block_lora:
+        log(stage='patch', layers=patch_peft(model))
     base = model.get_base_model()
     core, lm = base.model, base.lm_head
     mtp = MTPHead.from_checkpoint(args.model, base, device=device, dtype=torch.float32,
@@ -112,7 +117,19 @@ def main():
         if name != 'embedding':
             child.to(device=device, dtype=torch.float32)
     reader.eval()
-    scorer = HybridScorer(core, reader, mtp, K, device)
+    scorer = HybridScorer(core, reader, mtp, K, device, block_lora=args.block_lora)
+    if args.block_lora:                                  # the patch: mask None == PEFT, all ones == PEFT, zeros == off
+        ids = torch.tensor([data[0][3][:512]], device=device)
+        with torch.no_grad():
+            ref = core(input_ids=ids, use_cache=False).last_hidden_state
+            with lora_mask(torch.ones_like(ids)):
+                ones = core(input_ids=ids, use_cache=False).last_hidden_state
+            with lora_mask(torch.zeros_like(ids)):
+                zeros = core(input_ids=ids, use_cache=False).last_hidden_state
+            with model.disable_adapter():
+                off = core(input_ids=ids, use_cache=False).last_hidden_state
+        log(stage='mask_check', ones_vs_peft=float((ones - ref).abs().max()), zeros_vs_off=float((zeros - off).abs().max()),
+            peft_vs_off=float((ref - off).abs().max()))
 
     def kl_rows(student_h, teacher_h):
         s = F.log_softmax(lm(student_h.to(lm.weight.dtype)).float(), -1)
@@ -127,7 +144,11 @@ def main():
             with model.disable_adapter():
                 th = core(input_ids=torch.tensor([teacher], device=device), use_cache=False).last_hidden_state[0]
             fl = flatten([(TOK, teacher)], K)
-            plain = layout_states(core, reader, mtp, fl, K, device)       # [s_0 .. s_{k-1}] over the plain stream
+            if args.block_lora:                                           # no blocks: no LoRA anywhere
+                with model.disable_adapter():
+                    plain = layout_states(core, reader, mtp, fl, K, device)
+            else:
+                plain = layout_states(core, reader, mtp, fl, K, device)   # [s_0 .. s_{k-1}] over the plain stream
             hyb = {}
 
             def branch(t, states, offset):
