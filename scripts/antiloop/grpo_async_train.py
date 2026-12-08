@@ -21,6 +21,10 @@ lm_head(s_d[p-1-d]), at T 0.7. Trained: the backbone LoRA (PLAN.lr) and the whol
 starting from PLAN.mtp_weights (None = the pretrained head). Checkpoints add mtp_head.pt (scripts/mtp_train.py
 format, so block_server.py --mtp-weights serves it); LATEST.json adds "mtp". The first groups check the slot
 alignment: a slot whose mean log-prob is below -3 means the tokens are scored by the wrong head (stop).
+Guard (PLAN.guard {min_submit, max_cut, batches}, 2026-12-08): before each step, the batch's submit rate and the share
+of rollouts cut by the output token cap are checked; after `batches` consecutive bad batches the step is not taken,
+async/GUARD_STOP.json is written (the controllers stop taking tasks and then STOP their servers) and this process
+exits. Added after K=2 drifted over ~8 hours into not submitting and then into runaway tool calls.
 Usage: grpo_async_train.py --plan PLAN.json --init-ckpt <grpo dir>/ckpt/vN --init-version N [--batch-groups 20]
 """
 import argparse, json, math, os, sys, time
@@ -225,8 +229,38 @@ def main():
     batch, acc = [], dict(tok=0, lp=0., lp_pos=[0., 0], lp_neg=[0., 0], items=0)
     tb = time.time()
 
+    guard = plan.get('guard') or {}
+    bad_run = [0]
+    for past in state['steps'][::-1]:              # resume: consecutive bad batches at the end of the history
+        st_ = past['stats']
+        if not guard or 'cut' not in st_:
+            break
+        if st_['submitted'] / max(1, st_['samples']) < guard.get('min_submit', 0) or \
+                st_['cut'] / max(1, st_['samples']) > guard.get('max_cut', 1):
+            bad_run[0] += 1
+        else:
+            break
+
+    def guard_stop(samples):
+        """True when this batch is the `batches`-th bad one in a row (then GUARD_STOP.json is written)"""
+        if not guard or not samples:
+            return False
+        sub = sum(s['submitted'] for s in samples) / len(samples)
+        cut = sum(s['cut'] for s in samples) / len(samples)
+        bad = sub < guard.get('min_submit', 0) or cut > guard.get('max_cut', 1)
+        bad_run[0] = bad_run[0] + 1 if bad else 0
+        log(stage='guard', submit_rate=round(sub, 3), cut_rate=round(cut, 3), bad=bad, bad_in_a_row=bad_run[0], **guard)
+        if bad_run[0] < guard.get('batches', 2):
+            return False
+        write_json(ad/'GUARD_STOP.json', dict(version=version, submit_rate=sub, cut_rate=cut, guard=guard, time=time.time(),
+                                              groups=[i for i, _ in batch]))
+        return True
+
     def step(final=False):
         nonlocal batch, acc, version, tb
+        if guard_stop([s for _, ss in batch for s in ss]):
+            log(stage='guard stop', version=version)
+            raise SystemExit(f'guard: {bad_run[0]} bad batches in a row, stopped at v{version} (async/GUARD_STOP.json)')
         norm = 0.
         if acc['tok'] > 0:
             for p in params:
@@ -247,7 +281,7 @@ def main():
         samples = [s for _, ss in batch for s in ss]
         stats = dict(version=version, groups=len(batch), samples=len(samples), items=acc['items'], scored_tokens=acc['tok'],
                      resolved=sum(s['resolved'] for s in samples), resolve_rate=round(sum(s['resolved'] for s in samples) / max(1, len(samples)), 4),
-                     submitted=sum(s['submitted'] for s in samples), mean_calls=round(sum(s['calls'] for s in samples) / max(1, len(samples)), 1),
+                     submitted=sum(s['submitted'] for s in samples), cut=sum(s['cut'] for s in samples), mean_calls=round(sum(s['calls'] for s in samples) / max(1, len(samples)), 1),
                      mean_reward=round(sum(s['reward'] for s in samples) / max(1, len(samples)), 4),
                      tasks_mixed=sum(1 for _, ss in batch if len({s['resolved'] for s in ss}) == 2),
                      lag_max=max((version - 1 - s['vmin'] for s in samples if s['vmin'] is not None), default=None),

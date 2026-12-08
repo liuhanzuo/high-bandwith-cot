@@ -8,7 +8,8 @@ as possible), --concurrency rollouts in flight per server, same agent / sandbox 
 or sandbox failure is retried (3 attempts). When a task's G samples are done: groups/<iid>.json (the trainer picks it
 up) and the image is dropped. Images are pulled --ahead tasks in advance. New tasks are held back while the trainer
 is more than --max-ahead groups behind (async/PROGRESS.json). At the end: async/ROLLOUTS_DONE.<--name>.json.
-Rerun-safe (graded samples and written groups are kept).
+Rerun-safe (graded samples and written groups are kept). Stops taking rollouts once the trainer wrote
+async/GUARD_STOP.json (rollouts in flight finish).
 Usage: grpo_async_rollouts.py --plan PLAN.json --from-step 3 --servers a,b --take 0,1 --of 3 --name p0 [--concurrency 20]
 """
 import argparse, collections, json, threading, time, sys
@@ -131,6 +132,8 @@ def main():
 
     def worker(name):
         while True:
+            if (ad/'GUARD_STOP.json').exists():          # the trainer stopped on its guard: take no new rollouts
+                return
             url = server_url(name)
             if url is None or (args.pause_frac > 0 and mem_high(args.pause_frac)):
                 with lock:
