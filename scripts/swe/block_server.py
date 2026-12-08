@@ -23,6 +23,12 @@ it touches is reset to its loaded value (base + --lora, CPU copy) plus scale * B
 between two engine steps. Rows and session caches in flight continue with the new weights. Responses carry the version
 (hbcot_metrics.lora_version). FILE may also name "mtp": a trained MTP head (scripts/mtp_train.py / GRPO format
 {num_layers, state}) loaded into the served head in place (block-decoding GRPO, K > 1).
+--keep-blocks (compressed mode, 2026-12-08): every finished assistant turn stays compressed in its session's context
+(neural/comp_history.py) instead of being re-read as ordinary tokens at the next call; responses carry
+hbcot_metrics.history = fresh | hit | rebuilt (context rebuilt after a cache eviction) | reset (the conversation did
+not extend the served one: started over, history as ordinary tokens). Without --checkpoint, compressed mode builds the
+block model from --k, --mtp-weights and --reader-weights ({kind, k, state}, the reader without the embedding); with
+--lora-watch, FILE may also name "reader" (swapped in place like "mtp").
 --return-tokens: responses carry the generated token ids (hbcot_metrics.tokens, without the stop token), so a trainer
 can score exactly the sampled tokens and their block slots.
 """
@@ -58,7 +64,17 @@ def build_engine(args):
     common = dict(max_new_tokens=args.max_new_tokens, temperature=args.temperature, top_k=args.top_k,
                   top_p=args.top_p, seed=args.seed, max_batch=args.max_batch, token_budget=args.token_budget,
                   prefill_chunk=args.prefill_chunk, session_budget_bytes=int(args.session_budget_gib * 2**30))
-    if args.mode == "compressed":
+    if args.mode == "compressed" and not args.checkpoint:
+        k = args.k
+        mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
+        saved = torch.load(args.reader_weights, map_location="cpu") if args.reader_weights else {}
+        assert saved.get("k", k) == k, (saved.get("k"), k)
+        reader = build_reader(saved.get("kind", "mixing"), model.get_input_embeddings(), k, hidden).cuda()
+        if saved:
+            reader.load_state_dict(saved["state"], strict=False)
+        engine = Engine(model, "compressed", k, tok.eos_token_id, mtp=mtp, reader=reader.eval(),
+                        **common, **keep_blocks_args(args, tok))
+    elif args.mode == "compressed":
         from peft import PeftModel
         adapters = torch.load(Path(args.checkpoint) / "adapters.pt", map_location="cuda")
         k = adapters["k"]
@@ -70,7 +86,8 @@ def build_engine(args):
         rank = adapters["reader"]["down"].shape[-1] if kind == "residual" else 0
         reader = build_reader(kind, model.get_input_embeddings(), k, hidden, rank=rank).cuda()
         reader.load_state_dict(adapters["reader"], strict=False)
-        engine = Engine(model, "compressed", k, tok.eos_token_id, mtp=writer.mtp, reader=reader.eval(), **common)
+        engine = Engine(model, "compressed", k, tok.eos_token_id, mtp=writer.mtp, reader=reader.eval(), **common,
+                        **keep_blocks_args(args, tok))
     elif args.mode == "mtp-noverify":
         mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
         engine = Engine(model, "chain", args.k, tok.eos_token_id, mtp=mtp, **common)
@@ -87,11 +104,30 @@ def build_engine(args):
     return tok, engine
 
 
+def keep_blocks_args(args, tok):
+    if not args.keep_blocks:
+        return {}
+    return dict(keep_blocks=True, encode=lambda text: tok(text, add_special_tokens=False)["input_ids"],
+                detok=lambda tokens: tok.decode(tokens, skip_special_tokens=True))
+
+
 class LoraSwap:
     """In-place swap of one extra LoRA adapter (PEFT directory) on top of the loaded weights."""
 
     def __init__(self, model, engine=None):
         self.model, self.engine, self.base, self.version, self.path, self.mtp_path = model, engine, {}, None, None, None
+        self.reader_path = None
+
+    @torch.no_grad()
+    def apply_reader(self, path):
+        """copy a saved block reader ({kind, k, state}, without the embedding) into the served reader"""
+        saved = torch.load(path, map_location="cpu")
+        target = {k: v for k, v in self.engine.reader.state_dict().items() if not k.startswith("embedding.")}
+        assert set(saved["state"]) == set(target), (sorted(set(saved["state"]) ^ set(target)))[:5]
+        for key, value in saved["state"].items():
+            target[key].copy_(value.to(target[key].device))
+        self.reader_path = str(path)
+        return len(target)
 
     @torch.no_grad()
     def apply_mtp(self, path):
@@ -105,9 +141,11 @@ class LoraSwap:
         return len(target)
 
     @torch.no_grad()
-    def apply(self, path, version=None, mtp=None):
+    def apply(self, path, version=None, mtp=None, reader=None):
         if mtp and str(mtp) != self.mtp_path:
             self.apply_mtp(mtp)
+        if reader and str(reader) != self.reader_path:
+            self.apply_reader(reader)
         if path is None or str(path) == self.path:
             self.version = version
             if self.engine is not None:
@@ -146,10 +184,12 @@ def watch_lora(args, engine, swap):
             info = json.loads(Path(args.lora_watch).read_text())
         except (OSError, ValueError):
             continue
-        if not info.get("lora") or (info["lora"] == swap.path and info.get("mtp") in (None, swap.mtp_path)):
+        if not info.get("lora") or (info["lora"] == swap.path and info.get("mtp") in (None, swap.mtp_path)
+                                    and info.get("reader") in (None, swap.reader_path)):
             continue
         t0 = time.monotonic()
-        error = engine.run_between_steps(lambda: swap.apply(info["lora"], info.get("version"), info.get("mtp")))
+        error = engine.run_between_steps(lambda: swap.apply(info["lora"], info.get("version"), info.get("mtp"),
+                                                            info.get("reader")))
         print(json.dumps({"lora_swap": info.get("version"), "path": info["lora"], "seconds": round(time.monotonic() - t0, 1),
                           "error": repr(error) if error else None}), flush=True)
         if engine.fatal:
@@ -160,7 +200,7 @@ def make_handler(args, tok, engine):
     def encode(body):
         text = tok.apply_chat_template(body["messages"], tools=body.get("tools") or None, tokenize=False,
                                        add_generation_prompt=True, enable_thinking=args.thinking)
-        return tok(text, add_special_tokens=False)["input_ids"]
+        return tok(text, add_special_tokens=False)["input_ids"], text
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -190,10 +230,11 @@ def make_handler(args, tok, engine):
                 return self.reply(404, {"error": "unknown path"})
             if engine.fatal:
                 return self.reply(503, {"error": "server fatal: " + engine.fatal})
-            ids = encode(body)
+            ids, text = encode(body)
             if len(ids) > args.max_context:
                 return self.reply(400, {"error": f"context full: {len(ids)} > {args.max_context} tokens"})
-            item = {"ids": ids, "sid": body.get("session_id"), "event": threading.Event(), "t0": time.monotonic()}
+            item = {"ids": ids, "text": text, "sid": body.get("session_id"), "event": threading.Event(),
+                    "t0": time.monotonic()}
             engine.submit(item)
             item["event"].wait()
             if item.get("error"):
@@ -208,6 +249,7 @@ def make_handler(args, tok, engine):
                 "hbcot_metrics": {"mode": args.mode, "k": engine.k, "forward_steps": row.steps,
                                   "lora_version": getattr(engine, "lora_version", None),
                                   **({"tokens": list(row.tokens)} if args.return_tokens else {}),
+                                  **({"history": item.get("history")} if args.keep_blocks else {}),
                                   "queue_seconds": round(row.started - item["t0"], 2),
                                   "request_seconds": round(time.monotonic() - item["t0"], 2)},
             })
@@ -227,6 +269,8 @@ def main():
     parser.add_argument("--tau", type=float, default=0.9, help="mtp-adaptive: accept slot d while p(token) >= tau")
     parser.add_argument("--k", type=int, default=2)
     parser.add_argument("--checkpoint")
+    parser.add_argument("--keep-blocks", action="store_true", help="compressed: finished turns stay compressed")
+    parser.add_argument("--reader-weights", help="compressed without --checkpoint: block reader {kind, k, state}")
     parser.add_argument("--mtp-weights", help="mtp-noverify: trained MTP head from scripts/mtp_train.py")
     parser.add_argument("--lora", help="merge this PEFT LoRA adapter into the backbone before serving (any mode); "
                         "a comma-separated list is merged in order (e.g. DPO r1,r2)")
@@ -247,6 +291,7 @@ def main():
     parser.add_argument("--session-budget-gib", type=float, default=80.0, help="GPU memory for session snapshots")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
+    assert not args.keep_blocks or args.mode == "compressed", "--keep-blocks needs --mode compressed"
     tok, engine = build_engine(args)
     engine.on_done = on_done
     if args.lora_watch:
@@ -255,7 +300,7 @@ def main():
         engine.lora_version = info.get("version", 0)          # the policy before the first trained version
         if info.get("lora"):
             t0 = time.monotonic()
-            n = swap.apply(info["lora"], info.get("version"), info.get("mtp"))
+            n = swap.apply(info["lora"], info.get("version"), info.get("mtp"), info.get("reader"))
             print(json.dumps({"lora_swap": info.get("version"), "path": info["lora"], "modules": n,
                               "seconds": round(time.monotonic() - t0, 1)}), flush=True)
     threading.Thread(target=engine.loop, daemon=True).start()

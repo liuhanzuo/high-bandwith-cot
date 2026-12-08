@@ -43,6 +43,7 @@ import torch
 from transformers import DynamicCache
 from transformers.cache_utils import LinearAttentionCacheLayerMixin
 
+from .comp_history import BLK, TOK, closed_text, flatten, mixed_embeds, mtp_tokens, turn_blocks
 from .mtp import _choose, _head
 
 _FLAGS = ("is_conv_states_initialized", "is_recurrent_states_initialized", "has_previous_state", "conv_kernel_size")
@@ -393,6 +394,28 @@ def select_rows(cache, index, trim=0):
             layer.values = layer.values[index, :, trim:]
 
 
+def extract_row(cache, i, length):
+    """A new batch-1 cache with row i: its last ``length`` KV columns (rows are left-padded) and its linear-attention
+    states, copied (the batch cache keeps changing)."""
+    out = copy.copy(cache)
+    out.layers = []
+    for layer in cache.layers:
+        new = copy.copy(layer)
+        if isinstance(layer, LinearAttentionCacheLayerMixin):
+            new.conv_states = {s: (layer.conv_states[s][i:i + 1].clone() if layer.is_conv_states_initialized[s]
+                                   else None) for s in layer.conv_states}
+            new.recurrent_states = {s: (layer.recurrent_states[s][i:i + 1].clone()
+                                        if layer.is_recurrent_states_initialized[s] else None)
+                                    for s in layer.recurrent_states}
+            for attr in _FLAGS:
+                setattr(new, attr, dict(getattr(layer, attr)))
+        else:
+            new.keys = layer.keys[i:i + 1, :, layer.keys.shape[2] - length:].clone()
+            new.values = layer.values[i:i + 1, :, layer.values.shape[2] - length:].clone()
+        out.layers.append(new)
+    return out
+
+
 def _crop(cache, length):
     for layer in cache.layers:
         if not isinstance(layer, LinearAttentionCacheLayerMixin):
@@ -420,6 +443,15 @@ class Session:
     bounds: list
     nbytes: int
     last_used: float
+    fed: int = 0                   # keep_blocks: backbone/MTP positions in the caches
+
+
+@dataclass
+class History:
+    """keep_blocks: one conversation so far (CPU; survives GPU-cache evictions, the context is rebuilt from it).
+    text = what the next call's chat-template text must start with; segments: neural/comp_history.py."""
+    text: str
+    segments: list
 
 
 @dataclass
@@ -433,13 +465,22 @@ class Row:
     started: float = 0.0
     n: int = 1                     # adaptive: tokens accepted (and fed) this step
     verified: list = field(default_factory=list)   # spec: drafts accepted in the last step, emitted next step
+    hist: list = None              # keep_blocks: segments up to this call's prompt
 
 
 class Engine:
     def __init__(self, backbone, mode, k, eos_id, mtp=None, reader=None, max_new_tokens=8192, temperature=0.7,
                  top_k=20, top_p=0.8, seed=0, max_batch=24, token_budget=1_200_000, prefill_chunk=8192,
-                 session_budget_bytes=80 * 2**30, device="cuda", on_done=None, tau=0.9):
+                 session_budget_bytes=80 * 2**30, device="cuda", on_done=None, tau=0.9, keep_blocks=False,
+                 encode=None, detok=None, close=None):
+        """keep_blocks (compressed mode, 2026-12-08): every finished assistant turn stays compressed in its session's
+        context (neural/comp_history.py); items then carry "text" (the chat-template text of ``ids``), encode(text)
+        -> ids tokenizes a suffix, detok(tokens) -> the reply text, close(reply) -> how the template renders the finished
+        turn after its generation prompt (default: comp_history.closed_text)."""
         assert mode in ("chain", "compressed", "adaptive", "spec")
+        assert not keep_blocks or (mode == "compressed" and encode is not None and detok is not None)
+        self.keep_blocks, self.encode, self.detok, self.close = keep_blocks, encode, detok, close or closed_text
+        self.histories = {}
         assert k == 1 or mtp is not None, "k > 1 needs the MTP head"
         assert mode != "compressed" or reader is not None
         self.backbone, self.mode, self.k, self.eos = backbone, mode, k, eos_id
@@ -460,6 +501,9 @@ class Engine:
         self.stats = {"requests": 0, "generated_tokens": 0, "forward_steps": 0, "prompt_tokens": 0,
                       "prefill_tokens": 0, "prefix_hits": 0, "prefix_misses": 0, "evictions": 0, "engine_steps": 0,
                       "max_rows": 0, "oom_recoveries": 0, "errors": 0, "nonfinite_rows": 0}
+        if keep_blocks:
+            self.stats.update(history_fresh=0, history_hit=0, history_rebuilt=0, history_reset=0, fed_tokens=0,
+                              flat_tokens=0)
         self.adaptive, self.spec, self.tau = mode in ("adaptive", "spec"), mode == "spec", tau
         self._conf_log = None       # adaptive: _choose appends p(chosen token) per call
         self._q_log = None          # spec: _choose appends the distribution each draft was sampled from
@@ -567,6 +611,70 @@ class Engine:
             _crop(caches[d], len(ids) - d)
         self.sessions[sid] = Session(list(ids), caches, bounds, _cache_bytes(caches), time.monotonic())
 
+    # ------------------------------------------------------------------ keep_blocks: compressed history
+    @torch.no_grad()
+    def _prefill_mixed(self, item):
+        """Prefill for keep_blocks: the session's compressed history (cached on the GPU, or rebuilt from its segments
+        after an eviction) + this call's new template text, as ordinary tokens. Returns (caches, first block, info)."""
+        dev, chunk, depths, sid = self.device, self.chunk, self.depths, item.get("sid")
+        hist = self.histories.get(sid) if sid else None
+        sess = self.sessions.pop(sid, None) if sid else None
+        text = item["text"]
+        if hist is not None and len(text) > len(hist.text) and text.startswith(hist.text):
+            segments = hist.segments + [(TOK, self.encode(text[len(hist.text):]))]
+            kind = "hit" if sess is not None else "rebuilt"
+        else:
+            segments, kind, sess = [(TOK, list(item["ids"]))], ("fresh" if hist is None else "reset"), None
+        self.stats["history_" + kind] += 1
+        if sess is not None:
+            self.stats["prefix_hits"] += 1
+        elif hist is not None:
+            self.stats["prefix_misses"] += 1
+        fl = flatten(segments, self.k)
+        n, p = len(fl.flat), (sess.fed if sess is not None else 0)
+        caches = sess.caches if sess is not None else self._new_caches()
+        if not (p < n and fl.kind[-1] == 0 and all(c == 0 for c in fl.kind[n - depths - 1:])):
+            raise ValueError("keep_blocks: the prompt must end with at least k template tokens")
+        self.stats["prefill_tokens"] += n - p
+        embed = self.backbone.get_input_embeddings()
+        hidden = []
+        for a in range(p, n, chunk):
+            b = min(n, a + chunk)
+            pos = torch.tensor(fl.flat[a:b], device=dev)[None]
+            mask = torch.ones((1, b), dtype=torch.long, device=dev)
+            emb = mixed_embeds(embed, self.reader, fl, a, b, dev)
+            hidden.append(self.backbone.model(inputs_embeds=emb, position_ids=pos, attention_mask=mask,
+                                              cache=caches[0], use_cache=True).last_hidden_state)
+        state = torch.cat(hidden, 1) if len(hidden) > 1 else hidden[0]           # s_0 over [p, n)
+        slots = [self._choose(self.backbone.lm_head(state[:, -1]))]
+        for d in range(1, depths + 1):
+            outs = []
+            for a in range(p, n, chunk):
+                b = min(n, a + chunk)
+                pos = torch.tensor(fl.flat[a:b], device=dev)[None]
+                mask = torch.ones((1, b), dtype=torch.long, device=dev)
+                outs.append(self.mtp(state[:, a - p:b - p], mtp_tokens(fl, d, a, b, dev, tail=slots[:d]), pos,
+                                     attention_mask=mask, cache=caches[d]))
+            state = torch.cat(outs, 1) if len(outs) > 1 else outs[0]
+            slots.append(self._choose(_head(self.mtp, state[:, -1])))
+        self.stats["fed_tokens"] += n
+        self.stats["flat_tokens"] += len(fl.tokens)
+        return caches, torch.stack(slots, 1), dict(fed=n, flat=len(fl.tokens), segments=segments, kind=kind)
+
+    def _close_turn(self, i, row):
+        """keep_blocks: row i stopped -- its session continues from its compressed context (the last block is fed at
+        the next call, when the MTP inputs after it are known)."""
+        sid = row.item.get("sid")
+        if not sid:
+            return
+        blocks, n_real = turn_blocks(row.tokens, True, self.eos, self.k)
+        fed = int(self.mask[i].sum())
+        caches = [extract_row(cache, i, fed) for cache in self.caches]
+        self.histories[sid] = History(row.item["text"] + self.close(self.detok(row.tokens)),
+                                      row.hist + [(BLK, blocks, n_real)])
+        self.sessions[sid] = Session(None, caches, None, _cache_bytes(caches), time.monotonic(), fed=fed)
+        self._evict(keep={r.item.get("sid") for r in self.rows})
+
     # ------------------------------------------------------------------ batch management
     def _admit(self, items):
         if self.adaptive:
@@ -574,16 +682,23 @@ class Engine:
         parts, new_rows, snaps = [], [], []
         for item in items:
             self._ok = None
-            caches, block, bounds = self._prefill(item.get("sid"), item["ids"])
+            if self.keep_blocks:
+                caches, block, info = self._prefill_mixed(item)
+                fed, flat, hist = info["fed"], info["flat"], info["segments"]
+                item["history"] = info["kind"]
+            else:
+                caches, block, bounds = self._prefill(item.get("sid"), item["ids"])
+                fed = flat = len(item["ids"])
+                hist = None
             if not bool(self._ok.all()):                   # corrupt prefill: fail this request only
                 self.stats["nonfinite_rows"] += 1
                 self.sessions.pop(item.get("sid"), None)
                 self._finish(Row(item=item, plen=len(item["ids"]), last=0), "non-finite logits in prefill")
                 continue
-            parts.append((caches, len(item["ids"]), block))
-            new_rows.append(Row(item=item, plen=len(item["ids"]), last=len(item["ids"]) - 1,
-                                started=time.monotonic()))
-            snaps.append((item.get("sid"), item["ids"], caches, bounds))
+            parts.append((caches, fed, block))
+            new_rows.append(Row(item=item, plen=flat, last=flat - 1, started=time.monotonic(), hist=hist))
+            if not self.keep_blocks:
+                snaps.append((item.get("sid"), item["ids"], caches, bounds))
         if not parts:
             return
         old = [(self.caches, self.mask.shape[1], self.block)] if self.rows else []
@@ -627,6 +742,9 @@ class Engine:
             self.row_ok = self.row_ok[index]
 
     def _finish(self, row, error=None):
+        if self.keep_blocks and (error is not None or not row.finished):    # this conversation cannot continue
+            self.histories.pop(row.item.get("sid"), None)                   # as it was served: start it over
+            self.sessions.pop(row.item.get("sid"), None)
         self.stats["requests"] += 1
         if error is None:
             self.stats["generated_tokens"] += len(row.tokens)
@@ -668,6 +786,8 @@ class Engine:
             else:
                 row.tokens.extend(blocks[i])
                 done = len(row.tokens) >= self.max_new_tokens
+            if done and self.keep_blocks and row.finished:
+                self._close_turn(i, row)
             if done:
                 self._finish(row)
             else:
@@ -985,6 +1105,7 @@ class Engine:
     def _take(self, item, pending):
         if "release" in item:
             self.sessions.pop(item["release"], None)
+            self.histories.pop(item["release"], None)
         elif "call" in item:
             try:
                 item["call"]()

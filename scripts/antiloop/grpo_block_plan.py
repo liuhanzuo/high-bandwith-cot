@@ -6,6 +6,9 @@ Restart from a checkpoint of another run (12-08): --init RUN:VERSION records grp
 versions <= VERSION; the rest keep their order and are re-chunked into steps of PLAN.tasks_per_step.
 --guard '{"min_submit": 0.6, "max_cut": 0.1, "batches": 2}': grpo_async_train.py stops (no further step) after that
 many consecutive batches with a submit rate below min_submit or a cut rate above max_cut.
+Compressed history (12-08): --block-mode compressed (servers: block_server.py --mode compressed --keep-blocks; the
+trainer also trains the block reader, PLAN.reader_weights / PLAN.reader_lr) and --init-dir DIR (a start checkpoint
+that is not a GRPO version, e.g. comp_distill_swe.py output: lora/, mtp_head.pt, reader.pt; no tasks dropped).
 Usage: grpo_block_plan.py --run r3k2 --k 2 [--mtp-weights FILE] [--mtp-lr 1e-5] [--from-plan .../r3/PLAN.json]
        [--unsubmitted-credit 0] [--cut-reward -0.5] [--init r3k2:3] [--guard JSON]
 """
@@ -22,6 +25,9 @@ ap.add_argument('--unsubmitted-credit', type=float, help='reward factor for a re
 ap.add_argument('--cut-reward', type=float, help='reward of a rollout cut by the output token cap (grpo_train.reward)')
 ap.add_argument('--init', help='RUN:VERSION: start from grpo/RUN/ckpt/vVERSION, drop the tasks it trained on')
 ap.add_argument('--guard', help='JSON {min_submit, max_cut, batches} for grpo_async_train.py')
+ap.add_argument('--block-mode', choices=('chain', 'compressed'), default='chain')
+ap.add_argument('--reader-weights'); ap.add_argument('--reader-lr', type=float, default=1e-5)
+ap.add_argument('--init-dir', help='start checkpoint directory (lora/ [+ mtp_head.pt, reader.pt]); no tasks dropped')
 args = ap.parse_args()
 plan = json.load(open(args.from_plan))
 out = A/'grpo'/args.run/'PLAN.json'
@@ -36,7 +42,20 @@ if args.cut_reward is not None:
     plan['cut_reward'] = args.cut_reward
 if args.guard:
     plan['guard'] = json.loads(args.guard)
-if args.init:
+if args.block_mode == 'compressed':
+    plan.update(block_mode='compressed', reader_weights=args.reader_weights, reader_lr=args.reader_lr)
+    plan['note'] = plan['note'].replace('(mtp-noverify)', '(compressed, history kept compressed)')
+if args.init_dir:
+    ck = Path(args.init_dir)
+    if not (ck/'lora').exists():
+        raise SystemExit(f'{ck}/lora missing')
+    plan['init'] = dict(run=None, version=0, ckpt=str(ck), dropped_tasks=0)
+    if (ck/'mtp_head.pt').exists() and not args.mtp_weights:
+        plan['mtp_weights'] = str(ck/'mtp_head.pt')
+    if (ck/'reader.pt').exists() and not args.reader_weights:
+        plan['reader_weights'] = str(ck/'reader.pt')
+    plan['note'] += f'; starts from {ck}'
+elif args.init:
     src, ver = args.init.split(':'); ver = int(ver)
     ck = A/'grpo'/src/'ckpt'/f'v{ver}'
     if not (ck/'lora').exists():
@@ -54,4 +73,5 @@ out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(json.dumps(plan, indent=1) + '\n')
 print(json.dumps(dict(plan=str(out), k=args.k, mtp_weights=plan.get('mtp_weights'), steps=len(plan['steps']),
                  tasks=sum(map(len, plan['steps'])), G=plan['G'], init=plan.get('init'), cut_reward=plan.get('cut_reward'),
-                 unsubmitted_credit=plan.get('unsubmitted_credit'), guard=plan.get('guard'))))
+                 unsubmitted_credit=plan.get('unsubmitted_credit'), guard=plan.get('guard'),
+                 block_mode=plan.get('block_mode', 'chain'), reader_weights=plan.get('reader_weights'))))

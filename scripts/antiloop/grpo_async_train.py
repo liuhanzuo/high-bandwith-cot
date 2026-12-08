@@ -21,6 +21,13 @@ lm_head(s_d[p-1-d]), at T 0.7. Trained: the backbone LoRA (PLAN.lr) and the whol
 starting from PLAN.mtp_weights (None = the pretrained head). Checkpoints add mtp_head.pt (scripts/mtp_train.py
 format, so block_server.py --mtp-weights serves it); LATEST.json adds "mtp". The first groups check the slot
 alignment: a slot whose mean log-prob is below -3 means the tokens are scored by the wrong head (stop).
+Compressed history (PLAN.block_mode == "compressed", 2026-12-08): the servers run block_server.py --mode compressed
+--keep-blocks (K tokens per backbone position, every finished turn stays compressed in the context, the reader turns a
+block into one input position; neural/comp_history.py). A rollout is scored in one teacher-forced pass over the same
+layout the server built (comp_history.rollout_segments / layout_states): slot d of block j from s_d at the position
+before the block. Trained: the backbone LoRA, the MTP head (PLAN.mtp_lr) and the block reader (fp32, PLAN.reader_lr;
+from <start>/reader.pt or PLAN.reader_weights). Checkpoints add reader.pt; LATEST.json adds "reader". Rollouts whose
+server lost the conversation (hbcot.history "reset", or a first call that was not "fresh") are skipped.
 Guard (PLAN.guard {min_submit, max_cut, batches}, 2026-12-08): before each step, the batch's submit rate and the share
 of rollouts cut by the output token cap are checked; after `batches` consecutive bad batches the step is not taken,
 async/GUARD_STOP.json is written (the controllers stop taking tasks and then STOP their servers) and this process
@@ -100,6 +107,7 @@ def main():
     from neural.mtp import MTPHead
     from peft import LoraConfig, PeftModel, get_peft_model
     K = int(plan.get('k', 1))
+    COMP = plan.get('block_mode') == 'compressed'
 
     t0 = time.time()
     device = torch.device('cuda', 0)
@@ -132,6 +140,25 @@ def main():
         groups.append(dict(params=mtp_params, lr=plan['mtp_lr']))
         params = params + mtp_params
         log(stage='mtp', k=K, init=str(w), params=sum(p.numel() for p in mtp_params))
+    reader = None
+    if COMP:
+        from neural.text_blocks import build_reader
+        rw = start/'reader.pt' if start is not None and (start/'reader.pt').exists() else plan.get('reader_weights')
+        saved = torch.load(rw, map_location='cpu')
+        assert saved['k'] == K, (saved['k'], K)
+        reader = build_reader(saved.get('kind', 'mixing'), base.get_input_embeddings(), K,
+                              base.config.get_text_config().hidden_size)
+        for name_, child in reader.named_children():   # not .to() on the reader: it would cast the shared embedding
+            if name_ != 'embedding':
+                child.to(device=device, dtype=torch.float32)
+        missing = reader.load_state_dict(saved['state'], strict=False)
+        assert not missing.unexpected_keys and all(k.startswith('embedding.') for k in missing.missing_keys), missing
+        reader_params = [q for n_, q in reader.named_parameters() if not n_.startswith('embedding.')]
+        for q in reader_params:
+            q.requires_grad_(True)
+        groups.append(dict(params=reader_params, lr=plan['reader_lr']))
+        params = params + reader_params
+        log(stage='reader', init=str(rw), kind=saved.get('kind', 'mixing'), params=sum(q.numel() for q in reader_params))
     opt = torch.optim.AdamW(groups, weight_decay=0.0)
     if start is not None and (start/'optim.pt').exists():
         opt.load_state_dict(torch.load(start/'optim.pt', map_location=device))
@@ -184,8 +211,51 @@ def main():
             slot_lp[d] += v; slot_n[d] += n
         return len(pos), float(total)
 
+    def backward_comp(s):
+        """compressed history: one teacher-forced pass over the layout the server built"""
+        import run_swe_agent as A
+        from neural.comp_history import flatten, layout_states, rollout_segments, score_targets
+        msgs = json.loads((Path(s['dir'])/'messages.json').read_text())
+        res = json.loads((Path(s['dir'])/'RESULT.json').read_text())
+        hb = [c.get('hbcot') or {} for c in res['calls']]
+        kinds = [h.get('history') for h in hb]
+        if not kinds or kinds[0] != 'fresh' or any(x not in ('hit', 'rebuilt') for x in kinds[1:]):
+            raise ValueError(f'served history was not kept: {kinds[:3]}..')
+        if any(h.get('tokens') is None for h in hb):
+            raise ValueError('no recorded tokens (server without --return-tokens)')
+        render = lambda m: tok.apply_chat_template(m, tools=A.TOOLS, tokenize=False, add_generation_prompt=True,
+                                                   enable_thinking=False)
+        segs = rollout_segments(tok, msgs, [(h['tokens'], c.get('finish') == 'stop') for h, c in zip(hb, res['calls'])],
+                                K, eos, render)
+        fl = flatten(segs, K)
+        targets = [t for t in score_targets(fl, K) if t[0] < plan['max_tokens']]
+        if not targets:
+            return 0, 0.
+        upto = max(q for q, _, _ in targets) + 1
+        states = layout_states(core, reader, mtp, fl, K, device, upto=upto,
+                               checkpoint=lambda fn, *a: torch.utils.checkpoint.checkpoint(fn, *a, use_reentrant=False))
+        total, per = 0., []
+        for d in range(K):
+            idx = [q for q, dd, _ in targets if dd == d]
+            if not idx:
+                per.append((0., 0)); continue
+            sel = states[d][0].index_select(0, torch.tensor(idx, device=device)).to(head.weight.dtype)
+            tgt = torch.tensor([t for _, dd, t in targets if dd == d], device=device)
+            lp = 0.
+            for i in range(0, len(idx), 4096):
+                lp = lp + torch.utils.checkpoint.checkpoint(chunk_logp, sel[i:i + 4096], head.weight, tgt[i:i + 4096],
+                                                            use_reentrant=False)
+            total = total + lp
+            per.append((float(lp), len(idx)))
+        (-s['adv'] * total).backward()
+        for d, (v, n) in enumerate(per):
+            slot_lp[d] += v; slot_n[d] += n
+        return len(targets), float(total)
+
     def backward_sample(s):
         """-A * sum log pi of one rollout, backward (gradient summed into p.grad); returns (scored tokens, logp)"""
+        if COMP:
+            return backward_comp(s)
         if K > 1:
             return backward_block(s)
         msgs = json.loads((Path(s['dir'])/'messages.json').read_text())
@@ -277,6 +347,10 @@ def main():
         if mtp is not None:
             torch.save(dict(num_layers=1 + len(mtp.extra), feature_layers=mtp.feature_layers or None,
                             state={k: v.detach().cpu() for k, v in mtp.state_dict().items()}), tmp/'mtp_head.pt')
+        if reader is not None:
+            torch.save(dict(kind=type(reader).__name__.replace('BlockReader', '').lower(), k=K,
+                            state={k: v.detach().cpu() for k, v in reader.state_dict().items()
+                                   if not k.startswith('embedding.')}), tmp/'reader.pt')
         torch.save(opt.state_dict(), tmp/'optim.pt')
         samples = [s for _, ss in batch for s in ss]
         stats = dict(version=version, groups=len(batch), samples=len(samples), items=acc['items'], scored_tokens=acc['tok'],
@@ -298,7 +372,8 @@ def main():
         state['steps'].append(dict(version=version, groups=[i for i, _ in batch], stats=stats))
         write_json(state_f, state)
         write_json(ad/'LATEST.json', dict(version=version, lora=str(out/'lora'), time=time.time(),
-                                          **({'mtp': str(out/'mtp_head.pt')} if mtp is not None else {})))
+                                          **({'mtp': str(out/'mtp_head.pt')} if mtp is not None else {}),
+                                          **({'reader': str(out/'reader.pt')} if reader is not None else {})))
         log(stage='step', **stats)
         done_groups.update(i for i, _ in batch)
         batch, acc = [], dict(tok=0, lp=0., lp_pos=[0., 0], lp_neg=[0., 0], items=0)
