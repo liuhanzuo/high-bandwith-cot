@@ -8,7 +8,8 @@
 # Then, on a sandbox dev box (prints the command):
 #   setsid nohup bash scripts/antiloop/grpo_async_driver.sh <PLAN> p0 grpo-<run>a-g0 0 0 1 --max-ahead 100000
 # Rollouts: rollouts/grpo-<run>-async/g<j>/<iid>/; the driver STOPs the server at the end
-# (async/ROLLOUTS_DONE.p0.json). Usage: [MAXNEW=4096] [G=3] comp_check.sh RUN CKPT_DIR TASKS.json
+# (async/ROLLOUTS_DONE.p0.json). NSERV=2 submits grpo-<run>a-g0..g1 (same arguments, seeds 301, 302) for one controller.
+# Usage: [MAXNEW=4096] [G=3] [NSERV=1] comp_check.sh RUN CKPT_DIR TASKS.json
 set -uo pipefail
 RUN=$1; CK=$2; TASKS=$3
 A=/jfs/liuhanzuo/cot-research/antiloop; GD=$A/grpo/$RUN
@@ -35,7 +36,11 @@ EOF
 read K BASE < <(python3 -c "import json,sys;p=json.load(open(sys.argv[1]));print(p['k'],','.join(p['base_lora']))" $GD/PLAN.json)
 M="--k $K --mtp-weights $CK/mtp_head.pt --reader-weights $CK/reader.pt --keep-blocks"
 [ -n "${MAXNEW:-4096}" ] && M="$M --max-new-tokens ${MAXNEW:-4096}"
-MODE=compressed bash /home/high-bandwith-cot/scripts/antiloop/submit_server_job.sh grpo-${RUN}a-g0 $M --lora $BASE \
-  --lora-watch $GD/async/LATEST.json --return-tokens --seed 301 | head -c 160; echo
-echo "when /jfs/liuhanzuo/cot-research/swe/serve/grpo-${RUN}a-g0/READY.json exists, on a sandbox dev box:"
-echo "  cd /home/high-bandwith-cot && setsid nohup bash scripts/antiloop/grpo_async_driver.sh $GD/PLAN.json p0 grpo-${RUN}a-g0 0 0 1 --max-ahead 100000 > /dev/null 2>&1 < /dev/null &"
+SERVERS=""
+for i in $(seq 0 $(( ${NSERV:-1} - 1 ))); do
+  MODE=compressed bash /home/high-bandwith-cot/scripts/antiloop/submit_server_job.sh grpo-${RUN}a-g$i $M --lora $BASE \
+    --lora-watch $GD/async/LATEST.json --return-tokens --seed $((301 + i)) | head -c 160; echo
+  SERVERS="$SERVERS${SERVERS:+,}grpo-${RUN}a-g$i"
+done
+echo "when the READY.json of $SERVERS (/jfs/liuhanzuo/cot-research/swe/serve/<name>/) exist, on a sandbox dev box:"
+echo "  cd /home/high-bandwith-cot; setsid nohup bash scripts/antiloop/grpo_async_driver.sh $GD/PLAN.json p0 $SERVERS 0 0 1 --max-ahead 100000 > /dev/null 2>&1 < /dev/null &"

@@ -1217,3 +1217,14 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
   - 收尾：三台服务器都写了 FINAL_STATS 退出（0 报错、0 OOM），压缩组的历史新开 100、接上 7,717、重建 0、重置 0；训练端能按原样重建全部 100 条。三个作业都已结束。非 RSI 平台卡 7 张：kv27 6、K=2 训练 1。
   - K=2 新训练方式检验（r3k2c）：整条由新 v5 采的轨迹到 50 条，截断 1 条（2.0%），解出 32 条（64%）、提交 62%、平均 67.6 次调用、每次调用 106.9 个词；同题 DPO r1 解出 63%、提交 77%。旧方式的 v5 截断 27%、每次调用 120 个词。到 v5 这一步没有再崩。这一批 18/20 已进训练端，v6 快出了。
   - 我的建议（等用户定，没开）：差距大，先在压缩模型自己的轨迹上再蒸馏（在线蒸馏）。现在的蒸馏只在老师（AR）写的轨迹上学，学生自己写错一个词之后的情形从没见过；评测里错误从第一次调用就有，说明是“写”得不准，不是对话变长才坏。做法：用 comp-swe-k2 在 SWE-Gym 训练题上采一批（不碰 comp_check40 和 Verified），老师在学生写的词上逐词打分，`comp_distill_swe.py --train-runs` 加上这批轨迹继续蒸馏，再用 comp_check40 测题，过了再跑 Verified 压缩组。
+- 12-08 10:50：**用户定了“先做在线蒸馏”。第一轮已开始：压缩模型（comp-swe-k2）在 SWE-Gym 训练题上自己做题，采 400 条轨迹；采完由 AR 老师在学生写的每个词上打分，接着蒸馏。蒸馏代码的改动冒烟通过。**
+  - 为什么：第一次蒸馏只在老师（AR）写的轨迹上学，学生自己写错之后的上下文它从没见过。在线蒸馏让老师在学生实际走到的地方纠正它。
+  - 采样（run c2on1，没有训练端）：题目是 GRPO 题池 240 道去掉留出的 comp_check40，共 200 道，每道 2 条，不含 Verified。四台服务器 hbcot-grpo-c2on1a-g0..g3（各 1 卡，`--mode compressed --keep-blocks --return-tokens`，每次输出上限 4096，和测题时一样），控制器两个：sbxb 带 g0、g1（单数号题），hbcot-eval 带 g2、g3（双数号题）。10:44 开始，按测题时每台每小时约 60 条估，约 2 小时采完。轨迹在 `rollouts/grpo-c2on1-async/g<j>/<iid>/`。
+  - 蒸馏代码（`scripts/antiloop/comp_distill_swe.py`）的改动：
+    - 学生自己的轨迹直接用服务器记下的词（`--return-tokens`），按服务器当时的样子重建压缩上下文；一次输出写满被截断的那一轮也保留（老师也给学生失控的那段打分）。老师轨迹的处理不变（截断的整条不要）。
+    - `--init-dir`：从上一次蒸馏的输出（lora、mtp_head.pt、reader.pt）接着训。
+    - `--eval2-runs`：第二个评估集。这次用 c2d1 的学生轨迹（留出题，没训过），看学生在自己的轨迹上离老师多远。
+    - 新增 `scripts/antiloop/comp_distill_submit.sh`（交蒸馏作业，带 12 卡检查）；`comp_check.sh` 加了 `NSERV`（测题可以开几台服务器）。
+  - 冒烟（hbcot-comp-distill-on-smoke，8 条 c2d1 学生轨迹，其中 2 条带截断的一轮，截到 8k 词，8 步，3 分钟）：8 条都能编码；从 comp-swe-k2 起步，在老师轨迹上的一致率 93.8% / 94.6%、KL 0.097 / 0.117（2 条轨迹，和 comp-swe-k2 的 95.3% / 94.3%、0.083 / 0.111 一致，说明起点读对了）；显存峰值 76.5 GiB。冒烟的权重已删，只留日志。
+  - 接下来：采完后交蒸馏作业（`comp_distill_submit.sh hbcot-comp-distill-on1 /jfs/liuhanzuo/cot-research/mtp-train/comp-swe-k2-on1 --init-dir …/comp-swe-k2 --train-runs 'grpo-c2on1-async/g*/*' --holdout …/comp_check40.json --eval2-runs 'grpo-c2d1-async/g*/*'`，1 遍，约 50 步）→ 在 40 道留出题上测（c2d2，和 c2d1 同样设置，2 台服务器）→ 解出率到 55% 以上（c2d1 是 48%，r1 65%）就跑 Verified 压缩组；不到就报告，再定要不要做第二轮。
+  - 非 RSI 平台卡 11 张：kv27 6、r3k2c 训练 1、采样 4。
