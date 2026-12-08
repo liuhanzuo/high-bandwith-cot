@@ -472,7 +472,7 @@ class Engine:
     def __init__(self, backbone, mode, k, eos_id, mtp=None, reader=None, max_new_tokens=8192, temperature=0.7,
                  top_k=20, top_p=0.8, seed=0, max_batch=24, token_budget=1_200_000, prefill_chunk=8192,
                  session_budget_bytes=80 * 2**30, device="cuda", on_done=None, tau=0.9, keep_blocks=False,
-                 encode=None, detok=None, close=None, plain_turn=False):
+                 encode=None, detok=None, close=None, plain_turn=False, block_k=None):
         """keep_blocks (compressed mode, 2026-12-08): every finished assistant turn stays compressed in its session's
         context (neural/comp_history.py); items then carry "text" (the chat-template text of ``ids``), encode(text)
         -> ids tokenizes a suffix, detok(tokens) -> the reply text, close(reply) -> how the template renders the finished
@@ -481,12 +481,16 @@ class Engine:
         (K tokens per step, fed back as K ordinary positions), and once it stops it joins the history as compressed
         blocks, exactly as in keep_blocks compressed mode. The session keeps the caches as they were right after this
         call's prefill (linear-attention states cannot be cut back); the next call feeds the finished turn's blocks
-        through the reader from there."""
+        through the reader from there.
+        block_k (plain_turn only): width of the history blocks when it differs from k, the tokens written per step
+        (e.g. k=1, block_k=2: the turn written autoregressively, history read as 2-token blocks)."""
         assert mode in ("chain", "compressed", "adaptive", "spec")
         assert not plain_turn or (mode == "chain" and keep_blocks and reader is not None), "plain_turn: chain + keep_blocks"
         assert not keep_blocks or ((mode == "compressed" or plain_turn) and encode is not None and detok is not None)
         self.keep_blocks, self.encode, self.detok, self.close = keep_blocks, encode, detok, close or closed_text
         self.plain_turn = plain_turn
+        self.block_k = block_k or k
+        assert self.block_k == k or plain_turn, "block_k != k needs plain_turn"
         self.histories = {}
         assert k == 1 or mtp is not None, "k > 1 needs the MTP head"
         assert mode != "compressed" or reader is not None
@@ -637,7 +641,7 @@ class Engine:
             self.stats["prefix_hits"] += 1
         elif hist is not None:
             self.stats["prefix_misses"] += 1
-        fl = flatten(segments, self.k)
+        fl = flatten(segments, self.block_k)
         n, p = len(fl.flat), (sess.fed if sess is not None else 0)
         caches = sess.caches if sess is not None else self._new_caches()
         if not (p < n and fl.kind[-1] == 0 and all(c == 0 for c in fl.kind[n - depths - 1:])):
@@ -672,7 +676,7 @@ class Engine:
         sid = row.item.get("sid")
         if not sid:
             return
-        blocks, n_real = turn_blocks(row.tokens, True, self.eos, self.k)
+        blocks, n_real = turn_blocks(row.tokens, True, self.eos, self.block_k)
         if self.plain_turn:          # the session holds the caches of this call's prompt (saved in _admit); the next
             self.histories[sid] = History(row.item["text"] + self.close(self.detok(row.tokens)),   # call feeds this
                                           row.hist + [(BLK, blocks, n_real)])                     # turn's blocks

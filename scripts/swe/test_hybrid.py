@@ -33,7 +33,8 @@ from scripts.swe.test_comp_history import TOOLS, Runner
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="/jfs/hf/Qwen/Qwen3.5-2B")
-    ap.add_argument("--k", type=int, nargs="+", default=[2, 3])
+    ap.add_argument("--cases", nargs="+", default=["2:2", "3:3", "1:2"],
+                    help="WRITE:BLOCK = tokens written per step : history block width")
     ap.add_argument("--turns", type=int, default=4)
     ap.add_argument("--max-new", type=int, default=64)
     ap.add_argument("--fp32", action="store_true")
@@ -54,10 +55,11 @@ def main():
     tasks = ["List the files in the current directory.", "What is 17 * 23? Check it with bash.",
              "Count the lines of setup.py.", "Print the python version."]
     ok_all = True
-    for k in args.k:
+    for case in args.cases:
+        k, bk = map(int, case.split(":"))                   # k = tokens written per step, bk = history block width
         torch.manual_seed(0)
         mtp = MTPHead.from_checkpoint(args.model, model, dtype=dtype).eval()
-        reader = MixingBlockReader(model.get_input_embeddings(), k, model.config.hidden_size).cuda()
+        reader = MixingBlockReader(model.get_input_embeddings(), bk, model.config.hidden_size).cuda()
         with torch.no_grad():
             reader.mix.weight.normal_(0, 0.3 * reader.mix.weight.shape[1] ** -0.5)
             reader.down.weight.normal_(0, 0.3 * reader.down.weight.shape[1] ** -0.5)
@@ -67,7 +69,7 @@ def main():
 
         def hybrid():
             return Engine(model, "chain", k, eos, mtp=mtp, reader=reader, keep_blocks=True, plain_turn=True,
-                          encode=encode, detok=detok, **common)
+                          block_k=bk, encode=encode, detok=detok, **common)
 
         def converse(run, sid, i, drop_cache=False):
             msgs = [{"role": "system", "content": "You solve tasks with the bash tool. Keep replies short."},
@@ -100,7 +102,7 @@ def main():
             if not turns[-1][1]:
                 continue
             n_stopped += 1
-            seg_same += rollout_segments(tok, msgs, turns, k, eos, render) == run.engine.histories[f"a{i}"].segments
+            seg_same += rollout_segments(tok, msgs, turns, bk, eos, render) == run.engine.histories[f"a{i}"].segments
         rebuilt = [converse(run, f"b{i}", i, drop_cache=True) for i in range(len(tasks))]
         run2 = Runner(hybrid())
         batched = [None] * len(tasks)
@@ -121,11 +123,11 @@ def main():
                 for t, (toks, stopped) in enumerate(turns):
                     # segments up to this call's template text (turn t itself marked stopped only so that
                     # rollout_segments accepts a cut turn; its blocks are dropped)
-                    hist = rollout_segments(tok, msgs[:3 + 2 * t], turns[:t] + [(toks, True)], k, eos, render)
+                    hist = rollout_segments(tok, msgs[:3 + 2 * t], turns[:t] + [(toks, True)], bk, eos, render)
                     prefix = hist[:-1]                               # ... + (TOK, this call's template text)
                     seq_t = list(toks) + ([eos] if stopped else [])
-                    fl = flatten(prefix + [(TOK, seq_t)], k)
-                    P = len(flatten(prefix, k).flat)                 # fed index of the turn's first token
+                    fl = flatten(prefix + [(TOK, seq_t)], bk)
+                    P = len(flatten(prefix, bk).flat)                # fed index of the turn's first token
                     states = layout_states(model.model, reader, mtp, fl, k, "cuda")
                     for j in range(0, len(seq_t), k):
                         q = P - 1 + j
@@ -140,7 +142,7 @@ def main():
                             if not hit:
                                 top = logits.float().topk(2).values
                                 worst.append(round(float(top[0] - top[1]), 4))
-        res = dict(k=k, turns=[len(t) for _, t, _ in seq], stopped=[sum(f for _, f in t) for _, t, _ in seq],
+        res = dict(write_k=k, block_k=bk, turns=[len(t) for _, t, _ in seq], stopped=[sum(f for _, f in t) for _, t, _ in seq],
                    kinds=[kd for _, _, kd in seq], kinds_rebuilt=[kd for _, _, kd in rebuilt],
                    first_turn_vs_chain=f"{first_same}/{len(seq)}",
                    hit_vs_rebuilt=f"{same(seq, rebuilt)}/{len(seq)}", batched_vs_single=f"{same(seq, batched)}/{len(seq)}",
