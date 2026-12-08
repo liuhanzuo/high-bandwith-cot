@@ -990,3 +990,4 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
   - 题目：去掉起点版本已经训过的题（K=2 v1–v3 的 60 道，K=4 v1 的 20 道），剩下的按原顺序每 20 道一步：K=2 180 道 9 步，K=4 220 道 11 步。
   - 作业（`grpo_block_plan.py --init`、`MAXNEW=4096 grpo_block_submit.sh`）：hbcot-grpo-r3k2ba-g0 / hbcot-grpo-r3k2b-train、hbcot-grpo-r3k4ca-g0 / hbcot-grpo-r3k4c-train，各 1 卡，非 RSI 合计 10 张；K=2 另加开发机 GPU 6 的 grpo-r3k2ba-dev。控制器 K=2 在 sbxa、K=4 在 sbxb。服务器启动前先写好 LATEST.json，读进起点检查点（LoRA + MTP 头）再接请求。
   - K=2 的旧 run（r3k2）02:48 跑完全部 240 道题后自己结束，服务器和作业都已退出。
+- 12-08 03:30：**K=4（r3k4c）加了第二台服务器 hbcot-grpo-r3k4ca-g1（用户 03:20 说"给 K=4 加一台"）。** 开发机原本空着的 GPU 0 在那之前已被别人占用，我的开发机所在的那台机器 8 张卡都有人用，所以改用平台卡（用户同意），非 RSI 合计 11 张。03:25 就绪（读进 v1：LoRA + MTP 头，38 秒），03:27 K=4 控制器重启、同时用两台服务器；重启丢了当时在跑的约 20 条轨迹，做完的 22 条都保留。
