@@ -16,7 +16,15 @@ of the distilled model can be checked on tasks it has not seen (tasks/comp_check
 pool with three DPO r1 samples each).
 Writes <out>/lora (PEFT), mtp_head.pt (scripts/mtp_train.py format), reader.pt ({kind, k, state}), report.json: a
 start checkpoint for grpo_async_train.py (PLAN.block_mode compressed).
-Usage: comp_distill_swe.py --out DIR [--k 2] [--init-g DIR] [--n-train 1000] [--smoke]
+On-policy rounds (2026-12-08): --train-runs may name rollouts sampled by the compressed student itself
+(block_server.py --mode compressed --keep-blocks --return-tokens, e.g. comp_check.sh-style runs on SWE-Gym training
+tasks). Those carry the generated token ids of every call; the student layout is rebuilt from them exactly as the
+server built it, a turn cut by the token cap is kept (the teacher scores the student's runaway output too), and the
+teacher reads the same tokens as ordinary tokens -- so the student is corrected on the states it actually visits.
+--init-dir DIR starts from an earlier output of this script (lora/, mtp_head.pt, reader.pt) instead of --init-g.
+--eval2-runs: a second evaluation set, e.g. student rollouts on the --holdout tasks (allowed here: never trained on),
+reported as eval2_before / eval2_after.
+Usage: comp_distill_swe.py --out DIR [--k 2] [--init-g DIR | --init-dir DIR] [--n-train 1000] [--smoke]
 """
 import argparse, glob, json, math, random, sys, time
 from pathlib import Path
@@ -53,9 +61,12 @@ def main():
     ap.add_argument('--base-lora', default=f'{DPO}/r1/lora,{DPO}/r2/lora')
     ap.add_argument('--k', type=int, default=2)
     ap.add_argument('--init-g', default=G, help='compressed checkpoint (lora/ + adapters.pt) to start from')
+    ap.add_argument('--init-dir', help='start from an earlier output of this script (lora/, mtp_head.pt, reader.pt)')
     ap.add_argument('--train-runs', nargs='+', default=['grpo-r3/s00*/g*/*', 'gym-dpo1-s2/*', 'gym-dpo1-s3/*'])
     ap.add_argument('--eval-runs', nargs='+', default=['grpo-r3-async/g*/*'])
     ap.add_argument('--n-train', type=int, default=1000); ap.add_argument('--n-eval', type=int, default=40)
+    ap.add_argument('--eval2-runs', nargs='*', default=[], help='second eval set (holdout tasks allowed)')
+    ap.add_argument('--n-eval2', type=int, default=40)
     ap.add_argument('--lr', type=float, default=5e-5, help='LoRA')
     ap.add_argument('--mtp-lr', type=float, default=2e-5); ap.add_argument('--reader-lr', type=float, default=1e-4)
     ap.add_argument('--warmup', type=int, default=10)
@@ -79,17 +90,24 @@ def main():
     rng.shuffle(evald); evald = evald[:args.n_eval]
     train = [d for d in rollout_dirs(args.train_runs) if d not in set(evald) and Path(d).name not in held]
     rng.shuffle(train); train = train[:args.n_train]
+    eval2 = [d for d in rollout_dirs(args.eval2_runs) if d not in set(train)]
+    rng.shuffle(eval2); eval2 = eval2[:args.n_eval2]
     if args.smoke:
-        train, evald, args.accum, args.max_tokens, args.epochs = train[:8], evald[:2], 2, 8192, 2.0
+        train, evald, eval2, args.accum, args.max_tokens, args.epochs = train[:8], evald[:2], eval2[:2], 2, 8192, 2.0
 
     def encode(d):
         """(student layout, teacher ids, targets [(query, slot, token, teacher index)]) or None"""
         msgs = json.loads((Path(d)/'messages.json').read_text())
         res = json.loads((Path(d)/'RESULT.json').read_text())
-        if any(c.get('finish') != 'stop' for c in res.get('calls', [])):
-            return None                                   # a turn cut by the token cap: not a policy we imitate
-        turns = [(tok(m['content'] or '', add_special_tokens=False)['input_ids'], True)
-                 for m in msgs[2:] if m['role'] == 'assistant']
+        calls = res.get('calls', [])
+        hb = [c.get('hbcot') or {} for c in calls]
+        if calls and all(h.get('tokens') is not None for h in hb):     # the student's own rollout: its exact tokens
+            turns = [(h['tokens'], c.get('finish') == 'stop') for h, c in zip(hb, calls)]
+        elif any(c.get('finish') != 'stop' for c in calls):
+            return None                                   # a teacher turn cut by the token cap: not a policy we imitate
+        else:
+            turns = [(tok(m['content'] or '', add_special_tokens=False)['input_ids'], True)
+                     for m in msgs[2:] if m['role'] == 'assistant']
         try:
             segs = rollout_segments(tok, msgs, turns, K, eos, render)
         except ValueError:
@@ -115,7 +133,9 @@ def main():
         return fl, teacher[:args.max_tokens], targets
 
     tr = [e for e in map(encode, train) if e]; ev = [e for e in map(encode, evald) if e]
-    log(stage='data', train=len(tr), eval=len(ev), of=(len(train), len(evald)), holdout_tasks=len(held),
+    ev2 = [e for e in map(encode, eval2) if e]
+    log(stage='data', train=len(tr), eval=len(ev), eval2=len(ev2), of=(len(train), len(evald), len(eval2)),
+        holdout_tasks=len(held),
         mean_teacher_tokens=round(sum(len(e[1]) for e in tr) / max(1, len(tr))),
         mean_fed=round(sum(len(e[0].flat) for e in tr) / max(1, len(tr))),
         mean_scored=round(sum(len(e[2]) for e in tr) / max(1, len(tr))))
@@ -129,21 +149,31 @@ def main():
         p.requires_grad_(False)
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant': False})
     model.enable_input_require_grads()
-    model = PeftModel.from_pretrained(model, f'{args.init_g}/lora', is_trainable=True)
+    init = args.init_dir or args.init_g
+    model = PeftModel.from_pretrained(model, f'{init}/lora', is_trainable=True)
     base = model.get_base_model()
     core, lm = base.model, base.lm_head
-    adapters = torch.load(f'{args.init_g}/adapters.pt', map_location='cpu')
-    assert adapters['k'] == K, (adapters['k'], K)
-    mtp = MTPHead.from_checkpoint(args.model, base, device=device, dtype=torch.float32)
-    mtp.load_state_dict({k.removeprefix('mtp.'): v for k, v in adapters['writer'].items()}, strict=True)
+    if args.init_dir:                                     # an earlier output of this script
+        saved = torch.load(f'{init}/reader.pt', map_location='cpu')
+        assert saved['k'] == K, (saved['k'], K)
+        mtp = MTPHead.from_checkpoint(args.model, base, device=device, dtype=torch.float32,
+                                      weights=f'{init}/mtp_head.pt')
+        reader_kind, reader_state = saved['kind'], saved['state']
+    else:
+        adapters = torch.load(f'{init}/adapters.pt', map_location='cpu')
+        assert adapters['k'] == K, (adapters['k'], K)
+        mtp = MTPHead.from_checkpoint(args.model, base, device=device, dtype=torch.float32)
+        mtp.load_state_dict({k.removeprefix('mtp.'): v for k, v in adapters['writer'].items()}, strict=True)
+        reader_kind, reader_state = adapters.get('reader_kind', 'mixing'), adapters['reader']
+        del adapters
     mtp.train()
-    reader = build_reader(adapters.get('reader_kind', 'mixing'), base.get_input_embeddings(), K,
-                          base.config.get_text_config().hidden_size)
-    reader.load_state_dict(adapters['reader'], strict=False)
+    reader = build_reader(reader_kind, base.get_input_embeddings(), K, base.config.get_text_config().hidden_size)
+    missing = reader.load_state_dict(reader_state, strict=False)
+    assert not missing.unexpected_keys and all(k.startswith('embedding.') for k in missing.missing_keys), missing
+    del reader_state
     for name, child in reader.named_children():          # not .to() on the reader: it would cast the shared embedding
         if name != 'embedding':
             child.to(device=device, dtype=torch.float32)
-    del adapters
     lora_params = [p for p in model.parameters() if p.requires_grad]
     mtp_params = list(mtp.parameters())
     reader_params = [p for n, p in reader.named_parameters() if not n.startswith('embedding.')]
@@ -191,7 +221,7 @@ def main():
             res.append((kl, agree, hit, len(sel)))
         return res
 
-    def evaluate():
+    def evaluate(ev=ev):
         model.eval(); mtp.eval()
         tot = [[0., 0, 0, 0] for _ in range(K)]
         for e in ev:
@@ -209,8 +239,10 @@ def main():
                         state={k: v.detach().cpu() for k, v in reader.state_dict().items()
                                if not k.startswith('embedding.')}), out/'reader.pt')
 
-    report = dict(args=vars(args), n_train=len(tr), n_eval=len(ev))
+    report = dict(args=vars(args), n_train=len(tr), n_eval=len(ev), n_eval2=len(ev2))
     report['eval_before'] = evaluate(); log(stage='eval_before', **report['eval_before'])
+    if ev2:
+        report['eval2_before'] = evaluate(ev2); log(stage='eval2_before', **report['eval2_before'])
     opt = torch.optim.AdamW([dict(params=lora_params, lr=args.lr), dict(params=mtp_params, lr=args.mtp_lr),
                              dict(params=reader_params, lr=args.reader_lr)], weight_decay=0.0)
     steps = max(1, math.ceil(len(tr) * args.epochs / args.accum)); warm = max(args.warmup, steps // 10)
@@ -241,6 +273,8 @@ def main():
     save()
     report['history'] = hist
     report['eval_after'] = evaluate(); log(stage='eval_after', **report['eval_after'])
+    if ev2:
+        report['eval2_after'] = evaluate(ev2); log(stage='eval2_after', **report['eval2_after'])
     report['seconds'] = round(time.time() - t0)
     (out/'report.json').write_text(json.dumps(report, indent=1) + '\n')
 
