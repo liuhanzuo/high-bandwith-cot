@@ -36,6 +36,16 @@ PLAN.guard.rel_submit (12-08): the submit rate is also compared with DPO r1 on t
 -s3}): bad when below r1's rate - rel_submit. Task batches differ a lot (r1 itself submits 43% to 83% per batch), and
 a fixed min_submit of 0.6 stopped K=2 on two hard batches where it was level with r1; with rel_submit, min_submit is
 only an absolute floor.
+Stabilisers (2026-12-08, both off by default): four block runs (K=2 and K=4, before and after the reward fix) all
+drifted into runaway tool calls after about five steps. The objective above sums log pi over a rollout, so the long
+failed rollouts (100 calls) outweigh the short solved ones: every step pushed sampled tokens down more than up (net
+-0.1 to -0.4 of the total advantage x length mass), and nothing pulled the policy back.
+PLAN.length_norm: each rollout's term is divided by its number of scored tokens (the 1/|o| of standard GRPO) and the
+batch gradient by the number of rollouts with a learning signal, so a group's push up and push down balance.
+PLAN.kl_coef (beta > 0): adds beta * KL(pi_ref || pi) at T 0.7 over the full vocabulary at every scored token (same
+normalisation as the policy term). pi_ref = the trainable weights (LoRA, MTP head, reader) as they were when this run
+first started, kept in async/KL_REF.pt; its states come from one extra no-grad pass per rollout with those weights
+swapped in. Step stats add kl_per_token (0 before the first step, then the drift from the start policy).
 Usage: grpo_async_train.py --plan PLAN.json --init-ckpt <grpo dir>/ckpt/vN --init-version N [--batch-groups 20]
 """
 import argparse, json, math, os, sys, time
@@ -168,8 +178,23 @@ def main():
         opt.load_state_dict(torch.load(start/'optim.pt', map_location=device))
         for gr, want in zip(opt.param_groups, groups):
             gr['lr'] = want['lr']
+    LN = bool(plan.get('length_norm'))
+    BETA = float(plan.get('kl_coef') or 0.)
+    ref = None
+    if BETA > 0:                                # the policy this run started from (kept across restarts)
+        rf = ad/'KL_REF.pt'
+        if rf.exists():
+            saved = torch.load(rf, map_location='cpu')
+            assert len(saved) == len(params) and all(a.shape == q.shape for a, q in zip(saved, params)), 'KL_REF.pt mismatch'
+            ref = [a.to(q.device, q.dtype) for a, q in zip(saved, params)]
+            del saved
+        else:
+            assert not state['steps'], 'PLAN.kl_coef on a run that already took steps without async/KL_REF.pt'
+            ref = [q.detach().clone() for q in params]
+            torch.save([r.cpu() for r in ref], rf.with_name('KL_REF.pt.tmp'))
+            rf.with_name('KL_REF.pt.tmp').replace(rf)
     log(stage='loaded', seconds=round(time.time() - t0), version=version, start=str(start), resumed_steps=len(state['steps']),
-        trainable=sum(p.numel() for p in params))
+        trainable=sum(p.numel() for p in params), length_norm=LN, kl_coef=BETA)
     if start is not None and not (ad/'LATEST.json').exists():
         write_json(ad/'LATEST.json', dict(version=version, lora=str(start/'lora'), time=time.time(),
                                           **({'mtp': str(start/'mtp_head.pt')} if K > 1 else {})))
@@ -177,9 +202,49 @@ def main():
     slot_lp, slot_n = [0.] * K, [0] * K                  # run totals per block slot (alignment check)
     inv_t = 1.0 / plan['temperature']
 
-    def chunk_logp(h, w, t):
-        logits = torch.nn.functional.linear(h, w).float() * inv_t
-        return torch.log_softmax(logits, -1).gather(-1, t[:, None]).squeeze(-1).sum()
+    def chunk_terms(h, w, t, hr):
+        """(sum log pi(t), sum KL(pi_ref || pi)) over the positions of one chunk; hr = reference states or None"""
+        logp = torch.log_softmax(torch.nn.functional.linear(h, w).float() * inv_t, -1)
+        lp = logp.gather(-1, t[:, None]).squeeze(-1).sum()
+        if hr is None:
+            return lp, lp.new_zeros(())
+        pref = torch.log_softmax(torch.nn.functional.linear(hr, w).float() * inv_t, -1)
+        return lp, (pref.exp() * (pref - logp)).sum()
+
+    def reference(fn):
+        """fn() under the start policy (no grad): the trainable tensors are swapped for async/KL_REF.pt"""
+        if ref is None:
+            return None
+        cur = [q.data for q in params]
+        for q, r in zip(params, ref):
+            q.data = r
+        try:
+            with torch.no_grad():
+                return fn()
+        finally:
+            for q, c in zip(params, cur):
+                q.data = c
+
+    def score(s, sels, tgts, refs, n):
+        """backward of one rollout: sels[d] = states scoring the slot-d tokens tgts[d] (None = no such tokens),
+        refs = the same states under the start policy (None = no KL term); returns (scored tokens, logp, KL)"""
+        total, kl, per = 0., 0., []
+        size = 4096 if refs is None else 512              # the KL term holds several more [chunk, vocab] arrays
+        for d, sel in enumerate(sels):
+            if sel is None:
+                per.append((0., 0)); continue
+            lp = 0.
+            for i in range(0, len(tgts[d]), size):
+                a, b = torch.utils.checkpoint.checkpoint(chunk_terms, sel[i:i + size], head.weight, tgts[d][i:i + size],
+                                                         None if refs is None else refs[d][i:i + size], use_reentrant=False)
+                lp = lp + a; kl = kl + b
+            total = total + lp
+            per.append((float(lp), len(tgts[d])))
+        ((-s['adv'] * total + BETA * kl) * (1.0 / n if LN else 1.0)).backward()
+        if K > 1:
+            for d, (v, m) in enumerate(per):
+                slot_lp[d] += v; slot_n[d] += m
+        return n, float(total), float(kl)
 
     def backward_block(s):
         msgs = json.loads((Path(s['dir'])/'messages.json').read_text())
@@ -188,32 +253,27 @@ def main():
         keep = [i for i, p in enumerate(pos) if p < plan['max_tokens']]
         pos, slots = [pos[i] for i in keep], [slots[i] for i in keep]
         if not pos:
-            return 0, 0.
+            return 0, 0., 0.
         ids = ids[:pos[-1] + 1]
         T = len(ids)
         ids_t = torch.tensor([ids], device=device)
-        state = core(input_ids=ids_t, use_cache=False).last_hidden_state          # s_0 [1, T, H]
         positions = torch.arange(T, device=device)[None]
-        total, per = 0., []
-        for d in range(K):
-            if d > 0:                                    # s_d over every position (its attention needs all of them)
-                state = torch.utils.checkpoint.checkpoint(lambda st, nx: mtp(st, nx, positions), state,
-                                                          torch.roll(ids_t, -d, 1), use_reentrant=False)
-            idx = [p - 1 - d for p, sl in zip(pos, slots) if sl == d]
-            if not idx:
-                per.append((0., 0)); continue
-            sel = state[0].index_select(0, torch.tensor(idx, device=device)).to(head.weight.dtype)
-            tgt = torch.tensor([ids[p] for p, sl in zip(pos, slots) if sl == d], device=device)
-            lp = 0.
-            for i in range(0, len(idx), 4096):
-                lp = lp + torch.utils.checkpoint.checkpoint(chunk_logp, sel[i:i + 4096], head.weight, tgt[i:i + 4096],
-                                                            use_reentrant=False)
-            total = total + lp
-            per.append((float(lp), len(idx)))
-        (-s['adv'] * total).backward()
-        for d, (v, n) in enumerate(per):
-            slot_lp[d] += v; slot_n[d] += n
-        return len(pos), float(total)
+        tgts = [torch.tensor([ids[p] for p, sl in zip(pos, slots) if sl == d], device=device) for d in range(K)]
+
+        def run(grad):
+            state = core(input_ids=ids_t, use_cache=False).last_hidden_state      # s_0 [1, T, H]
+            out = []
+            for d in range(K):
+                if d > 0:                                # s_d over every position (its attention needs all of them)
+                    nxt = torch.roll(ids_t, -d, 1)
+                    state = (torch.utils.checkpoint.checkpoint(lambda st, nx: mtp(st, nx, positions), state, nxt,
+                                                               use_reentrant=False) if grad else mtp(state, nxt, positions))
+                idx = [p - 1 - d for p, sl in zip(pos, slots) if sl == d]
+                out.append(state[0].index_select(0, torch.tensor(idx, device=device)).to(head.weight.dtype) if idx else None)
+            return out
+
+        refs = reference(lambda: run(False))
+        return score(s, run(True), tgts, refs, len(pos))
 
     def backward_comp(s):
         """compressed history: one teacher-forced pass over the layout the server built"""
@@ -234,30 +294,22 @@ def main():
         fl = flatten(segs, K)
         targets = [t for t in score_targets(fl, K) if t[0] < plan['max_tokens']]
         if not targets:
-            return 0, 0.
+            return 0, 0., 0.
         upto = max(q for q, _, _ in targets) + 1
-        states = layout_states(core, reader, mtp, fl, K, device, upto=upto,
-                               checkpoint=lambda fn, *a: torch.utils.checkpoint.checkpoint(fn, *a, use_reentrant=False))
-        total, per = 0., []
-        for d in range(K):
-            idx = [q for q, dd, _ in targets if dd == d]
-            if not idx:
-                per.append((0., 0)); continue
-            sel = states[d][0].index_select(0, torch.tensor(idx, device=device)).to(head.weight.dtype)
-            tgt = torch.tensor([t for _, dd, t in targets if dd == d], device=device)
-            lp = 0.
-            for i in range(0, len(idx), 4096):
-                lp = lp + torch.utils.checkpoint.checkpoint(chunk_logp, sel[i:i + 4096], head.weight, tgt[i:i + 4096],
-                                                            use_reentrant=False)
-            total = total + lp
-            per.append((float(lp), len(idx)))
-        (-s['adv'] * total).backward()
-        for d, (v, n) in enumerate(per):
-            slot_lp[d] += v; slot_n[d] += n
-        return len(targets), float(total)
+        idx = [torch.tensor([q for q, dd, _ in targets if dd == d], device=device) for d in range(K)]
+        tgts = [torch.tensor([t for _, dd, t in targets if dd == d], device=device) for d in range(K)]
+
+        def run(grad):
+            ck = (lambda fn, *a: torch.utils.checkpoint.checkpoint(fn, *a, use_reentrant=False)) if grad else None
+            states = layout_states(core, reader, mtp, fl, K, device, upto=upto, checkpoint=ck)
+            return [states[d][0].index_select(0, idx[d]).to(head.weight.dtype) if len(idx[d]) else None for d in range(K)]
+
+        refs = reference(lambda: run(False))
+        return score(s, run(True), tgts, refs, len(targets))
 
     def backward_sample(s):
-        """-A * sum log pi of one rollout, backward (gradient summed into p.grad); returns (scored tokens, logp)"""
+        """-A * sum log pi of one rollout (+ the KL term), backward (gradient summed into p.grad); returns
+        (scored tokens, logp, KL)"""
         if COMP:
             return backward_comp(s)
         if K > 1:
@@ -269,16 +321,13 @@ def main():
         ids = ids[:plan['max_tokens']]
         pos = [p for p in pos if p < len(ids)]
         if not pos:
-            return 0, 0.
-        hidden = core(input_ids=torch.tensor([ids], device=device), use_cache=False).last_hidden_state[0]
-        sel = hidden.index_select(0, torch.tensor(pos, device=device) - 1)
+            return 0, 0., 0.
+        ids_t = torch.tensor([ids], device=device)
+        where = torch.tensor(pos, device=device) - 1
         tgt = torch.tensor([ids[i] for i in pos], device=device)
-        lp = 0.
-        for i in range(0, len(pos), 4096):
-            lp = lp + torch.utils.checkpoint.checkpoint(chunk_logp, sel[i:i + 4096], head.weight, tgt[i:i + 4096],
-                                                        use_reentrant=False)
-        (-s['adv'] * lp).backward()
-        return len(pos), float(lp)
+        run = lambda: [core(input_ids=ids_t, use_cache=False).last_hidden_state[0].index_select(0, where)]
+        refs = reference(run)
+        return score(s, run(), [tgt], refs, len(pos))
 
     def load_group(path):
         g = json.loads(path.read_text())
@@ -300,7 +349,7 @@ def main():
         return g['iid'], samples
 
     model.train()
-    batch, acc = [], dict(tok=0, lp=0., lp_pos=[0., 0], lp_neg=[0., 0], items=0)
+    batch, acc = [], dict(tok=0, lp=0., lp_pos=[0., 0], lp_neg=[0., 0], items=0, kl=0.)
     tb = time.time()
 
     guard = plan.get('guard') or {}
@@ -356,7 +405,7 @@ def main():
         if acc['tok'] > 0:
             for p in params:
                 if p.grad is not None:
-                    p.grad.mul_(1.0 / acc['tok'])
+                    p.grad.mul_(1.0 / (acc['items'] if LN else acc['tok']))
             norm = float(torch.nn.utils.clip_grad_norm_(params, 1.0))
             if math.isfinite(norm):
                 opt.step()
@@ -383,6 +432,7 @@ def main():
                      grad_norm=round(norm, 4), lr=plan['lr'], logp_per_token=round(acc['lp'] / max(1, acc['tok']), 4),
                      logp_per_token_pos=round(acc['lp_pos'][0] / max(1, acc['lp_pos'][1]), 4),
                      logp_per_token_neg=round(acc['lp_neg'][0] / max(1, acc['lp_neg'][1]), 4),
+                     **({'kl_per_token': round(acc['kl'] / max(1, acc['tok']), 6)} if BETA > 0 else {}),
                      batch_seconds=round(time.time() - tb), final=final,
                      peak_gib=round(torch.cuda.max_memory_allocated(device) / 2**30, 1))
         (tmp/'report.json').write_text(json.dumps(dict(stats=stats, groups={i: ss for i, ss in batch}), indent=1) + '\n')
@@ -397,7 +447,7 @@ def main():
                                           **({'reader': str(out/'reader.pt')} if reader is not None else {})))
         log(stage='step', **stats)
         done_groups.update(i for i, _ in batch)
-        batch, acc = [], dict(tok=0, lp=0., lp_pos=[0., 0], lp_neg=[0., 0], items=0)
+        batch, acc = [], dict(tok=0, lp=0., lp_pos=[0., 0], lp_neg=[0., 0], items=0, kl=0.)
         tb = time.time()
 
     seen = set()
@@ -417,10 +467,12 @@ def main():
                 if abs(s['adv']) <= 1e-9:
                     continue
                 try:
-                    n, lp = backward_sample(s)
+                    n, lp, kl = backward_sample(s)
                 except ValueError as exc:
                     log(stage='skip', dir=s['dir'], reason=str(exc)); continue
-                acc['tok'] += n; acc['lp'] += lp; acc['items'] += 1
+                if n == 0:
+                    continue
+                acc['tok'] += n; acc['lp'] += lp; acc['kl'] += kl; acc['items'] += 1
                 side = acc['lp_pos'] if s['adv'] > 0 else acc['lp_neg']
                 side[0] += lp; side[1] += n
             batch.append((iid, samples))
@@ -432,7 +484,8 @@ def main():
                     log(stage='alignment check failed', **extra)
                     raise SystemExit('slot alignment check failed: some slot has mean log-prob < -3')
             log(stage='group', iid=iid, n=len(samples), resolved=sum(s['resolved'] for s in samples), lag=lag,
-                in_batch=len(batch), seconds=round(time.time() - tg), **extra)
+                in_batch=len(batch), seconds=round(time.time() - tg), **extra,
+                **({'kl_per_token': round(acc['kl'] / max(1, acc['tok']), 6)} if BETA > 0 else {}))
             write_json(ad/'PROGRESS.json', dict(version=version, processed=len(done_groups) + len(batch) + dropped,
                                                 in_batch=len(batch), time=time.time()))
             if len(batch) >= args.batch_groups:

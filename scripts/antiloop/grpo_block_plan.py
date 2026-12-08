@@ -8,11 +8,13 @@ versions <= VERSION; the rest keep their order and are re-chunked into steps of 
 many consecutive batches with a submit rate below min_submit or a cut rate above max_cut; with "rel_submit": 0.15 the
 submit rate must also stay within 0.15 of DPO r1's on the same tasks (then min_submit is only an absolute floor).
 --exclude-tasks FILE (JSON list): these tasks are dropped from the plan (e.g. the held-out check tasks).
+--length-norm / --kl-coef BETA (12-08): PLAN.length_norm and PLAN.kl_coef of grpo_async_train.py (per-rollout mean
+log-prob; KL penalty to the policy the run started from), added after four block runs drifted into runaway outputs.
 Compressed history (12-08): --block-mode compressed (servers: block_server.py --mode compressed --keep-blocks; the
 trainer also trains the block reader, PLAN.reader_weights / PLAN.reader_lr) and --init-dir DIR (a start checkpoint
 that is not a GRPO version, e.g. comp_distill_swe.py output: lora/, mtp_head.pt, reader.pt; no tasks dropped).
 Usage: grpo_block_plan.py --run r3k2 --k 2 [--mtp-weights FILE] [--mtp-lr 1e-5] [--from-plan .../r3/PLAN.json]
-       [--unsubmitted-credit 0] [--cut-reward -0.5] [--init r3k2:3] [--guard JSON]
+       [--unsubmitted-credit 0] [--cut-reward -0.5] [--init r3k2:3] [--guard JSON] [--length-norm] [--kl-coef 0.1] [--lr 1e-5]
 """
 import argparse, json, time
 from pathlib import Path
@@ -27,6 +29,9 @@ ap.add_argument('--unsubmitted-credit', type=float, help='reward factor for a re
 ap.add_argument('--cut-reward', type=float, help='reward of a rollout cut by the output token cap (grpo_train.reward)')
 ap.add_argument('--init', help='RUN:VERSION: start from grpo/RUN/ckpt/vVERSION, drop the tasks it trained on')
 ap.add_argument('--guard', help='JSON {min_submit, max_cut, batches} for grpo_async_train.py')
+ap.add_argument('--length-norm', action='store_true', help='PLAN.length_norm: per-rollout mean log-prob (grpo_async_train.py)')
+ap.add_argument('--kl-coef', type=float, help='PLAN.kl_coef: KL(start policy || policy) penalty (grpo_async_train.py)')
+ap.add_argument('--lr', type=float, help='PLAN.lr (LoRA learning rate; default: the K=1 plan, 2e-5)')
 ap.add_argument('--block-mode', choices=('chain', 'compressed'), default='chain')
 ap.add_argument('--reader-weights'); ap.add_argument('--reader-lr', type=float, default=1e-5)
 ap.add_argument('--exclude-tasks', help='JSON list of task ids to drop from the plan')
@@ -45,6 +50,12 @@ if args.cut_reward is not None:
     plan['cut_reward'] = args.cut_reward
 if args.guard:
     plan['guard'] = json.loads(args.guard)
+if args.length_norm:
+    plan['length_norm'] = True
+if args.kl_coef:
+    plan['kl_coef'] = args.kl_coef
+if args.lr:
+    plan['lr'] = args.lr
 if args.exclude_tasks:
     drop = set(json.load(open(args.exclude_tasks)))
     tasks = [t for step in plan['steps'] for t in step if t not in drop]
@@ -84,4 +95,5 @@ out.write_text(json.dumps(plan, indent=1) + '\n')
 print(json.dumps(dict(plan=str(out), k=args.k, mtp_weights=plan.get('mtp_weights'), steps=len(plan['steps']),
                  tasks=sum(map(len, plan['steps'])), G=plan['G'], init=plan.get('init'), cut_reward=plan.get('cut_reward'),
                  unsubmitted_credit=plan.get('unsubmitted_credit'), guard=plan.get('guard'),
+                 length_norm=plan.get('length_norm'), kl_coef=plan.get('kl_coef'), lr=plan['lr'],
                  block_mode=plan.get('block_mode', 'chain'), reader_weights=plan.get('reader_weights'))))
