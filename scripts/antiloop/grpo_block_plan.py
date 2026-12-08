@@ -5,7 +5,9 @@ Restart from a checkpoint of another run (12-08): --init RUN:VERSION records grp
 (PLAN.init; its mtp_head.pt becomes PLAN.mtp_weights) and drops the tasks whose groups that run trained on in
 versions <= VERSION; the rest keep their order and are re-chunked into steps of PLAN.tasks_per_step.
 --guard '{"min_submit": 0.6, "max_cut": 0.1, "batches": 2}': grpo_async_train.py stops (no further step) after that
-many consecutive batches with a submit rate below min_submit or a cut rate above max_cut.
+many consecutive batches with a submit rate below min_submit or a cut rate above max_cut; with "rel_submit": 0.15 the
+submit rate must also stay within 0.15 of DPO r1's on the same tasks (then min_submit is only an absolute floor).
+--exclude-tasks FILE (JSON list): these tasks are dropped from the plan (e.g. the held-out check tasks).
 Compressed history (12-08): --block-mode compressed (servers: block_server.py --mode compressed --keep-blocks; the
 trainer also trains the block reader, PLAN.reader_weights / PLAN.reader_lr) and --init-dir DIR (a start checkpoint
 that is not a GRPO version, e.g. comp_distill_swe.py output: lora/, mtp_head.pt, reader.pt; no tasks dropped).
@@ -27,6 +29,7 @@ ap.add_argument('--init', help='RUN:VERSION: start from grpo/RUN/ckpt/vVERSION, 
 ap.add_argument('--guard', help='JSON {min_submit, max_cut, batches} for grpo_async_train.py')
 ap.add_argument('--block-mode', choices=('chain', 'compressed'), default='chain')
 ap.add_argument('--reader-weights'); ap.add_argument('--reader-lr', type=float, default=1e-5)
+ap.add_argument('--exclude-tasks', help='JSON list of task ids to drop from the plan')
 ap.add_argument('--init-dir', help='start checkpoint directory (lora/ [+ mtp_head.pt, reader.pt]); no tasks dropped')
 args = ap.parse_args()
 plan = json.load(open(args.from_plan))
@@ -42,6 +45,13 @@ if args.cut_reward is not None:
     plan['cut_reward'] = args.cut_reward
 if args.guard:
     plan['guard'] = json.loads(args.guard)
+if args.exclude_tasks:
+    drop = set(json.load(open(args.exclude_tasks)))
+    tasks = [t for step in plan['steps'] for t in step if t not in drop]
+    n = plan['tasks_per_step']
+    plan['steps'] = [tasks[i:i + n] for i in range(0, len(tasks), n)]
+    plan['excluded_tasks'] = args.exclude_tasks
+    plan['note'] += f'; without the tasks of {args.exclude_tasks}'
 if args.block_mode == 'compressed':
     plan.update(block_mode='compressed', reader_weights=args.reader_weights, reader_lr=args.reader_lr)
     plan['note'] = plan['note'].replace('(mtp-noverify)', '(compressed, history kept compressed)')

@@ -32,6 +32,10 @@ Guard (PLAN.guard {min_submit, max_cut, batches}, 2026-12-08): before each step,
 of rollouts cut by the output token cap are checked; after `batches` consecutive bad batches the step is not taken,
 async/GUARD_STOP.json is written (the controllers stop taking tasks and then STOP their servers) and this process
 exits. Added after K=2 drifted over ~8 hours into not submitting and then into runaway tool calls.
+PLAN.guard.rel_submit (12-08): the submit rate is also compared with DPO r1 on the same tasks (rollouts/gym-dpo1{,-s2,
+-s3}): bad when below r1's rate - rel_submit. Task batches differ a lot (r1 itself submits 43% to 83% per batch), and
+a fixed min_submit of 0.6 stopped K=2 on two hard batches where it was level with r1; with rel_submit, min_submit is
+only an absolute floor.
 Usage: grpo_async_train.py --plan PLAN.json --init-ckpt <grpo dir>/ckpt/vN --init-version N [--batch-groups 20]
 """
 import argparse, json, math, os, sys, time
@@ -301,12 +305,28 @@ def main():
 
     guard = plan.get('guard') or {}
     bad_run = [0]
+
+    def r1_submit(iids):
+        """DPO r1's submit rate on these tasks (None if it has no rollouts there)"""
+        n = sub = 0
+        for i in iids:
+            for run in ('gym-dpo1', 'gym-dpo1-s2', 'gym-dpo1-s3'):
+                f = ROLL/run/i/'RESULT.json'
+                if f.exists():
+                    n += 1; sub += bool(json.loads(f.read_text()).get('submitted'))
+        return sub / n if n else None
+
+    def is_bad(sub, cut, iids):
+        """(bad, r1 submit rate): the guard's verdict on one batch"""
+        ref = r1_submit(iids) if 'rel_submit' in guard else None
+        low = sub < guard.get('min_submit', 0) or (ref is not None and sub < ref - guard['rel_submit'])
+        return low or cut > guard.get('max_cut', 1), ref
+
     for past in state['steps'][::-1]:              # resume: consecutive bad batches at the end of the history
         st_ = past['stats']
         if not guard or 'cut' not in st_:
             break
-        if st_['submitted'] / max(1, st_['samples']) < guard.get('min_submit', 0) or \
-                st_['cut'] / max(1, st_['samples']) > guard.get('max_cut', 1):
+        if is_bad(st_['submitted'] / max(1, st_['samples']), st_['cut'] / max(1, st_['samples']), past['groups'])[0]:
             bad_run[0] += 1
         else:
             break
@@ -317,9 +337,10 @@ def main():
             return False
         sub = sum(s['submitted'] for s in samples) / len(samples)
         cut = sum(s['cut'] for s in samples) / len(samples)
-        bad = sub < guard.get('min_submit', 0) or cut > guard.get('max_cut', 1)
+        bad, ref = is_bad(sub, cut, [i for i, _ in batch])
         bad_run[0] = bad_run[0] + 1 if bad else 0
-        log(stage='guard', submit_rate=round(sub, 3), cut_rate=round(cut, 3), bad=bad, bad_in_a_row=bad_run[0], **guard)
+        log(stage='guard', submit_rate=round(sub, 3), cut_rate=round(cut, 3), bad=bad, bad_in_a_row=bad_run[0],
+            **({'r1_submit_rate': round(ref, 3)} if ref is not None else {}), **guard)
         if bad_run[0] < guard.get('batches', 2):
             return False
         write_json(ad/'GUARD_STOP.json', dict(version=version, submit_rate=sub, cut_rate=cut, guard=guard, time=time.time(),

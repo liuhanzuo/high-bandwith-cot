@@ -640,11 +640,10 @@ class Engine:
         hidden = []
         for a in range(p, n, chunk):
             b = min(n, a + chunk)
-            pos = torch.tensor(fl.flat[a:b], device=dev)[None]
-            mask = torch.ones((1, b), dtype=torch.long, device=dev)
-            emb = mixed_embeds(embed, self.reader, fl, a, b, dev)
-            hidden.append(self.backbone.model(inputs_embeds=emb, position_ids=pos, attention_mask=mask,
-                                              cache=caches[0], use_cache=True).last_hidden_state)
+            pos = torch.tensor(fl.flat[a:b], device=dev)[None]      # no mask (one row, no padding), as in _prefill:
+            emb = mixed_embeds(embed, self.reader, fl, a, b, dev)   # with a cache, position jumps are not read as
+            hidden.append(self.backbone.model(inputs_embeds=emb, position_ids=pos, cache=caches[0],   # packed sequences
+                                              use_cache=True).last_hidden_state)
         state = torch.cat(hidden, 1) if len(hidden) > 1 else hidden[0]           # s_0 over [p, n)
         slots = [self._choose(self.backbone.lm_head(state[:, -1]))]
         for d in range(1, depths + 1):
@@ -652,9 +651,8 @@ class Engine:
             for a in range(p, n, chunk):
                 b = min(n, a + chunk)
                 pos = torch.tensor(fl.flat[a:b], device=dev)[None]
-                mask = torch.ones((1, b), dtype=torch.long, device=dev)
                 outs.append(self.mtp(state[:, a - p:b - p], mtp_tokens(fl, d, a, b, dev, tail=slots[:d]), pos,
-                                     attention_mask=mask, cache=caches[d]))
+                                     cache=caches[d]))
             state = torch.cat(outs, 1) if len(outs) > 1 else outs[0]
             slots.append(self._choose(_head(self.mtp, state[:, -1])))
         self.stats["fed_tokens"] += n

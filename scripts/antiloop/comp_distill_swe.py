@@ -11,6 +11,9 @@ into one position, kept compressed for the rest of the rollout). For every assis
 KL(teacher next-token distribution || student slot distribution), summed over tokens / tokens. Data: finished K=1
 rollouts of DPO-trained policies on SWE-Gym (never SWE-bench Verified), assistant text tokenised as in the trainers.
 Held-out rollouts report per slot: KL, top-1 agreement with the teacher, accuracy on the sampled token, before/after.
+--holdout FILE (JSON list of task ids): no rollout of these tasks is used (training or evaluation), so the solve rate
+of the distilled model can be checked on tasks it has not seen (tasks/comp_check40.json: 40 tasks outside the GRPO
+pool with three DPO r1 samples each).
 Writes <out>/lora (PEFT), mtp_head.pt (scripts/mtp_train.py format), reader.pt ({kind, k, state}), report.json: a
 start checkpoint for grpo_async_train.py (PLAN.block_mode compressed).
 Usage: comp_distill_swe.py --out DIR [--k 2] [--init-g DIR] [--n-train 1000] [--smoke]
@@ -58,6 +61,7 @@ def main():
     ap.add_argument('--warmup', type=int, default=10)
     ap.add_argument('--accum', type=int, default=8); ap.add_argument('--epochs', type=float, default=1.0)
     ap.add_argument('--max-tokens', type=int, default=49152, help='teacher sequence cap (longer rollouts are cut)')
+    ap.add_argument('--holdout', help='JSON list of task ids whose rollouts are never used')
     ap.add_argument('--out', required=True); ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--smoke', action='store_true', help='8 rollouts x 2 epochs, 8k tokens: check the code path')
     args = ap.parse_args()
@@ -70,8 +74,10 @@ def main():
     eos = tok.convert_tokens_to_ids('<|im_end|>')
     render = lambda m: tok.apply_chat_template(m, tools=A.TOOLS, tokenize=False, add_generation_prompt=True,
                                                enable_thinking=False)
-    evald = rollout_dirs(args.eval_runs); rng.shuffle(evald); evald = evald[:args.n_eval]
-    train = [d for d in rollout_dirs(args.train_runs) if d not in set(evald)]
+    held = set(json.load(open(args.holdout))) if args.holdout else set()
+    evald = [d for d in rollout_dirs(args.eval_runs) if Path(d).name not in held]
+    rng.shuffle(evald); evald = evald[:args.n_eval]
+    train = [d for d in rollout_dirs(args.train_runs) if d not in set(evald) and Path(d).name not in held]
     rng.shuffle(train); train = train[:args.n_train]
     if args.smoke:
         train, evald, args.accum, args.max_tokens, args.epochs = train[:8], evald[:2], 2, 8192, 2.0
@@ -109,7 +115,7 @@ def main():
         return fl, teacher[:args.max_tokens], targets
 
     tr = [e for e in map(encode, train) if e]; ev = [e for e in map(encode, evald) if e]
-    log(stage='data', train=len(tr), eval=len(ev), of=(len(train), len(evald)),
+    log(stage='data', train=len(tr), eval=len(ev), of=(len(train), len(evald)), holdout_tasks=len(held),
         mean_teacher_tokens=round(sum(len(e[1]) for e in tr) / max(1, len(tr))),
         mean_fed=round(sum(len(e[0].flat) for e in tr) / max(1, len(tr))),
         mean_scored=round(sum(len(e[2]) for e in tr) / max(1, len(tr))))
