@@ -32,11 +32,14 @@ def main():
     ap.add_argument("--model", default="/jfs/hf/Qwen/Qwen3.5-2B")
     ap.add_argument("--k", type=int, nargs="+", default=[2, 3])
     ap.add_argument("--branch-max", type=int, nargs="+", default=[48, 100000])
+    ap.add_argument("--dtype", default="float64", choices=("float32", "float64"))
     args = ap.parse_args()
+    dt = getattr(torch, args.dtype)
+    tol = 1e-9 if dt == torch.float64 else 2e-3            # relative state error
     torch.backends.cudnn.allow_tf32 = False
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cuda.enable_cudnn_sdp(False)
-    model = load_causal_lm(args.model, dtype=torch.float32).eval()
+    model = load_causal_lm(args.model, dtype=dt).eval()
     for p in model.parameters():
         p.requires_grad = False
     core = model.model
@@ -45,8 +48,11 @@ def main():
     for k in args.k:
         rng = random.Random(k)
         torch.manual_seed(k)
-        mtp = MTPHead.from_checkpoint(args.model, model, dtype=torch.float32).eval()
+        mtp = MTPHead.from_checkpoint(args.model, model, dtype=dt).eval()
         reader = MixingBlockReader(model.get_input_embeddings(), k, model.config.hidden_size).cuda()
+        for name, child in reader.named_children():
+            if name != "embedding":
+                child.to(dtype=dt)
         with torch.no_grad():
             reader.mix.weight.normal_(0, 0.3 * reader.mix.weight.shape[1] ** -0.5)
             reader.down.weight.normal_(0, 0.3 * reader.down.weight.shape[1] ** -0.5)
@@ -73,15 +79,23 @@ def main():
             for t in range(len(plan)):
                 with torch.no_grad():
                     scorer.run(segs, plan, [t], lambda tt, st, off: single.__setitem__(tt, (st, off)))
-            worst, worst_single = 0.0, 0.0
+            worst, worst_single, per_turn, agree, total = 0.0, 0.0, [], 0, 0
             for t, turn in enumerate(plan):
                 fb = flatten(segs[:turn["seg"]] + [(TOK, turn["tokens"])], k)
                 with torch.no_grad():
                     ref = layout_states(core, reader, mtp, fb, k, "cuda")
                 st, off = got[t]
+                rel_t = 0.0
                 for d in range(k):
-                    worst = max(worst, float((st[d][0] - ref[d][0, off:off + st[d].shape[1]]).abs().max()))
-                    worst_single = max(worst_single, float((st[d][0] - single[t][0][d][0]).abs().max()))
+                    r = ref[d][0, off:off + st[d].shape[1]]
+                    rel = float((st[d][0] - r).abs().max() / r.abs().max())
+                    rel_t = max(rel_t, rel)
+                    worst = max(worst, rel)
+                    worst_single = max(worst_single, float((st[d][0] - single[t][0][d][0]).abs().max() / r.abs().max()))
+                    with torch.no_grad():
+                        la = model.lm_head(st[d][0]).argmax(-1); lb = model.lm_head(r).argmax(-1)
+                    agree += int((la == lb).sum()); total += la.numel()
+                per_turn.append(round(rel_t, 12))
             # gradients for a branch that starts at 0
             g_ok = None
             zero = [t for t, turn in enumerate(plan) if turn["start"] == 0]
@@ -105,9 +119,10 @@ def main():
                 rel = max(float((a - b).abs().max() / (b.abs().max() + 1e-12)) for a, b in zip(g, g_ref))
                 g_ok = rel
             res = dict(k=k, branch_max=bm, turns=len(plan), starts=[p["start"] for p in plan], P=[p["P"] for p in plan],
-                       max_abs_state_diff=worst, max_abs_single_vs_all=worst_single, grad_rel_diff=g_ok)
+                       dtype=args.dtype, max_rel_state_diff=worst, per_turn_rel=per_turn,
+                       max_rel_single_vs_all=worst_single, argmax_agree=f"{agree}/{total}", grad_rel_diff=g_ok)
             print(json.dumps(res), flush=True)
-            ok_all &= worst < 1e-3 and worst_single < 1e-5 and (g_ok is None or g_ok < 1e-3)
+            ok_all &= worst < tol and worst_single < tol and (g_ok is None or g_ok < tol * 10)
     print(json.dumps({"all_ok": bool(ok_all)}), flush=True)
 
 
