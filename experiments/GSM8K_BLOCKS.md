@@ -1119,3 +1119,32 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
     输出在 `/jfs/liuhanzuo/cot-research/mtp-train/comp-swe-k2`（lora、mtp_head.pt、reader.pt、report.json）。
   - 蒸馏后测题 c2d1（同样 40 道留出题 × 3 条）：服务器 hbcot-grpo-c2d1a-g0 07:52 就绪，控制器 07:53 在 sbxb 启动，约 09:30 跑完。底线是未蒸馏的 8% 解出；达到解出 ≥ 40%、提交 ≥ 45%、截断 ≤ 15% 就开压缩 GRPO。
   - 非 RSI 平台卡 8 张：kv27 6、K=2 训练 1、蒸馏后测题 1。
+- 12-08 08:50：**论文主议题定为“压缩”（用户决定）：一个主干位置装 K 个 token，既少做前向，也少占上下文。不验证 MTP 改当对照组。按这个议题开了三组同期 Verified 评测。**
+  - 中心对照（同一个主干 DPO r1+r2、同一个 K=2）：
+    - AR：一次前向写 1 个 token。
+    - 只改“写”（不验证 MTP）：一次前向写 K 个 token，读回去还是 K 个位置，上下文和 AR 一样长，只省前向。
+    - “写 + 读”都改（压缩）：读入端把 K 个 token 合成一个位置，写完的回复一直以压缩形式留在上下文里，前向和上下文位置都省。
+    - 压缩 = 不验证 + 读入端合并，所以“只改写”这一组正好把“读入端合并”这一步的得失单独量出来。
+  - 分两段做：第一段只压模型自己写的回复（现在的实现）；第二段再压工具输出。未蒸馏测题（c2g0）里每条轨迹的位置数 / token 数是 0.82，第一段能省的上下文有限，Verified 上的数由这次评测量出来。
+  - RL 是工具，不是议题。蒸馏后和 AR 还有差距，先做“在学生自己的轨迹上再蒸馏”，再考虑压缩 GRPO；07:50 写的“达标就开压缩 GRPO（r3c2）”作废，先不开。不验证 K=2 的 GRPO（r3k2c）只留作“新训练方式稳不稳”的检验（压缩 GRPO 以后用同一个训练器），看完 v5、v6 两批再问用户要不要收。K=4 不重开。
+  - 三组评测 08:46 提交，100 题、并发 24、不加防循环提示、每次输出上限 8192，和之前 Verified 各组的设置一致：
+
+    | 组 | 名字 | 服务器 |
+    |---|---|---|
+    | AR | swe-ar-dpo-r2b | `--mode ar --lora r1,r2` |
+    | 只改写 | swe-mtp2-dpo-r2 | `--mode mtp-noverify --k 2 --lora r1,r2`（原 MTP 头，没有额外训练） |
+    | 写 + 读 | swe-comp2-dpo-r2 | `--mode compressed --k 2 --keep-blocks --lora r1,r2`，再加蒸馏出的 LoRA、MTP 头、读入器（`/jfs/liuhanzuo/cot-research/mtp-train/comp-swe-k2`，经 `swe/serve/swe-comp2-dpo-r2/STUDENT.json` 加载），`--return-tokens` |
+
+    服务器是三个 1 卡平台作业 hbcot-<名字>（`scripts/antiloop/submit_server_job.sh`），agent 和沙盒在 hbcot-eval（`scripts/swe/eval_remote.sh`）。日志 `/jfs/liuhanzuo/cot-research/swe/logs/eval_<名字>.log`，结果 `/jfs/liuhanzuo/cot-research/swe/results/<名字>/SUMMARY.json`。蒸馏只用了 SWE-Gym 的轨迹（grpo-r3、gym-dpo1-s2、gym-dpo1-s3），没有用 Verified。
+  - 已有的参照：AR + r1+r2 上一次 56/100（12-07）；不验证 K=2 + r1 48/100，同期 AR + r1 45/100。
+  - 这次要看三个数：解出率（逐题配对差）、每次前向写几个 token、压缩组的上下文位置数相对 token 数。
+  - 蒸馏后测题 c2d1 还在跑（08:46，49 条）：解出 30 条（61%），提交 55%，用满 100 次调用 37%，截断 8.2%，平均 71.4 次调用。已经三条都跑完的 14 道题上：
+
+    | | 解出 | 提交 | 用满 | 截断 | 平均调用 |
+    |---|---:|---:|---:|---:|---:|
+    | 蒸馏后（c2d1） | 26/42（62%） | 52% | 38% | 9.5% | 73.3 |
+    | DPO r1（AR） | 29/41（71%） | 90% | 10% | 0% | 52.6 |
+    | 未蒸馏（c2g0） | 5/42（12%） | 12% | 81% | 7.1% | 89.3 |
+
+    蒸馏把解出率从一成拉到六成，但提交率比 r1 低，调用更多。先跑完的多是短题，跑完后补全表。
+  - 非 RSI 平台卡 11 张：kv27 6、K=2 训练 1、c2d1 1、三组评测 3。上限 12。
