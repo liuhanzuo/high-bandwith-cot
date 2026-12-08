@@ -11,6 +11,9 @@ Modes (same server code and sampling for every arm):
                 (no verification, no compression, no training)
   mtp-adaptive  up to K tokens per step from the MTP chain, slot d kept while p(token) >= --tau (neural/adaptive.py)
   compressed    trained K-block checkpoint (LoRA + MTP writer + reader): K tokens per backbone position
+  hybrid        (2026-12-08) the turn being written as in mtp-noverify (K tokens per step, fed back as K positions);
+                finished turns stay compressed in the history as in compressed --keep-blocks (needs --keep-blocks and
+                --reader-weights; --mtp-weights optional, default the pretrained MTP head; Engine(plain_turn=True))
 
 Thinking is off by default (enable_thinking=False), matching how the block checkpoints were trained. Tools are
 rendered with the model's own chat template (native XML tool calls). Sampling defaults follow Qwen's non-thinking
@@ -88,6 +91,15 @@ def build_engine(args):
         reader.load_state_dict(adapters["reader"], strict=False)
         engine = Engine(model, "compressed", k, tok.eos_token_id, mtp=writer.mtp, reader=reader.eval(), **common,
                         **keep_blocks_args(args, tok))
+    elif args.mode == "hybrid":
+        k = args.k
+        mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
+        saved = torch.load(args.reader_weights, map_location="cpu")
+        assert saved.get("k", k) == k, (saved.get("k"), k)
+        reader = build_reader(saved.get("kind", "mixing"), model.get_input_embeddings(), k, hidden).cuda()
+        reader.load_state_dict(saved["state"], strict=False)
+        engine = Engine(model, "chain", k, tok.eos_token_id, mtp=mtp, reader=reader.eval(), plain_turn=True,
+                        **common, **keep_blocks_args(args, tok))
     elif args.mode == "mtp-noverify":
         mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
         engine = Engine(model, "chain", args.k, tok.eos_token_id, mtp=mtp, **common)
@@ -265,7 +277,8 @@ def on_done(row, error):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default="/jfs/hf/Qwen/Qwen3.8-27B")
-    parser.add_argument("--mode", choices=("ar", "mtp-noverify", "mtp-adaptive", "mtp-spec", "compressed"), required=True)
+    parser.add_argument("--mode", choices=("ar", "mtp-noverify", "mtp-adaptive", "mtp-spec", "compressed", "hybrid"),
+                        required=True)
     parser.add_argument("--tau", type=float, default=0.9, help="mtp-adaptive: accept slot d while p(token) >= tau")
     parser.add_argument("--k", type=int, default=2)
     parser.add_argument("--checkpoint")
@@ -291,7 +304,8 @@ def main():
     parser.add_argument("--session-budget-gib", type=float, default=80.0, help="GPU memory for session snapshots")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
-    assert not args.keep_blocks or args.mode == "compressed", "--keep-blocks needs --mode compressed"
+    assert not args.keep_blocks or args.mode in ("compressed", "hybrid"), "--keep-blocks needs --mode compressed/hybrid"
+    assert args.mode != "hybrid" or (args.keep_blocks and args.reader_weights), "hybrid needs --keep-blocks and --reader-weights"
     tok, engine = build_engine(args)
     engine.on_done = on_done
     if args.lora_watch:

@@ -472,14 +472,21 @@ class Engine:
     def __init__(self, backbone, mode, k, eos_id, mtp=None, reader=None, max_new_tokens=8192, temperature=0.7,
                  top_k=20, top_p=0.8, seed=0, max_batch=24, token_budget=1_200_000, prefill_chunk=8192,
                  session_budget_bytes=80 * 2**30, device="cuda", on_done=None, tau=0.9, keep_blocks=False,
-                 encode=None, detok=None, close=None):
+                 encode=None, detok=None, close=None, plain_turn=False):
         """keep_blocks (compressed mode, 2026-12-08): every finished assistant turn stays compressed in its session's
         context (neural/comp_history.py); items then carry "text" (the chat-template text of ``ids``), encode(text)
         -> ids tokenizes a suffix, detok(tokens) -> the reply text, close(reply) -> how the template renders the finished
-        turn after its generation prompt (default: comp_history.closed_text)."""
+        turn after its generation prompt (default: comp_history.closed_text).
+        plain_turn (chain mode + keep_blocks, 2026-12-08, "hybrid"): the turn being written is decoded like chain mode
+        (K tokens per step, fed back as K ordinary positions), and once it stops it joins the history as compressed
+        blocks, exactly as in keep_blocks compressed mode. The session keeps the caches as they were right after this
+        call's prefill (linear-attention states cannot be cut back); the next call feeds the finished turn's blocks
+        through the reader from there."""
         assert mode in ("chain", "compressed", "adaptive", "spec")
-        assert not keep_blocks or (mode == "compressed" and encode is not None and detok is not None)
+        assert not plain_turn or (mode == "chain" and keep_blocks and reader is not None), "plain_turn: chain + keep_blocks"
+        assert not keep_blocks or ((mode == "compressed" or plain_turn) and encode is not None and detok is not None)
         self.keep_blocks, self.encode, self.detok, self.close = keep_blocks, encode, detok, close or closed_text
+        self.plain_turn = plain_turn
         self.histories = {}
         assert k == 1 or mtp is not None, "k > 1 needs the MTP head"
         assert mode != "compressed" or reader is not None
@@ -666,6 +673,12 @@ class Engine:
         if not sid:
             return
         blocks, n_real = turn_blocks(row.tokens, True, self.eos, self.k)
+        if self.plain_turn:          # the session holds the caches of this call's prompt (saved in _admit); the next
+            self.histories[sid] = History(row.item["text"] + self.close(self.detok(row.tokens)),   # call feeds this
+                                          row.hist + [(BLK, blocks, n_real)])                     # turn's blocks
+            if sid in self.sessions:
+                self.sessions[sid].last_used = time.monotonic()
+            return
         fed = int(self.mask[i].sum())
         caches = [extract_row(cache, i, fed) for cache in self.caches]
         self.histories[sid] = History(row.item["text"] + self.close(self.detok(row.tokens)),
@@ -677,7 +690,7 @@ class Engine:
     def _admit(self, items):
         if self.adaptive:
             return self._admit_adaptive(items)
-        parts, new_rows, snaps = [], [], []
+        parts, new_rows, snaps, plain_snaps = [], [], [], []
         for item in items:
             self._ok = None
             if self.keep_blocks:
@@ -697,6 +710,8 @@ class Engine:
             new_rows.append(Row(item=item, plen=flat, last=flat - 1, started=time.monotonic(), hist=hist))
             if not self.keep_blocks:
                 snaps.append((item.get("sid"), item["ids"], caches, bounds))
+            elif self.plain_turn and item.get("sid"):
+                plain_snaps.append((item["sid"], caches, fed))
         if not parts:
             return
         old = [(self.caches, self.mask.shape[1], self.block)] if self.rows else []
@@ -717,6 +732,8 @@ class Engine:
         self.rows += new_rows
         for sid, ids, caches, bounds in snaps:            # after stacking: the batch holds its own copies
             self._snapshot(sid, ids, caches, bounds)
+        for sid, caches, fed in plain_snaps:              # plain_turn: the prompt's caches, for the next call
+            self.sessions[sid] = Session(None, caches, None, _cache_bytes(caches), time.monotonic(), fed=fed)
         self._evict(keep={r.item.get("sid") for r in self.rows})
         self.stats["max_rows"] = max(self.stats["max_rows"], len(self.rows))
 
