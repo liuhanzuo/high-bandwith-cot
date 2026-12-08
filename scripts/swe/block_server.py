@@ -15,6 +15,7 @@ Modes (same server code and sampling for every arm):
                 finished turns stay compressed in the history as in compressed --keep-blocks (needs --keep-blocks and
                 --reader-weights; --mtp-weights optional, default the pretrained MTP head; Engine(plain_turn=True));
                 --write-k 1: the turn written autoregressively, history still in --k blocks (diagnostic)
+                --plain-recent N: the last N finished turns read as ordinary tokens, older ones as blocks
 
 Thinking is off by default (enable_thinking=False), matching how the block checkpoints were trained. Tools are
 rendered with the model's own chat template (native XML tool calls). Sampling defaults follow Qwen's non-thinking
@@ -100,7 +101,8 @@ def build_engine(args):
         reader = build_reader(saved.get("kind", "mixing"), model.get_input_embeddings(), k, hidden).cuda()
         reader.load_state_dict(saved["state"], strict=False)
         engine = Engine(model, "chain", args.write_k or k, tok.eos_token_id, mtp=mtp, reader=reader.eval(),
-                        plain_turn=True, block_k=k, **common, **keep_blocks_args(args, tok))
+                        plain_turn=True, block_k=k, plain_recent=args.plain_recent, **common,
+                        **keep_blocks_args(args, tok))
     elif args.mode == "mtp-noverify":
         mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
         engine = Engine(model, "chain", args.k, tok.eos_token_id, mtp=mtp, **common)
@@ -283,6 +285,8 @@ def main():
     parser.add_argument("--tau", type=float, default=0.9, help="mtp-adaptive: accept slot d while p(token) >= tau")
     parser.add_argument("--k", type=int, default=2)
     parser.add_argument("--write-k", type=int, help="hybrid: tokens written per step (default --k)")
+    parser.add_argument("--plain-recent", type=int, default=0,
+                        help="hybrid: the last N finished turns of the history read as ordinary tokens")
     parser.add_argument("--checkpoint")
     parser.add_argument("--keep-blocks", action="store_true", help="compressed: finished turns stay compressed")
     parser.add_argument("--reader-weights", help="compressed without --checkpoint: block reader {kind, k, state}")

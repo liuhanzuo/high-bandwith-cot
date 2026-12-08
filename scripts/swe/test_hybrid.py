@@ -1,5 +1,5 @@
 """Tests for the hybrid serving mode (Engine(mode="chain", keep_blocks=True, plain_turn=True)) on a small model of the
-family (default Qwen3.5-2B), greedy decoding, 2026-12-08.
+family (default Qwen3.5-2B), greedy decoding, 2026-12-08 (plain_recent cases WRITE:BLOCK:N added the same day).
 
 Hybrid: the turn being written is decoded like chain mode (K tokens per step, fed back as K ordinary positions); every
 finished turn joins the history as compressed blocks (neural/comp_history.py). Multi-turn tool conversations:
@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import torch
 from transformers import AutoTokenizer
 
-from neural.comp_history import TOK, flatten, layout_states, rollout_segments
+from neural.comp_history import TOK, flatten, layout_states, recent_layout, rollout_segments
 from neural.model_loading import load_causal_lm
 from neural.mtp import MTPHead, _head
 from neural.serving import Engine
@@ -34,7 +34,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="/jfs/hf/Qwen/Qwen3.5-2B")
     ap.add_argument("--cases", nargs="+", default=["2:2", "3:3", "1:2"],
-                    help="WRITE:BLOCK = tokens written per step : history block width")
+                    help="WRITE:BLOCK[:N] = tokens written per step : history block width [: last N turns read as "
+                         "ordinary tokens (plain_recent)]")
     ap.add_argument("--turns", type=int, default=4)
     ap.add_argument("--max-new", type=int, default=64)
     ap.add_argument("--fp32", action="store_true")
@@ -56,7 +57,8 @@ def main():
              "Count the lines of setup.py.", "Print the python version."]
     ok_all = True
     for case in args.cases:
-        k, bk = map(int, case.split(":"))                   # k = tokens written per step, bk = history block width
+        k, bk, *rest = map(int, case.split(":"))            # k = tokens written per step, bk = history block width
+        nr = rest[0] if rest else 0                         # plain_recent
         torch.manual_seed(0)
         mtp = MTPHead.from_checkpoint(args.model, model, dtype=dtype).eval()
         reader = MixingBlockReader(model.get_input_embeddings(), bk, model.config.hidden_size).cuda()
@@ -69,7 +71,7 @@ def main():
 
         def hybrid():
             return Engine(model, "chain", k, eos, mtp=mtp, reader=reader, keep_blocks=True, plain_turn=True,
-                          block_k=bk, encode=encode, detok=detok, **common)
+                          block_k=bk, plain_recent=nr, encode=encode, detok=detok, **common)
 
         def converse(run, sid, i, drop_cache=False):
             msgs = [{"role": "system", "content": "You solve tasks with the bash tool. Keep replies short."},
@@ -125,6 +127,8 @@ def main():
                     # rollout_segments accepts a cut turn; its blocks are dropped)
                     hist = rollout_segments(tok, msgs[:3 + 2 * t], turns[:t] + [(toks, True)], bk, eos, render)
                     prefix = hist[:-1]                               # ... + (TOK, this call's template text)
+                    if nr:
+                        prefix = recent_layout(prefix, nr)[0]
                     seq_t = list(toks) + ([eos] if stopped else [])
                     fl = flatten(prefix + [(TOK, seq_t)], bk)
                     P = len(flatten(prefix, bk).flat)                # fed index of the turn's first token
@@ -142,7 +146,7 @@ def main():
                             if not hit:
                                 top = logits.float().topk(2).values
                                 worst.append(round(float(top[0] - top[1]), 4))
-        res = dict(write_k=k, block_k=bk, turns=[len(t) for _, t, _ in seq], stopped=[sum(f for _, f in t) for _, t, _ in seq],
+        res = dict(write_k=k, block_k=bk, plain_recent=nr, turns=[len(t) for _, t, _ in seq], stopped=[sum(f for _, f in t) for _, t, _ in seq],
                    kinds=[kd for _, _, kd in seq], kinds_rebuilt=[kd for _, _, kd in rebuilt],
                    first_turn_vs_chain=f"{first_same}/{len(seq)}",
                    hit_vs_rebuilt=f"{same(seq, rebuilt)}/{len(seq)}", batched_vs_single=f"{same(seq, batched)}/{len(seq)}",

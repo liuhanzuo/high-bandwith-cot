@@ -72,6 +72,16 @@ def flatten(segments, k):
     return Flat(F, flat, kind, value, blocks, queries)
 
 
+def recent_layout(segments, n):
+    """``segments`` with its last ``n`` turns (BLK) read as ordinary tokens (their n_real tokens, no fillers), older
+    turns as blocks (hybrid serving with plain_recent=n), and the index of the turn where the layout of the next call
+    (one more turn) first differs from this one: the oldest turn read as tokens here (None without turns)."""
+    blk = [i for i, s in enumerate(segments) if s[0] == BLK]
+    plain = set(blk[-n:]) if n else set()
+    out = [(TOK, [t for b in s[1] for t in b][:s[2]]) if i in plain else s for i, s in enumerate(segments)]
+    return out, (blk[max(0, len(blk) - n)] if blk else None)
+
+
 def mixed_embeds(embed, reader, fl: Flat, a, b, device):
     """backbone input embeddings [1, b-a, H] of fed positions [a, b) (differentiable in the reader and the embedding)"""
     kind = fl.kind[a:b]

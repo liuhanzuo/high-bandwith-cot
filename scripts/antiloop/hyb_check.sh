@@ -9,7 +9,8 @@
 # Then, on a sandbox dev box (prints the command):
 #   setsid nohup bash scripts/antiloop/grpo_async_driver.sh <PLAN> p0 <servers> 0 0 1 --max-ahead 100000
 # WRITEK=1: the turn written autoregressively (block_server --write-k 1), history still compressed (diagnostic).
-# Usage: [MAXNEW=4096] [G=3] [NSERV=1] [MTP=pretrained|trained] [WRITEK=1] hyb_check.sh RUN CKPT_DIR TASKS.json
+# PLAINRECENT=N: the last N finished turns read as ordinary tokens, older ones compressed (block_server --plain-recent).
+# Usage: [MAXNEW=4096] [G=3] [NSERV=1] [MTP=pretrained|trained] [WRITEK=1] [PLAINRECENT=N] hyb_check.sh RUN CKPT_DIR TASKS.json
 set -uo pipefail
 RUN=$1; CK=$2; TASKS=$3; MTPSRC=${MTP:-pretrained}
 A=/jfs/liuhanzuo/cot-research/antiloop; GD=$A/grpo/$RUN
@@ -18,10 +19,11 @@ for f in lora/adapter_model.safetensors reader.pt report.json; do [ -e $CK/$f ] 
 [ "$MTPSRC" = pretrained ] || [ -e $CK/mtp_head.pt ] || { echo "$CK/mtp_head.pt missing"; exit 1; }
 [ -e $GD/PLAN.json ] && { echo "$GD/PLAN.json exists"; exit 1; }
 mkdir -p $GD/async
-python3 - "$RUN" "$CK" "$TASKS" "${G:-3}" "$MTPSRC" "${WRITEK:-}" <<'PY'
+python3 - "$RUN" "$CK" "$TASKS" "${G:-3}" "$MTPSRC" "${WRITEK:-}" "${PLAINRECENT:-0}" <<'PY'
 import json, sys, time
 run, ck, tasks, G, mtpsrc = sys.argv[1], sys.argv[2], json.load(open(sys.argv[3])), int(sys.argv[4]), sys.argv[5]
 writek = int(sys.argv[6]) if sys.argv[6] else None
+plain_recent = int(sys.argv[7])
 A = '/jfs/liuhanzuo/cot-research/antiloop'
 plan = json.load(open(f'{A}/grpo/r3/PLAN.json'))
 k = json.load(open(f'{ck}/report.json'))['args']['k']
@@ -30,8 +32,8 @@ plan.update(run=run, created=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
             rollout_dir=f'grpo-{run}', servers=[], k=k, block_mode='hybrid', mtp_weights=mtp,
             reader_weights=f'{ck}/reader.pt', G=G, steps=[tasks], unsubmitted_credit=0.0, cut_reward=-0.5,
             init=dict(run=None, version=0, ckpt=ck, dropped_tasks=0),
-            write_k=writek,
-            note=f'hybrid-mode solve-rate check (no trainer, MTP head {mtpsrc}, write_k {writek or k}) of {ck} on {sys.argv[3]}')
+            write_k=writek, plain_recent=plain_recent,
+            note=f'hybrid-mode solve-rate check (no trainer, MTP head {mtpsrc}, write_k {writek or k}, plain_recent {plain_recent}) of {ck} on {sys.argv[3]}')
 plan.pop('guard', None)
 json.dump(plan, open(f'{A}/grpo/{run}/PLAN.json', 'w'), indent=1)
 latest = dict(version=0, lora=f'{ck}/lora', reader=f'{ck}/reader.pt', time=time.time())
@@ -44,6 +46,7 @@ read K BASE < <(python3 -c "import json,sys;p=json.load(open(sys.argv[1]));print
 M="--k $K --reader-weights $CK/reader.pt --keep-blocks --max-new-tokens ${MAXNEW:-4096}"
 [ "$MTPSRC" = trained ] && M="$M --mtp-weights $CK/mtp_head.pt"
 [ -n "${WRITEK:-}" ] && M="$M --write-k $WRITEK"
+[ "${PLAINRECENT:-0}" -gt 0 ] && M="$M --plain-recent $PLAINRECENT"
 SERVERS=""
 for i in $(seq 0 $(( ${NSERV:-1} - 1 ))); do
   MODE=hybrid bash /home/high-bandwith-cot/scripts/antiloop/submit_server_job.sh grpo-${RUN}a-g$i $M --lora $BASE \

@@ -43,7 +43,7 @@ import torch
 from transformers import DynamicCache
 from transformers.cache_utils import LinearAttentionCacheLayerMixin
 
-from .comp_history import BLK, TOK, closed_text, flatten, mixed_embeds, mtp_tokens, turn_blocks
+from .comp_history import BLK, TOK, closed_text, flatten, mixed_embeds, mtp_tokens, recent_layout, turn_blocks
 from .mtp import _choose, _head
 
 _FLAGS = ("is_conv_states_initialized", "is_recurrent_states_initialized", "has_previous_state", "conv_kernel_size")
@@ -472,7 +472,7 @@ class Engine:
     def __init__(self, backbone, mode, k, eos_id, mtp=None, reader=None, max_new_tokens=8192, temperature=0.7,
                  top_k=20, top_p=0.8, seed=0, max_batch=24, token_budget=1_200_000, prefill_chunk=8192,
                  session_budget_bytes=80 * 2**30, device="cuda", on_done=None, tau=0.9, keep_blocks=False,
-                 encode=None, detok=None, close=None, plain_turn=False, block_k=None):
+                 encode=None, detok=None, close=None, plain_turn=False, block_k=None, plain_recent=0):
         """keep_blocks (compressed mode, 2026-12-08): every finished assistant turn stays compressed in its session's
         context (neural/comp_history.py); items then carry "text" (the chat-template text of ``ids``), encode(text)
         -> ids tokenizes a suffix, detok(tokens) -> the reply text, close(reply) -> how the template renders the finished
@@ -483,13 +483,19 @@ class Engine:
         call's prefill (linear-attention states cannot be cut back); the next call feeds the finished turn's blocks
         through the reader from there.
         block_k (plain_turn only): width of the history blocks when it differs from k, the tokens written per step
-        (e.g. k=1, block_k=2: the turn written autoregressively, history read as 2-token blocks)."""
+        (e.g. k=1, block_k=2: the turn written autoregressively, history read as 2-token blocks).
+        plain_recent (plain_turn only, 2026-12-08): the last ``plain_recent`` finished turns of the history are read as
+        ordinary tokens, older ones as blocks (recent_layout). The histories still record every turn as blocks. The
+        session then keeps the caches at the start of the turn that the next call reads as blocks (or, while the
+        history has fewer turns, at the end of the prompt, as with plain_recent=0)."""
         assert mode in ("chain", "compressed", "adaptive", "spec")
         assert not plain_turn or (mode == "chain" and keep_blocks and reader is not None), "plain_turn: chain + keep_blocks"
         assert not keep_blocks or ((mode == "compressed" or plain_turn) and encode is not None and detok is not None)
         self.keep_blocks, self.encode, self.detok, self.close = keep_blocks, encode, detok, close or closed_text
         self.plain_turn = plain_turn
         self.block_k = block_k or k
+        self.plain_recent = plain_recent
+        assert plain_recent == 0 or plain_turn, "plain_recent needs plain_turn"
         assert self.block_k == k or plain_turn, "block_k != k needs plain_turn"
         self.histories = {}
         assert k == 1 or mtp is not None, "k > 1 needs the MTP head"
@@ -641,13 +647,20 @@ class Engine:
             self.stats["prefix_hits"] += 1
         elif hist is not None:
             self.stats["prefix_misses"] += 1
-        fl = flatten(segments, self.block_k)
+        layout, snap_seg = recent_layout(segments, self.plain_recent) if self.plain_recent else (segments, None)
+        fl = flatten(layout, self.block_k)
         n, p = len(fl.flat), (sess.fed if sess is not None else 0)
         caches = sess.caches if sess is not None else self._new_caches()
         if not (p < n and fl.kind[-1] == 0 and all(c == 0 for c in fl.kind[n - depths - 1:])):
             raise ValueError("keep_blocks: the prompt must end with at least k template tokens")
         self.stats["prefill_tokens"] += n - p
         embed = self.backbone.get_input_embeddings()
+        snap = None
+        if snap_seg is not None:     # plain_recent: the next call reads layout[snap_seg] as blocks; keep the caches
+            q = len(flatten(layout[:snap_seg], self.block_k).flat)                     # at its start
+            assert p <= q < n, (p, q, n)
+            self._feed_mixed(fl, p, q, caches)
+            snap, p = ([extract_row(c, 0, q) for c in caches], q), q
         hidden = []
         for a in range(p, n, chunk):
             b = min(n, a + chunk)
@@ -668,7 +681,18 @@ class Engine:
             slots.append(self._choose(_head(self.mtp, state[:, -1])))
         self.stats["fed_tokens"] += n
         self.stats["flat_tokens"] += len(fl.tokens)
-        return caches, torch.stack(slots, 1), dict(fed=n, flat=len(fl.tokens), segments=segments, kind=kind)
+        return caches, torch.stack(slots, 1), dict(fed=n, flat=len(fl.tokens), segments=segments, kind=kind, snap=snap)
+
+    def _feed_mixed(self, fl, a0, b0, caches):
+        """backbone + MTP chain over fed positions [a0, b0) of ``fl`` (all MTP inputs inside fl), into ``caches``"""
+        dev, embed = self.device, self.backbone.get_input_embeddings()
+        for a in range(a0, b0, self.chunk):
+            b = min(b0, a + self.chunk)
+            pos = torch.tensor(fl.flat[a:b], device=dev)[None]
+            s = self.backbone.model(inputs_embeds=mixed_embeds(embed, self.reader, fl, a, b, dev), position_ids=pos,
+                                    cache=caches[0], use_cache=True).last_hidden_state
+            for d in range(1, self.depths + 1):
+                s = self.mtp(s, mtp_tokens(fl, d, a, b, dev), pos, cache=caches[d])
 
     def _close_turn(self, i, row):
         """keep_blocks: row i stopped -- its session continues from its compressed context (the last block is fed at
@@ -715,7 +739,7 @@ class Engine:
             if not self.keep_blocks:
                 snaps.append((item.get("sid"), item["ids"], caches, bounds))
             elif self.plain_turn and item.get("sid"):
-                plain_snaps.append((item["sid"], caches, fed))
+                plain_snaps.append((item["sid"], *(info["snap"] or (caches, fed))))
         if not parts:
             return
         old = [(self.caches, self.mask.shape[1], self.block)] if self.rows else []
