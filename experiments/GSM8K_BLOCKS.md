@@ -1219,7 +1219,7 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
   - 我的建议（等用户定，没开）：差距大，先在压缩模型自己的轨迹上再蒸馏（在线蒸馏）。现在的蒸馏只在老师（AR）写的轨迹上学，学生自己写错一个词之后的情形从没见过；评测里错误从第一次调用就有，说明是“写”得不准，不是对话变长才坏。做法：用 comp-swe-k2 在 SWE-Gym 训练题上采一批（不碰 comp_check40 和 Verified），老师在学生写的词上逐词打分，`comp_distill_swe.py --train-runs` 加上这批轨迹继续蒸馏，再用 comp_check40 测题，过了再跑 Verified 压缩组。
 - 12-08 10:50：**用户定了“先做在线蒸馏”。第一轮已开始：压缩模型（comp-swe-k2）在 SWE-Gym 训练题上自己做题，采 400 条轨迹；采完由 AR 老师在学生写的每个词上打分，接着蒸馏。蒸馏代码的改动冒烟通过。**
   - 为什么：第一次蒸馏只在老师（AR）写的轨迹上学，学生自己写错之后的上下文它从没见过。在线蒸馏让老师在学生实际走到的地方纠正它。
-  - 采样（run c2on1，没有训练端）：题目是 GRPO 题池 240 道去掉留出的 comp_check40，共 200 道，每道 2 条，不含 Verified。四台服务器 hbcot-grpo-c2on1a-g0..g3（各 1 卡，`--mode compressed --keep-blocks --return-tokens`，每次输出上限 4096，和测题时一样），控制器两个：sbxb 带 g0、g1（单数号题），hbcot-eval 带 g2、g3（双数号题）。10:44 开始，按测题时每台每小时约 60 条估，约 2 小时采完。轨迹在 `rollouts/grpo-c2on1-async/g<j>/<iid>/`。
+  - 采样（run c2on1，没有训练端）：题目是 GRPO 题池 240 道去掉留出的 comp_check40，共 200 道，每道 2 条，不含 Verified。四台服务器 hbcot-grpo-c2on1a-g0..g3（各 1 卡，`--mode compressed --keep-blocks --return-tokens`，每次输出上限 4096，和测题时一样），控制器两个：sbxb 带 g0、g1，hbcot-eval 带 g2、g3，两边各分一半题。10:44 开始，按测题时每台每小时约 60 条估，约 2 小时采完。轨迹在 `rollouts/grpo-c2on1-async/g<j>/<iid>/`。
   - 蒸馏代码（`scripts/antiloop/comp_distill_swe.py`）的改动：
     - 学生自己的轨迹直接用服务器记下的词（`--return-tokens`），按服务器当时的样子重建压缩上下文；一次输出写满被截断的那一轮也保留（老师也给学生失控的那段打分）。老师轨迹的处理不变（截断的整条不要）。
     - `--init-dir`：从上一次蒸馏的输出（lora、mtp_head.pt、reader.pt）接着训。
