@@ -12,7 +12,11 @@ Per rollout, --turns-per-rollout turns are scored (random for training, fixed pe
 turn is fed as at most --max-turn-tokens tokens, after re-reading up to --branch-max fed positions before it (from the
 start of the previous turn's blocks at most), with gradients. No gradient checkpointing (a checkpointed layer would
 append to the cache again on the backward replay).
-Usage: hyb_distill_swe.py --out DIR --init-dir DIR [--k 2] [--turns-per-rollout 8] [--branch-max 1024] [--smoke]
+--block-lora (12-08 21:40): the LoRA only at block positions (neural/masked_lora.py): tool output, template text and
+the turn being written are computed by the base weights; --branch-turns N lets the branch reach the blocks of the last N
+turns (the LoRA then gets gradients from more blocks).
+Usage: hyb_distill_swe.py --out DIR --init-dir DIR [--k 2] [--turns-per-rollout 8] [--branch-max 1024] [--branch-turns 1]
+       [--block-lora] [--smoke]
 """
 import argparse, glob, json, math, random, sys, time
 from pathlib import Path
@@ -28,6 +32,7 @@ from transformers import AutoTokenizer
 import run_swe_agent as A
 from neural.comp_history import BLK, rollout_segments
 from hyb_distill import HybridScorer, turn_plan
+from neural.masked_lora import patch_peft
 
 torch.backends.cuda.enable_cudnn_sdp(False)      # see neural/serving.py: cuDNN SDPA is wrong for queries continuing a cache
 from neural.model_loading import load_causal_lm
@@ -68,6 +73,10 @@ def main():
     ap.add_argument('--smoke', action='store_true', help='8 rollouts x 2 epochs, 8k tokens: check the code path')
     ap.add_argument('--turns-per-rollout', type=int, default=8)
     ap.add_argument('--branch-max', type=int, default=1024, help='fed positions re-read with gradients before a turn')
+    ap.add_argument('--branch-turns', type=int, default=1,
+                    help='the branch re-reads back to the first block of the turn this many turns before at most')
+    ap.add_argument('--block-lora', action='store_true',
+                    help='the LoRA only at block positions (neural/masked_lora.py), base weights everywhere else')
     ap.add_argument('--max-turn-tokens', type=int, default=1536)
     ap.add_argument('--data-only', action='store_true', help='encode the data, log its statistics and stop (CPU)')
     args = ap.parse_args()
@@ -114,7 +123,7 @@ def main():
                 teacher += [t for b in seg[1] for t in b][:seg[2]]
             else:
                 teacher += seg[1]
-        _, plan = turn_plan(segs, K, args.branch_max)
+        _, plan = turn_plan(segs, K, args.branch_max, args.branch_turns)
         for turn in plan:
             turn['tokens'] = turn['tokens'][:args.max_turn_tokens]
         ok = [t for t, st in enumerate(starts) if st + len(plan[t]['tokens']) <= args.max_tokens]
@@ -148,6 +157,8 @@ def main():
         p.requires_grad_(False)
     init = args.init_dir or args.init_g
     model = PeftModel.from_pretrained(model, f'{init}/lora', is_trainable=True)
+    if args.block_lora:
+        n_patched = patch_peft(model)
     base = model.get_base_model()
     core, lm = base.model, base.lm_head
     if args.init_dir:                                     # an earlier output of this script
@@ -178,14 +189,14 @@ def main():
         p.requires_grad_(True)
     params = lora_params + mtp_params + reader_params
     log(stage='model', lora=sum(p.numel() for p in lora_params), mtp=sum(p.numel() for p in mtp_params),
-        reader=sum(p.numel() for p in reader_params))
+        reader=sum(p.numel() for p in reader_params), block_lora_layers=n_patched if args.block_lora else None)
 
     def kl_chunk(student_h, teacher_h, tgt):
         s = F.log_softmax(lm(student_h.to(lm.weight.dtype)).float(), -1)
         t = F.log_softmax(lm(teacher_h.to(lm.weight.dtype)).float(), -1)
         return (t.exp() * (t - s)).sum(), (s.argmax(-1) == t.argmax(-1)).sum(), (s.argmax(-1) == tgt).sum()
 
-    scorer = HybridScorer(core, reader, mtp, K, device)
+    scorer = HybridScorer(core, reader, mtp, K, device, block_lora=args.block_lora)
 
     def losses(e, grad, turns=None, scale=1.0):
         """per slot (KL sum, top-1 agreement with the teacher, hits on the rollout token, count) over the scored turns;

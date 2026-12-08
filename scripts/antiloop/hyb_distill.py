@@ -50,16 +50,19 @@ def read_only_view(cache):
     return out
 
 
-def turn_plan(segments, k, branch_max):
+def turn_plan(segments, k, branch_max, branch_turns=1):
     """per assistant turn: dict(seg = index of its BLK segment, P = fed index of its first block in the compressed
-    layout, start = first fed index the branch re-reads, tokens = the turn's tokens incl. the stop token)"""
+    layout, start = first fed index the branch re-reads, tokens = the turn's tokens incl. the stop token).
+    The branch re-reads at most branch_max fed positions, back to the first block of the turn branch_turns before
+    at most (fed index 0 for the first turns)."""
     fl = flatten(segments, k)
-    plan, prev = [], 0
+    plan, firsts = [], []
     blk = [i for i, s in enumerate(segments) if s[0] == BLK]
-    for i, (first, n_blocks, n_real) in zip(blk, fl.queries):
-        tokens = [t for b in segments[i][1] for t in b][:n_real]
-        plan.append(dict(seg=i, P=first, start=max(prev, first - branch_max), tokens=tokens))
-        prev = first
+    for t, (i, (first, n_blocks, n_real)) in enumerate(zip(blk, fl.queries)):
+        tokens = [x for b in segments[i][1] for x in b][:n_real]
+        floor = firsts[t - branch_turns] if t >= branch_turns else 0
+        plan.append(dict(seg=i, P=first, start=max(floor, first - branch_max), tokens=tokens))
+        firsts.append(first)
     return fl, plan
 
 

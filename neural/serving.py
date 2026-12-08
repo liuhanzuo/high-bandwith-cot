@@ -44,6 +44,7 @@ from transformers import DynamicCache
 from transformers.cache_utils import LinearAttentionCacheLayerMixin
 
 from .comp_history import BLK, TOK, closed_text, flatten, mixed_embeds, mtp_tokens, recent_layout, turn_blocks
+from .masked_lora import lora_mask
 from .mtp import _choose, _head
 
 _FLAGS = ("is_conv_states_initialized", "is_recurrent_states_initialized", "has_previous_state", "conv_kernel_size")
@@ -472,7 +473,8 @@ class Engine:
     def __init__(self, backbone, mode, k, eos_id, mtp=None, reader=None, max_new_tokens=8192, temperature=0.7,
                  top_k=20, top_p=0.8, seed=0, max_batch=24, token_budget=1_200_000, prefill_chunk=8192,
                  session_budget_bytes=80 * 2**30, device="cuda", on_done=None, tau=0.9, keep_blocks=False,
-                 encode=None, detok=None, close=None, plain_turn=False, block_k=None, plain_recent=0):
+                 encode=None, detok=None, close=None, plain_turn=False, block_k=None, plain_recent=0,
+                 block_lora=False):
         """keep_blocks (compressed mode, 2026-12-08): every finished assistant turn stays compressed in its session's
         context (neural/comp_history.py); items then carry "text" (the chat-template text of ``ids``), encode(text)
         -> ids tokenizes a suffix, detok(tokens) -> the reply text, close(reply) -> how the template renders the finished
@@ -487,7 +489,10 @@ class Engine:
         plain_recent (plain_turn only, 2026-12-08): the last ``plain_recent`` finished turns of the history are read as
         ordinary tokens, older ones as blocks (recent_layout). The histories still record every turn as blocks. The
         session then keeps the caches at the start of the turn that the next call reads as blocks (or, while the
-        history has fewer turns, at the end of the prompt, as with plain_recent=0)."""
+        history has fewer turns, at the end of the prompt, as with plain_recent=0).
+        block_lora (keep_blocks only, 2026-12-08): the backbone calls that feed history blocks set
+        neural/masked_lora.lora_mask to the block positions, so a HookLoRA adapter applies there only; every other
+        call (decoding, template text) runs without a mask = the base weights."""
         assert mode in ("chain", "compressed", "adaptive", "spec")
         assert not plain_turn or (mode == "chain" and keep_blocks and reader is not None), "plain_turn: chain + keep_blocks"
         assert not keep_blocks or ((mode == "compressed" or plain_turn) and encode is not None and detok is not None)
@@ -495,6 +500,8 @@ class Engine:
         self.plain_turn = plain_turn
         self.block_k = block_k or k
         self.plain_recent = plain_recent
+        self.block_lora = block_lora
+        assert not block_lora or keep_blocks, "block_lora needs keep_blocks"
         assert plain_recent == 0 or plain_turn, "plain_recent needs plain_turn"
         assert self.block_k == k or plain_turn, "block_k != k needs plain_turn"
         self.histories = {}
@@ -666,8 +673,9 @@ class Engine:
             b = min(n, a + chunk)
             pos = torch.tensor(fl.flat[a:b], device=dev)[None]      # no mask (one row, no padding), as in _prefill:
             emb = mixed_embeds(embed, self.reader, fl, a, b, dev)   # with a cache, position jumps are not read as
-            hidden.append(self.backbone.model(inputs_embeds=emb, position_ids=pos, cache=caches[0],   # packed sequences
-                                              use_cache=True).last_hidden_state)
+            with lora_mask(torch.tensor(fl.kind[a:b], device=dev)[None] if self.block_lora else None):  # packed seqs
+                hidden.append(self.backbone.model(inputs_embeds=emb, position_ids=pos, cache=caches[0],
+                                                  use_cache=True).last_hidden_state)
         state = torch.cat(hidden, 1) if len(hidden) > 1 else hidden[0]           # s_0 over [p, n)
         slots = [self._choose(self.backbone.lm_head(state[:, -1]))]
         for d in range(1, depths + 1):
@@ -689,8 +697,9 @@ class Engine:
         for a in range(a0, b0, self.chunk):
             b = min(b0, a + self.chunk)
             pos = torch.tensor(fl.flat[a:b], device=dev)[None]
-            s = self.backbone.model(inputs_embeds=mixed_embeds(embed, self.reader, fl, a, b, dev), position_ids=pos,
-                                    cache=caches[0], use_cache=True).last_hidden_state
+            with lora_mask(torch.tensor(fl.kind[a:b], device=dev)[None] if self.block_lora else None):
+                s = self.backbone.model(inputs_embeds=mixed_embeds(embed, self.reader, fl, a, b, dev),
+                                        position_ids=pos, cache=caches[0], use_cache=True).last_hidden_state
             for d in range(1, self.depths + 1):
                 s = self.mtp(s, mtp_tokens(fl, d, a, b, dev), pos, cache=caches[d])
 

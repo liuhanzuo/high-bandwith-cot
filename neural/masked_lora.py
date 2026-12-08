@@ -59,3 +59,40 @@ def patch_peft(model):
             module.forward = types.MethodType(_masked_forward, module)
             n += 1
     return n
+
+
+class HookLoRA:
+    """Serving (block_server.py --block-lora): an extra LoRA kept apart from the merged weights and added by forward
+    hooks only where lora_mask is set (1 = apply). Unlike patch_peft, no mask (None) means NO LoRA, so every engine
+    path that does not set a mask (decoding steps, ordinary prefill) runs the base weights."""
+
+    def __init__(self, model):
+        self.model, self.ab, self.handles = model, {}, {}
+
+    def _hook(self, name):
+        def hook(module, inputs, out):
+            mask = _MASK[0]
+            if mask is None:
+                return out
+            x = inputs[0]
+            assert tuple(mask.shape) == tuple(x.shape[:-1]), (tuple(mask.shape), tuple(x.shape))
+            sel = mask.bool()
+            if not bool(sel.any()):
+                return out
+            a, b = self.ab[name]                                   # fp32, scale folded into b
+            out = out.clone()
+            out[sel] += ((x[sel].float() @ a.T) @ b.T).to(out.dtype)
+            return out
+        return hook
+
+    @torch.no_grad()
+    def set(self, weights):
+        """weights: {module name: (A [r, in], B [out, r] * scale)}; modules not named lose their hook"""
+        for name in set(self.handles) - set(weights):
+            self.handles.pop(name).remove()
+            self.ab.pop(name)
+        for name, (a, b) in weights.items():
+            self.ab[name] = (a, b)
+            if name not in self.handles:
+                self.handles[name] = self.model.get_submodule(name).register_forward_hook(self._hook(name))
+        return len(weights)

@@ -23,6 +23,7 @@ import torch
 from transformers import AutoTokenizer
 
 from neural.comp_history import TOK, flatten, layout_states, recent_layout, rollout_segments
+from neural.masked_lora import HookLoRA, lora_mask
 from neural.model_loading import load_causal_lm
 from neural.mtp import MTPHead, _head
 from neural.serving import Engine
@@ -39,6 +40,8 @@ def main():
     ap.add_argument("--turns", type=int, default=4)
     ap.add_argument("--max-new", type=int, default=64)
     ap.add_argument("--fp32", action="store_true")
+    ap.add_argument("--block-lora", action="store_true",
+                    help="a random LoRA (HookLoRA) applied at history-block positions only (Engine(block_lora=True))")
     args = ap.parse_args()
     tok = AutoTokenizer.from_pretrained(args.model)
     dtype = torch.float32 if args.fp32 else torch.bfloat16
@@ -66,12 +69,24 @@ def main():
             reader.mix.weight.normal_(0, 0.3 * reader.mix.weight.shape[1] ** -0.5)
             reader.down.weight.normal_(0, 0.3 * reader.down.weight.shape[1] ** -0.5)
         reader.eval()
+        if args.block_lora:                     # random rank-8 LoRA on every projection, big enough to matter
+            g = torch.Generator().manual_seed(1)
+            ab = {}
+            for name, mod in model.named_modules():
+                if isinstance(mod, torch.nn.Linear) and name.split(".")[-1] in (
+                        "q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj", "in_proj_qkv",
+                        "in_proj_z", "out_proj") and ".layers." in name and "mtp" not in name:
+                    out_f, in_f = mod.weight.shape
+                    ab[name] = (torch.randn(8, in_f, generator=g).cuda() * in_f ** -0.5,
+                                torch.randn(out_f, 8, generator=g).cuda() * 0.5 * float(mod.weight.float().std()))
+            hooks = HookLoRA(model)
+            n_hooked = hooks.set(ab)
         common = dict(max_new_tokens=args.max_new, temperature=0.0, max_batch=8, token_budget=400_000,
                       prefill_chunk=256)
 
         def hybrid():
             return Engine(model, "chain", k, eos, mtp=mtp, reader=reader, keep_blocks=True, plain_turn=True,
-                          block_k=bk, plain_recent=nr, encode=encode, detok=detok, **common)
+                          block_k=bk, plain_recent=nr, block_lora=args.block_lora, encode=encode, detok=detok, **common)
 
         def converse(run, sid, i, drop_cache=False):
             msgs = [{"role": "system", "content": "You solve tasks with the bash tool. Keep replies short."},
@@ -132,7 +147,8 @@ def main():
                     seq_t = list(toks) + ([eos] if stopped else [])
                     fl = flatten(prefix + [(TOK, seq_t)], bk)
                     P = len(flatten(prefix, bk).flat)                # fed index of the turn's first token
-                    states = layout_states(model.model, reader, mtp, fl, k, "cuda")
+                    with lora_mask(torch.tensor(fl.kind, device="cuda")[None] if args.block_lora else None):
+                        states = layout_states(model.model, reader, mtp, fl, k, "cuda")
                     for j in range(0, len(seq_t), k):
                         q = P - 1 + j
                         for d in range(k):
@@ -146,7 +162,9 @@ def main():
                             if not hit:
                                 top = logits.float().topk(2).values
                                 worst.append(round(float(top[0] - top[1]), 4))
-        res = dict(write_k=k, block_k=bk, plain_recent=nr, turns=[len(t) for _, t, _ in seq], stopped=[sum(f for _, f in t) for _, t, _ in seq],
+        if args.block_lora:
+            hooks.set({})
+        res = dict(write_k=k, block_k=bk, plain_recent=nr, block_lora=n_hooked if args.block_lora else 0, turns=[len(t) for _, t, _ in seq], stopped=[sum(f for _, f in t) for _, t, _ in seq],
                    kinds=[kd for _, _, kd in seq], kinds_rebuilt=[kd for _, _, kd in rebuilt],
                    first_turn_vs_chain=f"{first_same}/{len(seq)}",
                    hit_vs_rebuilt=f"{same(seq, rebuilt)}/{len(seq)}", batched_vs_single=f"{same(seq, batched)}/{len(seq)}",

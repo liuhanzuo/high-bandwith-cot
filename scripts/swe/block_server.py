@@ -16,6 +16,7 @@ Modes (same server code and sampling for every arm):
                 --reader-weights; --mtp-weights optional, default the pretrained MTP head; Engine(plain_turn=True));
                 --write-k 1: the turn written autoregressively, history still in --k blocks (diagnostic)
                 --plain-recent N: the last N finished turns read as ordinary tokens, older ones as blocks
+                --block-lora: the --lora-watch adapter is not merged; it is added only at the history blocks
 
 Thinking is off by default (enable_thinking=False), matching how the block checkpoints were trained. Tools are
 rendered with the model's own chat template (native XML tool calls). Sampling defaults follow Qwen's non-thinking
@@ -54,6 +55,7 @@ from transformers import AutoTokenizer
 
 from neural.model_loading import load_causal_lm
 from neural.mtp import MTPBlockWriter, MTPHead
+from neural.masked_lora import HookLoRA
 from neural.serving import Engine
 from neural.text_blocks import build_reader
 
@@ -101,7 +103,7 @@ def build_engine(args):
         reader = build_reader(saved.get("kind", "mixing"), model.get_input_embeddings(), k, hidden).cuda()
         reader.load_state_dict(saved["state"], strict=False)
         engine = Engine(model, "chain", args.write_k or k, tok.eos_token_id, mtp=mtp, reader=reader.eval(),
-                        plain_turn=True, block_k=k, plain_recent=args.plain_recent, **common,
+                        plain_turn=True, block_k=k, plain_recent=args.plain_recent, block_lora=args.block_lora, **common,
                         **keep_blocks_args(args, tok))
     elif args.mode == "mtp-noverify":
         mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
@@ -129,9 +131,12 @@ def keep_blocks_args(args, tok):
 class LoraSwap:
     """In-place swap of one extra LoRA adapter (PEFT directory) on top of the loaded weights."""
 
-    def __init__(self, model, engine=None):
+    def __init__(self, model, engine=None, hooks=None):
+        """hooks: a neural/masked_lora.HookLoRA (--block-lora): the adapter is kept apart and added at block
+        positions only, instead of being merged into the weights"""
         self.model, self.engine, self.base, self.version, self.path, self.mtp_path = model, engine, {}, None, None, None
         self.reader_path = None
+        self.hooks = hooks
 
     @torch.no_grad()
     def apply_reader(self, path):
@@ -172,6 +177,18 @@ class LoraSwap:
         scale = cfg["lora_alpha"] / cfg["r"]
         sd = load_file(str(Path(path) / "adapter_model.safetensors"))
         names = sorted({k[:k.index(".lora_A.")] for k in sd if ".lora_A." in k})
+        if self.hooks is not None:
+            weights = {}
+            for n in names:
+                mod = n.removeprefix("base_model.model.")
+                dev = self.model.get_submodule(mod).weight.device
+                weights[mod] = (sd[n + ".lora_A.weight"].to(dev, torch.float32),
+                                scale * sd[n + ".lora_B.weight"].to(dev, torch.float32))
+            n_set = self.hooks.set(weights)
+            self.path, self.version = str(path), version
+            if self.engine is not None:
+                self.engine.lora_version = version
+            return n_set
         touched = set()
         for n in names:
             mod = n.removeprefix("base_model.model.")
@@ -285,6 +302,8 @@ def main():
     parser.add_argument("--tau", type=float, default=0.9, help="mtp-adaptive: accept slot d while p(token) >= tau")
     parser.add_argument("--k", type=int, default=2)
     parser.add_argument("--write-k", type=int, help="hybrid: tokens written per step (default --k)")
+    parser.add_argument("--block-lora", action="store_true",
+                        help="hybrid: the --lora-watch adapter only at history-block positions (neural/masked_lora.py)")
     parser.add_argument("--plain-recent", type=int, default=0,
                         help="hybrid: the last N finished turns of the history read as ordinary tokens")
     parser.add_argument("--checkpoint")
@@ -312,10 +331,11 @@ def main():
     args = parser.parse_args()
     assert not args.keep_blocks or args.mode in ("compressed", "hybrid"), "--keep-blocks needs --mode compressed/hybrid"
     assert args.mode != "hybrid" or (args.keep_blocks and args.reader_weights), "hybrid needs --keep-blocks and --reader-weights"
+    assert not args.block_lora or (args.mode == "hybrid" and args.lora_watch), "--block-lora needs --mode hybrid and --lora-watch"
     tok, engine = build_engine(args)
     engine.on_done = on_done
     if args.lora_watch:
-        swap = LoraSwap(engine.backbone, engine)
+        swap = LoraSwap(engine.backbone, engine, hooks=HookLoRA(engine.backbone) if args.block_lora else None)
         info = json.loads(Path(args.lora_watch).read_text()) if Path(args.lora_watch).exists() else {}
         engine.lora_version = info.get("version", 0)          # the policy before the first trained version
         if info.get("lora"):
