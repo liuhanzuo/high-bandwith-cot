@@ -18,6 +18,7 @@ batch) and inside _step (decoding), request latencies, engine statistics; every 
 import argparse
 import json
 import queue
+import socket
 import statistics
 import sys
 import threading
@@ -218,6 +219,7 @@ def main():
     if args.block_lora:                                  # as block_server.main does for --block-lora --lora-watch
         swap = block_server.LoraSwap(engine.backbone, engine, hooks=HookLoRA(engine.backbone))
         hooked = swap.apply(str(ckpt / "lora"), 0)
+    loaded_gib = round(torch.cuda.memory_allocated() / 2**30, 1)        # weights (+ hooks), before any cache
     convs, cut = conversations(tok, args, closed_text)
     forcer = Forcer(engine, tok.eos_token_id)
     threading.Thread(target=engine.loop, daemon=True).start()
@@ -228,7 +230,8 @@ def main():
     warm = [(name + ":warm", calls[:3]) for name, calls in convs[:2]]       # kernels, allocator, compiled paths
     print(json.dumps({"warmup": run_load(engine, forcer, warm, 2)}), flush=True)
     report = {"args": {k: v for k, v in vars(args).items()}, "served": vars(served), "block_lora_modules": hooked,
-              "cut_conversations": cut, "gpu": torch.cuda.get_device_name(0), "loads": []}
+              "cut_conversations": cut, "gpu": torch.cuda.get_device_name(0), "host": socket.gethostname(),
+              "loaded_gib": loaded_gib, "loads": []}
     for concurrency, n in args.loads:
         entry = run_load(engine, forcer, convs[:n], concurrency)
         report["loads"].append(entry)
