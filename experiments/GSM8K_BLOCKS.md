@@ -1533,3 +1533,9 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
   - c3h1：`NSERV=1 MTP=trained BLOCKLORA=1 hyb_check.sh c3h1 …/comp-swe-k3b …/comp_check40.json`（hybrid：这一轮每步写 3 个词、逐词读回；写完的回复 3 个词一个位置；LoRA 只加在块上；工具输出不压），服务器 hbcot-grpo-c3h1a-g0，控制器放 sbxa。
   - c2t1 / c2t2 的控制器 05:09 起在 sbxb / hbcot-eval（READY.json：compress_tools true，plain_tools false / true，block_lora true，LoRA 400 个模块挂上，reader 是 comp-swe-k2t 的）。
   - 非 RSI 平台卡 12 张：COMem 9、c2t1 1、c2t2 1、c3h1 1。
+- 12-09 05:58：**三组快测跑到三分之一左右，中间数（先做完的偏短题，会变）：压工具全压 c2t1 37 条解出 11（30.6%）、最新一条工具输出不压 c2t2 21 条解出 8（38.1%）、K=3 c3h1 24 条解出 14（58.3%）。压工具两组大概率到不了 57.5%，所以提前开一个更对症的蒸馏：在工具输出的词上也向老师对齐。**
+  - 为什么：现在的蒸馏只在回复的词上算 KL，学生只能通过"回复里依赖工具输出的那些词"学会读工具块，信号稀。c2t0 / c2t1 的轨迹里模型反复重读同一段文件。老师在同一段文件第二次出现时能照抄（预测很准），学生要对齐这个分布，就得从压缩块里把内容逐字读出来。
+  - 做法（`comp_distill_swe.py --score-tools W`，`comp_history.tool_targets`）：工具返回的每个块，由它前一个位置预测（和回复的块同样的写法：第 1 个词用主干，第 2 个词用 MTP 头），损失多一项 W × 这些词上的平均 KL。CPU 上核对了 12 条轨迹：K=2 / K=3 各 199,478 / 199,206 个工具词（占全部词的 64.8%）、91,230 个回复词，目标词和位置全部对得上（0 处不一致）。
+  - 作业 hbcot-comp-distill-k2ts：从 comp-swe-k2t 接着训，`--compress-tools --score-tools 1.0`，948 条老师轨迹 1 遍，输出 `mtp-train/comp-swe-k2ts`。训完用 `TOOLS=old|all BLOCKLORA=1 MTP=trained hyb_check.sh` 快测。
+  - 同时在 comp-swe-k2t 上跑离线诊断 hbcot-klwhere-k2t（`hyb_kl_where.py --tools old --block-lora`、`--tools old` 不带 block-LoRA、`--tools all --block-lora`），看服务时的读法下 KL 降了多少、block-LoRA 对这个 checkpoint 还是不是更好。
+  - 三台快测服务器都是 0 报错、0 OOM。非 RSI 平台卡 11 张：COMem 6、快测 3、k2ts 蒸馏 1、诊断 1。

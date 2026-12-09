@@ -159,6 +159,21 @@ def score_targets(fl: Flat, k):
     return out
 
 
+def tool_targets(segments, k):
+    """(query fed index, slot, target token, index in the plain token stream) of every token of every tool-response
+    block (TBLK), in stream order: block j of a response is predicted at the fed position just before it (the last
+    template token for block 0, block j-1 for j > 0), slot d = its d-th token -- the same pattern as the turns' blocks
+    (score_targets). The plain token stream = plain_tokens of every segment in order."""
+    out, fed, tpos = [], 0, 0
+    for seg in segments:
+        if seg[0] == TBLK:
+            for j, b in enumerate(seg[1]):
+                out += [(fed + j - 1, d, b[d], tpos + j * k + d) for d in range(k)]
+        fed += len(seg[1])
+        tpos += len(seg[1]) if seg[0] == TOK else seg[2]
+    return out
+
+
 def layout_states(core, reader, mtp, fl: Flat, k, device, checkpoint=None, upto=None):
     """Teacher-forced states over the fed positions [0, upto): [s_0, s_1, .., s_{k-1}], each [1, N, H].
     core = the backbone's inner model (``model.model``); checkpoint(fn, *args) wraps the MTP calls (training)."""

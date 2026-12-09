@@ -26,6 +26,11 @@ teacher reads the same tokens as ordinary tokens -- so the student is corrected 
 reported as eval2_before / eval2_after.
 --compress-tools (2026-12-09): the content of every tool response is compressed too, as read-only K-token blocks
 (comp_history.template_segments, served with block_server --compress-tools); the targets are still the assistant tokens.
+--score-tools W (with --compress-tools, 2026-12-09): the tokens of the tool-response blocks are distilled too, as a
+second term W * mean KL(teacher || student) over them (comp_history.tool_targets). Why: without it the student only
+learns to read tool blocks through the assistant tokens that depend on them; c2t0/c2t1 rollouts keep re-reading the
+same file lines. Where the teacher can copy tool output seen before (a file read twice), the student now has to
+predict it from the compressed blocks. Reported as tool<slot> in the evaluations and tool_kl in the training log.
 Usage: comp_distill_swe.py --out DIR [--k 2] [--init-g DIR | --init-dir DIR] [--n-train 1000] [--compress-tools] [--smoke]
 """
 import argparse, glob, json, math, random, sys, time
@@ -40,7 +45,7 @@ from torch.utils.checkpoint import checkpoint
 from transformers import AutoTokenizer
 
 import run_swe_agent as A
-from neural.comp_history import BLK, flatten, layout_states, plain_tokens, rollout_segments, score_targets
+from neural.comp_history import BLK, flatten, layout_states, plain_tokens, rollout_segments, score_targets, tool_targets
 from neural.model_loading import load_causal_lm
 from neural.mtp import MTPHead
 from neural.text_blocks import build_reader
@@ -78,6 +83,8 @@ def main():
     ap.add_argument('--out', required=True); ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--smoke', action='store_true', help='8 rollouts x 2 epochs, 8k tokens: check the code path')
     ap.add_argument('--compress-tools', action='store_true', help='tool responses as read-only blocks too')
+    ap.add_argument('--score-tools', type=float, default=0.0,
+                    help='weight of the KL term on the tokens of tool-response blocks (0 = assistant tokens only)')
     args = ap.parse_args()
     t0 = time.time()
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
@@ -131,7 +138,8 @@ def main():
                             targets.append((first + j - 1, dd, teacher[ti], ti))
         if not targets:
             return None
-        return fl, teacher[:args.max_tokens], targets
+        aux = [x for x in tool_targets(segs, K) if x[3] < args.max_tokens] if args.score_tools else []
+        return fl, teacher[:args.max_tokens], targets, aux
 
     tr = [e for e in map(encode, train) if e]; ev = [e for e in map(encode, evald) if e]
     ev2 = [e for e in map(encode, eval2) if e]
@@ -139,7 +147,8 @@ def main():
         holdout_tasks=len(held),
         mean_teacher_tokens=round(sum(len(e[1]) for e in tr) / max(1, len(tr))),
         mean_fed=round(sum(len(e[0].flat) for e in tr) / max(1, len(tr))),
-        mean_scored=round(sum(len(e[2]) for e in tr) / max(1, len(tr))))
+        mean_scored=round(sum(len(e[2]) for e in tr) / max(1, len(tr))),
+        mean_tool_scored=round(sum(len(e[3]) for e in tr) / max(1, len(tr))))
 
     device = torch.device('cuda', 0)
     from peft import PeftModel
@@ -190,11 +199,12 @@ def main():
         return (t.exp() * (t - s)).sum(), (s.argmax(-1) == t.argmax(-1)).sum(), (s.argmax(-1) == tgt).sum()
 
     def losses(e, grad):
-        """per slot (KL sum, top-1 agreement with the teacher, hits on the rollout token, count)"""
-        fl, teacher, targets = e
+        """per slot (KL sum, top-1 agreement with the teacher, hits on the rollout token, count) over the assistant
+        tokens, and the same over the tool-block tokens (--score-tools; [] without)"""
+        fl, teacher, targets, aux = e
         with torch.no_grad(), model.disable_adapter():
             th = core(input_ids=torch.tensor([teacher], device=device), use_cache=False).last_hidden_state[0]
-        upto = max(q for q, _, _, _ in targets) + 1
+        upto = max(q for q, _, _, _ in targets + aux) + 1
         ck = (lambda fn, *a: checkpoint(fn, *a, use_reentrant=False)) if grad else None
         with torch.autocast('cuda', dtype=torch.bfloat16):
             if grad:
@@ -202,35 +212,46 @@ def main():
             else:
                 with torch.no_grad():
                     states = layout_states(core, reader, mtp, fl, K, device, upto=upto)
-        res = []
-        for d in range(K):
-            sel = [(q, t, ti) for q, dd, t, ti in targets if dd == d]
-            if not sel:
-                res.append((0., 0, 0, 0)); continue
-            si = torch.tensor([q for q, _, _ in sel], device=device)
-            ti = torch.tensor([x - 1 for _, _, x in sel], device=device)   # teacher state before the token
-            tg = torch.tensor([t for _, t, _ in sel], device=device)
-            kl, agree, hit = 0., 0, 0
-            for i in range(0, len(sel), 2048):
-                sh = states[d][0].index_select(0, si[i:i + 2048]); tc = th.index_select(0, ti[i:i + 2048])
-                if grad:
-                    k, a, h = checkpoint(kl_chunk, sh, tc, tg[i:i + 2048], use_reentrant=False)
-                else:
-                    with torch.no_grad():
-                        k, a, h = kl_chunk(sh, tc, tg[i:i + 2048])
-                kl = kl + k; agree += int(a); hit += int(h)
-            res.append((kl, agree, hit, len(sel)))
-        return res
+
+        def score(tg_list):
+            res = []
+            for d in range(K):
+                sel = [(q, t, ti) for q, dd, t, ti in tg_list if dd == d]
+                if not sel:
+                    res.append((0., 0, 0, 0)); continue
+                si = torch.tensor([q for q, _, _ in sel], device=device)
+                ti = torch.tensor([x - 1 for _, _, x in sel], device=device)   # teacher state before the token
+                tg = torch.tensor([t for _, t, _ in sel], device=device)
+                kl, agree, hit = 0., 0, 0
+                for i in range(0, len(sel), 2048):
+                    sh = states[d][0].index_select(0, si[i:i + 2048]); tc = th.index_select(0, ti[i:i + 2048])
+                    if grad:
+                        k, a, h = checkpoint(kl_chunk, sh, tc, tg[i:i + 2048], use_reentrant=False)
+                    else:
+                        with torch.no_grad():
+                            k, a, h = kl_chunk(sh, tc, tg[i:i + 2048])
+                    kl = kl + k; agree += int(a); hit += int(h)
+                res.append((kl, agree, hit, len(sel)))
+            return res
+
+        return score(targets), (score(aux) if aux else [])
 
     def evaluate(ev=ev):
         model.eval(); mtp.eval()
         tot = [[0., 0, 0, 0] for _ in range(K)]
+        tool = [[0., 0, 0, 0] for _ in range(K)]
         for e in ev:
-            for d, (k, a, h, n) in enumerate(losses(e, grad=False)):
-                tot[d][0] += float(k); tot[d][1] += a; tot[d][2] += h; tot[d][3] += n
+            main, aux = losses(e, grad=False)
+            for acc_, parts in ((tot, main), (tool, aux)):
+                for d, (k, a, h, n) in enumerate(parts):
+                    acc_[d][0] += float(k); acc_[d][1] += a; acc_[d][2] += h; acc_[d][3] += n
         model.train(); mtp.train()
-        return {f'slot{d}': dict(kl=round(k / max(1, n), 4), agree=round(a / max(1, n), 4), acc=round(h / max(1, n), 4))
-                for d, (k, a, h, n) in enumerate(tot)}
+        out = {f'slot{d}': dict(kl=round(k / max(1, n), 4), agree=round(a / max(1, n), 4), acc=round(h / max(1, n), 4))
+               for d, (k, a, h, n) in enumerate(tot)}
+        if args.score_tools:
+            out.update({f'tool{d}': dict(kl=round(k / max(1, n), 4), agree=round(a / max(1, n), 4),
+                                         acc=round(h / max(1, n), 4)) for d, (k, a, h, n) in enumerate(tool)})
+        return out
 
     def save():
         model.save_pretrained(out/'lora')
@@ -251,12 +272,18 @@ def main():
     order, hist = [], []
     for step in range(steps):
         acc = [[0., 0, 0] for _ in range(K)]
+        tacc = [0., 0]
         for _ in range(args.accum):
             if not order:
                 order = list(range(len(tr))); rng.shuffle(order)
-            parts = losses(tr[order.pop()], grad=True)
+            parts, aux = losses(tr[order.pop()], grad=True)
             n = sum(p[3] for p in parts)
-            (sum(p[0] for p in parts) / max(1, n) / args.accum).backward()
+            loss = sum(p[0] for p in parts) / max(1, n)
+            if aux:
+                na = sum(p[3] for p in aux)
+                loss = loss + args.score_tools * sum(p[0] for p in aux) / max(1, na)
+                tacc[0] += sum(float(p[0].detach()) if torch.is_tensor(p[0]) else p[0] for p in aux); tacc[1] += na
+            (loss / args.accum).backward()
             for d, (k, a, h, m) in enumerate(parts):
                 acc[d][0] += float(k.detach()) if torch.is_tensor(k) else k; acc[d][1] += a; acc[d][2] += m
         norm = float(torch.nn.utils.clip_grad_norm_(params, 1.0))
@@ -265,6 +292,7 @@ def main():
         opt.zero_grad(set_to_none=True); sched.step()
         entry = dict(step=step + 1, of=steps, grad_norm=round(norm, 3), lr=sched.get_last_lr()[0],
                      kl=[round(k / max(1, m), 4) for k, _, m in acc], agree=[round(a / max(1, m), 4) for _, a, m in acc],
+                     **(dict(tool_kl=round(tacc[0] / max(1, tacc[1]), 4)) if args.score_tools else {}),
                      peak_gib=round(torch.cuda.max_memory_allocated(device) / 2**30, 1), seconds=round(time.time() - t0))
         hist.append(entry)
         if step % 5 == 0 or step == steps - 1 or args.smoke:
