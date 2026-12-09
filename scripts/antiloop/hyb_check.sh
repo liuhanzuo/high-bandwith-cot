@@ -13,7 +13,8 @@
 # BLOCKLORA=1: the checkpoint's LoRA only at history-block positions (block_server --block-lora, neural/masked_lora.py).
 # TOOLS=all: tool responses compressed too (block_server --compress-tools); TOOLS=old: + the ones since the last turn
 # read as ordinary tokens (--plain-tools) (2026-12-09); TOOLS=oldN (e.g. old3): the ones of the last N turns.
-# Usage: [MAXNEW=4096] [G=3] [NSERV=1] [MTP=pretrained|trained] [WRITEK=1] [PLAINRECENT=N] [BLOCKLORA=1] [TOOLS=all|old] hyb_check.sh RUN CKPT_DIR TASKS.json
+# GUARD=1: tool-call format guard (block_server --call-guard: after "</parameter>\n</" the next token is "function").
+# Usage: [MAXNEW=4096] [G=3] [NSERV=1] [MTP=pretrained|trained] [WRITEK=1] [PLAINRECENT=N] [BLOCKLORA=1] [TOOLS=all|old] [GUARD=1] hyb_check.sh RUN CKPT_DIR TASKS.json
 set -uo pipefail
 RUN=$1; CK=$2; TASKS=$3; MTPSRC=${MTP:-pretrained}; TOOLS=${TOOLS:-none}
 case $TOOLS in none|all|old|old[0-9]*) ;; *) echo "TOOLS must be none, all, old or oldN"; exit 1;; esac
@@ -23,7 +24,7 @@ for f in lora/adapter_model.safetensors reader.pt report.json; do [ -e $CK/$f ] 
 [ "$MTPSRC" = pretrained ] || [ -e $CK/mtp_head.pt ] || { echo "$CK/mtp_head.pt missing"; exit 1; }
 [ -e $GD/PLAN.json ] && { echo "$GD/PLAN.json exists"; exit 1; }
 mkdir -p $GD/async
-python3 - "$RUN" "$CK" "$TASKS" "${G:-3}" "$MTPSRC" "${WRITEK:-}" "${PLAINRECENT:-0}" "${BLOCKLORA:-0}" "$TOOLS" <<'PY'
+python3 - "$RUN" "$CK" "$TASKS" "${G:-3}" "$MTPSRC" "${WRITEK:-}" "${PLAINRECENT:-0}" "${BLOCKLORA:-0}" "$TOOLS" "${GUARD:-0}" <<'PY'
 import json, sys, time
 run, ck, tasks, G, mtpsrc = sys.argv[1], sys.argv[2], json.load(open(sys.argv[3])), int(sys.argv[4]), sys.argv[5]
 writek = int(sys.argv[6]) if sys.argv[6] else None
@@ -38,7 +39,7 @@ plan.update(run=run, created=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
             rollout_dir=f'grpo-{run}', servers=[], k=k, block_mode='hybrid', mtp_weights=mtp,
             reader_weights=f'{ck}/reader.pt', G=G, steps=[tasks], unsubmitted_credit=0.0, cut_reward=-0.5,
             init=dict(run=None, version=0, ckpt=ck, dropped_tasks=0),
-            write_k=writek, plain_recent=plain_recent, block_lora=block_lora, tools=tools,
+            write_k=writek, plain_recent=plain_recent, block_lora=block_lora, tools=tools, call_guard=sys.argv[10] == '1',
             note=f'hybrid-mode solve-rate check (no trainer, MTP head {mtpsrc}, write_k {writek or k}, plain_recent {plain_recent}, block_lora {block_lora}, tools {tools}) of {ck} on {sys.argv[3]}')
 plan.pop('guard', None)
 json.dump(plan, open(f'{A}/grpo/{run}/PLAN.json', 'w'), indent=1)
@@ -54,6 +55,7 @@ M="--k $K --reader-weights $CK/reader.pt --keep-blocks --max-new-tokens ${MAXNEW
 [ -n "${WRITEK:-}" ] && M="$M --write-k $WRITEK"
 [ "${PLAINRECENT:-0}" -gt 0 ] && M="$M --plain-recent $PLAINRECENT"
 [ "${BLOCKLORA:-0}" = 1 ] && M="$M --block-lora"
+[ "${GUARD:-0}" = 1 ] && M="$M --call-guard"
 [ "$TOOLS" = all ] && M="$M --compress-tools"
 case $TOOLS in old) M="$M --compress-tools --plain-tools";; old*) M="$M --compress-tools --plain-tools ${TOOLS#old}";; esac
 SERVERS=""

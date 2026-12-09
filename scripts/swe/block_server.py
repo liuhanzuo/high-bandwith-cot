@@ -20,6 +20,8 @@ Modes (same server code and sampling for every arm):
                 --compress-tools: tool response contents join the history as read-only blocks too (2026-12-09)
                 --plain-tools [N]: with --compress-tools, the tool responses after the N-th turn from the end
                 (default 1: since the last turn) read as ordinary tokens
+  --call-guard  (ar, mtp-noverify, hybrid; 2026-12-09) format guard for the fixed end of a native tool call: after
+                "</parameter>\\n</" the next token is "function" (see call_guard)
 
 Thinking is off by default (enable_thinking=False), matching how the block checkpoints were trained. Tools are
 rendered with the model's own chat template (native XML tool calls). Sampling defaults follow Qwen's non-thinking
@@ -74,6 +76,7 @@ def build_engine(args):
     common = dict(max_new_tokens=args.max_new_tokens, temperature=args.temperature, top_k=args.top_k,
                   top_p=args.top_p, seed=args.seed, max_batch=args.max_batch, token_budget=args.token_budget,
                   prefill_chunk=args.prefill_chunk, session_budget_bytes=int(args.session_budget_gib * 2**30))
+    chain = dict(force_after=call_guard(tok)) if getattr(args, "call_guard", False) else {}
     if args.mode == "compressed" and not args.checkpoint:
         k = args.k
         mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
@@ -107,11 +110,11 @@ def build_engine(args):
         reader.load_state_dict(saved["state"], strict=False)
         engine = Engine(model, "chain", args.write_k or k, tok.eos_token_id, mtp=mtp, reader=reader.eval(),
                         plain_turn=True, block_k=k, plain_recent=args.plain_recent, block_lora=args.block_lora,
-                        compress_tools=args.compress_tools, plain_tools=args.plain_tools, **common,
+                        compress_tools=args.compress_tools, plain_tools=args.plain_tools, **common, **chain,
                         **keep_blocks_args(args, tok))
     elif args.mode == "mtp-noverify":
         mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
-        engine = Engine(model, "chain", args.k, tok.eos_token_id, mtp=mtp, **common)
+        engine = Engine(model, "chain", args.k, tok.eos_token_id, mtp=mtp, **common, **chain)
     elif args.mode == "mtp-adaptive":
         mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
         engine = Engine(model, "adaptive", args.k, tok.eos_token_id, mtp=mtp, tau=args.tau, **common)
@@ -119,10 +122,23 @@ def build_engine(args):
         mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
         engine = Engine(model, "spec", args.k, tok.eos_token_id, mtp=mtp, **common)
     else:
-        engine = Engine(model, "chain", 1, tok.eos_token_id, **common)
+        engine = Engine(model, "chain", 1, tok.eos_token_id, **common, **chain)
     for p in model.parameters():
         p.requires_grad = False
     return tok, engine
+
+
+CALL_END = "\n</parameter>\n</function>\n</tool_call>"
+
+
+def call_guard(tok):
+    """Engine(force_after=...) rule for the fixed end of a native tool call: after "</parameter>\\n</" the next token is
+    "function" (K >= 3 chains wrote a second "parameter" there: 12-09, c3h1 2.2% of the turns, c4h1 most early ends)"""
+    ids = tok(CALL_END, add_special_tokens=False)["input_ids"]
+    j = next(i for i, t in enumerate(ids) if tok.decode([t]) == "function")
+    ctx, forced = ids[j - 5:j], ids[j]
+    assert tok.decode(ctx) == "</parameter>\n</" and j >= 5, [tok.decode([t]) for t in ids]
+    return [(ctx, forced)]
 
 
 def keep_blocks_args(args, tok):
@@ -315,6 +331,8 @@ def main():
     parser.add_argument("--plain-tools", type=int, nargs="?", const=1, default=0,
                         help="hybrid + --compress-tools: the tool responses of the last N turns (default 1) read as "
                              "ordinary tokens")
+    parser.add_argument("--call-guard", action="store_true",
+                        help="ar / mtp-noverify / hybrid: after '</parameter>\\n</' the next token is 'function'")
     parser.add_argument("--checkpoint")
     parser.add_argument("--keep-blocks", action="store_true", help="compressed: finished turns stay compressed")
     parser.add_argument("--reader-weights", help="compressed without --checkpoint: block reader {kind, k, state}")
@@ -342,6 +360,7 @@ def main():
     assert args.mode != "hybrid" or (args.keep_blocks and args.reader_weights), "hybrid needs --keep-blocks and --reader-weights"
     assert not args.block_lora or (args.mode == "hybrid" and args.lora_watch), "--block-lora needs --mode hybrid and --lora-watch"
     assert not (args.compress_tools or args.plain_tools) or args.mode == "hybrid", "--compress/plain-tools: hybrid only"
+    assert not args.call_guard or args.mode in ("ar", "mtp-noverify", "hybrid"), "--call-guard: ar, mtp-noverify, hybrid"
     tok, engine = build_engine(args)
     engine.on_done = on_done
     if args.lora_watch:

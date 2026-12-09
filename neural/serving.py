@@ -475,7 +475,7 @@ class Engine:
                  top_k=20, top_p=0.8, seed=0, max_batch=24, token_budget=1_200_000, prefill_chunk=8192,
                  session_budget_bytes=80 * 2**30, device="cuda", on_done=None, tau=0.9, keep_blocks=False,
                  encode=None, detok=None, close=None, plain_turn=False, block_k=None, plain_recent=0,
-                 block_lora=False, compress_tools=False, plain_tools=False):
+                 block_lora=False, compress_tools=False, plain_tools=False, force_after=None):
         """keep_blocks (compressed mode, 2026-12-08): every finished assistant turn stays compressed in its session's
         context (neural/comp_history.py); items then carry "text" (the chat-template text of ``ids``), encode(text)
         -> ids tokenizes a suffix, detok(tokens) -> the reply text, close(reply) -> how the template renders the finished
@@ -499,7 +499,10 @@ class Engine:
         like the turns' blocks (and with block_lora, the LoRA applies there too).
         plain_tools (plain_turn + compress_tools, False/True or N): the tool responses after the N-th turn from the end
         (True = 1: since the last turn) are read as ordinary tokens, older ones as blocks (recent_layout(tools=N));
-        the session keeps the caches at the start of the first of them, which the next call reads as blocks."""
+        the session keeps the caches at the start of the first of them, which the next call reads as blocks.
+        force_after (chain mode, 2026-12-09): [(context token ids, token id)] -- a row whose last written tokens equal
+        a context gets that token instead of the sampled one, at any slot of a step (format guard for the fixed end of
+        a tool call: block_server --call-guard). The first block of a reply (written in the prefill) is not guarded."""
         assert mode in ("chain", "compressed", "adaptive", "spec")
         assert not plain_turn or (mode == "chain" and keep_blocks and reader is not None), "plain_turn: chain + keep_blocks"
         assert not keep_blocks or ((mode == "compressed" or plain_turn) and encode is not None and detok is not None)
@@ -515,6 +518,9 @@ class Engine:
         assert not compress_tools or keep_blocks, "compress_tools needs keep_blocks"
         assert not plain_tools or (plain_turn and compress_tools), "plain_tools needs plain_turn and compress_tools"
         self.histories = {}
+        assert not force_after or mode == "chain", "force_after: chain mode only"
+        self.force_after = [(torch.tensor(list(ctx), device=device), int(tok)) for ctx, tok in (force_after or [])]
+        self._tail = None           # force_after: the last written tokens of every row [B, longest context]
         assert k == 1 or mtp is not None, "k > 1 needs the MTP head"
         assert mode != "compressed" or reader is not None
         self.backbone, self.mode, self.k, self.eos = backbone, mode, k, eos_id
@@ -567,6 +573,17 @@ class Engine:
         token = _choose(logits, self.temperature, self.generator, self.top_k, self.top_p)
         if self._conf_log is not None:   # confidence = untempered p(chosen token) (greedy: the max probability)
             self._conf_log.append(logits.softmax(-1).gather(-1, token[..., None]).squeeze(-1))
+        return token
+
+    def _guard(self, token):
+        """force_after: rows whose last written tokens equal a rule's context take that rule's token (no-op without
+        rules); keeps self._tail up to date with the tokens of this step"""
+        if not self.force_after:
+            return token
+        for ctx, forced in self.force_after:
+            hit = (self._tail[:, -len(ctx):] == ctx).all(-1)
+            token = torch.where(hit, torch.full_like(token, forced), token)
+        self._tail = torch.cat([self._tail[:, 1:], token[:, None]], 1)
         return token
 
     def _phase(self, name=None):
@@ -865,17 +882,20 @@ class Engine:
             last = torch.tensor([r.last for r in self.rows], device=dev)
             positions = last[:, None] + torch.arange(1, k + 1, device=dev)[None]
             self.mask = torch.cat([self.mask, torch.ones((bsz, k), dtype=self.mask.dtype, device=dev)], 1)
+            if self.force_after:                            # row.tokens already holds the block fed in this step
+                n = max(len(ctx) for ctx, _ in self.force_after)
+                self._tail = torch.tensor([([-1] * n + r.tokens)[-n:] for r in self.rows], device=dev)
             self._phase("bookkeeping")
             hidden = self.backbone.model(input_ids=self.block, attention_mask=self.mask, position_ids=positions,
                                          cache=self.caches[0], use_cache=True).last_hidden_state
             self._phase("backbone")
-            slots = [self._choose(self.backbone.lm_head(hidden[:, -1]))]
+            slots = [self._guard(self._choose(self.backbone.lm_head(hidden[:, -1])))]
             self._phase("sample")
             stream, state = self.block, hidden
             for d in range(1, k):
                 nxt = torch.cat([stream[:, d:]] + [s[:, None] for s in slots[:d]], dim=1)[:, :k]
                 state = self.mtp(state, nxt, positions, attention_mask=self.mask, cache=self.caches[d])
-                slots.append(self._choose(_head(self.mtp, state[:, -1])))
+                slots.append(self._guard(self._choose(_head(self.mtp, state[:, -1]))))
             self._phase("draft")
             for r in self.rows:
                 r.last += k
