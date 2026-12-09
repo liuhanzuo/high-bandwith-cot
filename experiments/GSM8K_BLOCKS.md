@@ -1528,3 +1528,8 @@ K≥3 时不验证会累积错误。K=4 的平均输出还从 390 个 token 变�
   - comp-swe-k2t 蒸馏（hbcot-comp-distill-k2t，从 comp-swe-k2-on1 接着训，948 条老师轨迹 1 遍 119 步，回复和工具输出都压，5,669 秒，显存峰值 103.8 GiB）：留出 40 条老师轨迹上第 1 / 2 个词 KL 0.157 / 0.188 → 0.118 / 0.144，一致率 93.0% / 92.1% → 94.2% / 93.4%。训练中每 20 步的第 1 个词 KL：0.125（21）、0.116（41）、0.136（61）、0.135（81）、0.103（101）、0.101（119）。对照：只压回复的 comp-swe-k2 蒸馏后是 0.083 / 0.111、95.3% / 94.3%。
   - 快测 c2t1 / c2t2：`NSERV=1 MTP=trained BLOCKLORA=1 TOOLS=all|old hyb_check.sh c2t1|c2t2 …/comp-swe-k2t …/comp_check40.json`，服务器 hbcot-grpo-c2t1a-g0、hbcot-grpo-c2t2a-g0。各只开 1 台：非 RSI 平台卡现在 COMem 9 张 + K=3 蒸馏 1 张，加这 2 张正好 12 张。K=3 的快测 c3h1 等蒸馏训完腾出卡再开（也是 1 台）。
   - K=3 蒸馏每 20 步（第 1 / 2 / 3 个词）：KL 0.337 / 0.260 / 0.346（21）、0.237 / 0.185 / 0.239（41）、0.237 / 0.206 / 0.270（61）、0.265 / 0.245 / 0.310（81）、0.174 / 0.148 / 0.208（101）；一致率第 101 步 93.1% / 93.8% / 92.1%。显存峰值 127.5 GiB。
+- 12-09 05:16：**K=3 蒸馏训完：留出老师轨迹上三个词的一致率 91.8% / 91.9% / 90.9%（训练前 68.9% / 80.8% / 77.9%），KL 0.206 / 0.192 / 0.249，比 K=2 蒸馏后（95.3% / 94.3%，KL 0.083 / 0.111）差一截。快测 c3h1 已起。压工具的两组快测 05:09 开跑。**
+  - comp-swe-k3b（hbcot-comp-distill-k3b，起点 comp-k3-init，948 条老师轨迹 1 遍 119 步，7,808 秒，显存峰值 127.5 GiB）：KL 1.162 / 0.652 / 0.806 → 0.206 / 0.192 / 0.249。
+  - c3h1：`NSERV=1 MTP=trained BLOCKLORA=1 hyb_check.sh c3h1 …/comp-swe-k3b …/comp_check40.json`（hybrid：这一轮每步写 3 个词、逐词读回；写完的回复 3 个词一个位置；LoRA 只加在块上；工具输出不压），服务器 hbcot-grpo-c3h1a-g0，控制器放 sbxa。
+  - c2t1 / c2t2 的控制器 05:09 起在 sbxb / hbcot-eval（READY.json：compress_tools true，plain_tools false / true，block_lora true，LoRA 400 个模块挂上，reader 是 comp-swe-k2t 的）。
+  - 非 RSI 平台卡 12 张：COMem 9、c2t1 1、c2t2 1、c3h1 1。
