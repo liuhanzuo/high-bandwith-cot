@@ -17,16 +17,17 @@ import types
 import torch
 
 _MASK = [None]
+_ROWS = [None]          # HookLoRA: flat indices of the mask's set positions, found once per lora_mask
 
 
 @contextlib.contextmanager
 def lora_mask(mask):
-    prev = _MASK[0]
-    _MASK[0] = mask
+    prev = _MASK[0], _ROWS[0]
+    _MASK[0], _ROWS[0] = mask, None
     try:
         yield
     finally:
-        _MASK[0] = prev
+        _MASK[0], _ROWS[0] = prev
 
 
 def _masked_forward(self, x, *args, **kwargs):
@@ -76,12 +77,15 @@ class HookLoRA:
                 return out
             x = inputs[0]
             assert tuple(mask.shape) == tuple(x.shape[:-1]), (tuple(mask.shape), tuple(x.shape))
-            sel = mask.bool()
-            if not bool(sel.any()):
+            rows = _ROWS[0]
+            if rows is None:            # one GPU sync per forward, not two per hooked module (12-09: 400 modules
+                rows = _ROWS[0] = mask.reshape(-1).nonzero().squeeze(-1)    # cost 0.16 s per request)
+            if not rows.numel():
                 return out
             a, b = self.ab[name]                                   # fp32, scale folded into b
             out = out.clone()
-            out[sel] += ((x[sel].float() @ a.T) @ b.T).to(out.dtype)
+            delta = (x.reshape(-1, x.shape[-1]).index_select(0, rows).float() @ a.T) @ b.T
+            out.view(-1, out.shape[-1]).index_add_(0, rows, delta.to(out.dtype))
             return out
         return hook
 

@@ -1,5 +1,6 @@
 """Table of scripts/swe/bench_replay.py reports: reply tokens per second per load and arm, relative to the AR arm,
-and (last columns) the same-GPU AR reference each job ran at the end (speed-up within one GPU).
+and (last columns) the same-GPU AR reference each job ran at the end (speed-up within one GPU); with --bracket also
+the AR reference before the arm, its drift, and speedup_bracket = mean AR seconds (before, after) / arm seconds.
 Usage: bench_replay_table.py DIR [ARM ...]      (DIR/<arm>.json; the arm named "ar" is the baseline)"""
 import json
 import sys
@@ -22,10 +23,17 @@ for a, r in reports.items():
             "prefill_tok": l["prefill_tokens"], "ctx": ctx, "req_mean_s": l["request_seconds"]["mean"],
             "req_p90_s": l["request_seconds"]["p90"], "peak_gib": l["peak_gib"], "wrong": l["wrong_replies"],
             "errors": l["errors"]}))
-    c = r.get("ar_same_gpu")
+    c, c0 = r.get("ar_same_gpu"), r.get("ar_same_gpu_before")
     if c:
         own = next(l for l in r["loads"] if (l["concurrency"], l["conversations"]) == (c["concurrency"], c["conversations"]))
-        print(json.dumps({"arm": a, "load": f"{c['concurrency']}x{c['conversations']}", "same_gpu_ar_tok_s": c["tokens_per_second"],
-                          "own_tok_s": own["tokens_per_second"],
-                          "speedup_same_gpu": round(own["tokens_per_second"] / c["tokens_per_second"], 3),
-                          "same_gpu_ar_step_ms": c["step_ms"], "gpu": r.get("gpu")}))
+        row = {"arm": a, "load": f"{c['concurrency']}x{c['conversations']}", "same_gpu_ar_tok_s": c["tokens_per_second"],
+               "own_tok_s": own["tokens_per_second"],
+               "speedup_same_gpu": round(own["tokens_per_second"] / c["tokens_per_second"], 3),
+               "same_gpu_ar_step_ms": c["step_ms"], "gpu": r.get("gpu")}
+        if c0:                        # --bracket: AR before and after the arm; total seconds add, so tokens/s is harmonic
+            both = (c0["seconds"] + c["seconds"]) / (2 * own["seconds"])
+            row.update(ar_before_tok_s=c0["tokens_per_second"], ar_before_step_ms=c0["step_ms"],
+                       ar_drift=round(c["tokens_per_second"] / c0["tokens_per_second"] - 1, 3),
+                       speedup_vs_before=round(own["tokens_per_second"] / c0["tokens_per_second"], 3),
+                       speedup_bracket=round(both, 3))
+        print(json.dumps(row))

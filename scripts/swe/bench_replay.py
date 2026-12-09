@@ -7,7 +7,7 @@ by the recorded token), so a step costs what it costs when serving.
 
 One arm per process (a job runs the arms one after another on the same GPU):
   bench_replay.py --arm ar|mtp|hybrid [--k K] [--ckpt DIR] [--block-lora] [--compress-tools] [--plain-tools N]
-                  [--lora A,B] [--run swe-ar-dpo-r2b] [--stride 4] --loads 1:3 8:8 24:24 [--calibrate 8:8]
+                  [--lora A,B] [--run swe-ar-dpo-r2b] [--stride 4] --loads 1:3 8:8 24:24 [--calibrate 8:8 [--bracket]]
                   --output FILE
 --ckpt (hybrid): reader.pt, mtp_head.pt and, with --block-lora, lora/ (speed depends on their shapes only).
 --loads C:N = the first N conversations (every --stride-th instance of --run, sorted by id), C running at a time; a
@@ -194,8 +194,11 @@ def main():
     parser.add_argument("--session-budget-gib", type=float, default=80.0)
     parser.add_argument("--calibrate", default="", help="C:N -- afterwards, the same load decoded by an AR engine on "
                         "the same backbone and GPU (block-LoRA hooks stay off outside block positions)")
+    parser.add_argument("--bracket", action="store_true", help="with --calibrate: the AR reference before the "
+                        "loads as well (ar_same_gpu_before), so a drift of the machine during the job shows")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
+    assert args.calibrate or not args.bracket, "--bracket needs --calibrate"
     args.loads = [tuple(int(x) for x in load.split(":")) for load in args.loads]
     import block_server
     from neural.comp_history import closed_text
@@ -232,25 +235,38 @@ def main():
     report = {"args": {k: v for k, v in vars(args).items()}, "served": vars(served), "block_lora_modules": hooked,
               "cut_conversations": cut, "gpu": torch.cuda.get_device_name(0), "host": socket.gethostname(),
               "loaded_gib": loaded_gib, "loads": []}
+    reference_engine = []
+
+    def reference(key):               # AR on the same GPU, weights and conversations: the within-job reference
+        from neural.serving import Engine
+        concurrency, n = (int(x) for x in args.calibrate.split(":"))
+        torch.cuda.empty_cache()
+        if not reference_engine:
+            ar = Engine(engine.backbone, "chain", 1, tok.eos_token_id, max_new_tokens=10**6, temperature=0.7,
+                        top_k=20, top_p=0.8, seed=0, max_batch=args.max_batch, token_budget=args.token_budget,
+                        prefill_chunk=8192, session_budget_bytes=int(args.session_budget_gib * 2**30),
+                        on_done=block_server.on_done)
+            reference_engine.extend([ar, Forcer(ar, tok.eos_token_id)])
+            threading.Thread(target=ar.loop, daemon=True).start()
+        ar, ar_forcer = reference_engine
+        run_load(ar, ar_forcer, warm, 2)
+        report[key] = run_load(ar, ar_forcer, convs[:n], concurrency)
+        print(json.dumps({key: report[key]}), flush=True)
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.output).write_text(json.dumps(report, indent=2) + "\n")
+        torch.cuda.empty_cache()
+
+    if args.bracket:
+        reference("ar_same_gpu_before")
+        run_load(engine, forcer, warm, 2)
     for concurrency, n in args.loads:
         entry = run_load(engine, forcer, convs[:n], concurrency)
         report["loads"].append(entry)
         print(json.dumps(entry), flush=True)
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(json.dumps(report, indent=2) + "\n")
-    if args.calibrate:                # AR on the same GPU, weights and conversations: the within-job reference
-        from neural.serving import Engine
-        concurrency, n = (int(x) for x in args.calibrate.split(":"))
-        torch.cuda.empty_cache()
-        ar = Engine(engine.backbone, "chain", 1, tok.eos_token_id, max_new_tokens=10**6, temperature=0.7, top_k=20,
-                    top_p=0.8, seed=0, max_batch=args.max_batch, token_budget=args.token_budget, prefill_chunk=8192,
-                    session_budget_bytes=int(args.session_budget_gib * 2**30), on_done=block_server.on_done)
-        ar_forcer = Forcer(ar, tok.eos_token_id)
-        threading.Thread(target=ar.loop, daemon=True).start()
-        run_load(ar, ar_forcer, warm, 2)
-        report["ar_same_gpu"] = run_load(ar, ar_forcer, convs[:n], concurrency)
-        print(json.dumps({"ar_same_gpu": report["ar_same_gpu"]}), flush=True)
-        Path(args.output).write_text(json.dumps(report, indent=2) + "\n")
+    if args.calibrate:
+        reference("ar_same_gpu")
     sys.stdout.flush()
     import os
     os._exit(0)
