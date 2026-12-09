@@ -24,7 +24,9 @@ teacher reads the same tokens as ordinary tokens -- so the student is corrected 
 --init-dir DIR starts from an earlier output of this script (lora/, mtp_head.pt, reader.pt) instead of --init-g.
 --eval2-runs: a second evaluation set, e.g. student rollouts on the --holdout tasks (allowed here: never trained on),
 reported as eval2_before / eval2_after.
-Usage: comp_distill_swe.py --out DIR [--k 2] [--init-g DIR | --init-dir DIR] [--n-train 1000] [--smoke]
+--compress-tools (2026-12-09): the content of every tool response is compressed too, as read-only K-token blocks
+(comp_history.template_segments, served with block_server --compress-tools); the targets are still the assistant tokens.
+Usage: comp_distill_swe.py --out DIR [--k 2] [--init-g DIR | --init-dir DIR] [--n-train 1000] [--compress-tools] [--smoke]
 """
 import argparse, glob, json, math, random, sys, time
 from pathlib import Path
@@ -38,7 +40,7 @@ from torch.utils.checkpoint import checkpoint
 from transformers import AutoTokenizer
 
 import run_swe_agent as A
-from neural.comp_history import BLK, flatten, layout_states, rollout_segments, score_targets
+from neural.comp_history import BLK, flatten, layout_states, plain_tokens, rollout_segments, score_targets
 from neural.model_loading import load_causal_lm
 from neural.mtp import MTPHead
 from neural.text_blocks import build_reader
@@ -75,6 +77,7 @@ def main():
     ap.add_argument('--holdout', help='JSON list of task ids whose rollouts are never used')
     ap.add_argument('--out', required=True); ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--smoke', action='store_true', help='8 rollouts x 2 epochs, 8k tokens: check the code path')
+    ap.add_argument('--compress-tools', action='store_true', help='tool responses as read-only blocks too')
     args = ap.parse_args()
     t0 = time.time()
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
@@ -109,16 +112,14 @@ def main():
             turns = [(tok(m['content'] or '', add_special_tokens=False)['input_ids'], True)
                      for m in msgs[2:] if m['role'] == 'assistant']
         try:
-            segs = rollout_segments(tok, msgs, turns, K, eos, render)
+            segs = rollout_segments(tok, msgs, turns, K, eos, render, tools=args.compress_tools)
         except ValueError:
             return None
         teacher, starts = [], []
         for seg in segs:                                  # ordinary tokens: the same stream without block fillers
             if seg[0] == BLK:
                 starts.append(len(teacher))
-                teacher += [t for b in seg[1] for t in b][:seg[2]]
-            else:
-                teacher += seg[1]
+            teacher += plain_tokens(seg)
         fl = flatten(segs, K)
         targets, b = [], 0
         for (first, n_blocks, n_real), start in zip(fl.queries, starts):

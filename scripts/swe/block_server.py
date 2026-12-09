@@ -17,6 +17,8 @@ Modes (same server code and sampling for every arm):
                 --write-k 1: the turn written autoregressively, history still in --k blocks (diagnostic)
                 --plain-recent N: the last N finished turns read as ordinary tokens, older ones as blocks
                 --block-lora: the --lora-watch adapter is not merged; it is added only at the history blocks
+                --compress-tools: tool response contents join the history as read-only blocks too (2026-12-09)
+                --plain-tools: with --compress-tools, the tool responses after the last turn read as ordinary tokens
 
 Thinking is off by default (enable_thinking=False), matching how the block checkpoints were trained. Tools are
 rendered with the model's own chat template (native XML tool calls). Sampling defaults follow Qwen's non-thinking
@@ -103,7 +105,8 @@ def build_engine(args):
         reader = build_reader(saved.get("kind", "mixing"), model.get_input_embeddings(), k, hidden).cuda()
         reader.load_state_dict(saved["state"], strict=False)
         engine = Engine(model, "chain", args.write_k or k, tok.eos_token_id, mtp=mtp, reader=reader.eval(),
-                        plain_turn=True, block_k=k, plain_recent=args.plain_recent, block_lora=args.block_lora, **common,
+                        plain_turn=True, block_k=k, plain_recent=args.plain_recent, block_lora=args.block_lora,
+                        compress_tools=args.compress_tools, plain_tools=args.plain_tools, **common,
                         **keep_blocks_args(args, tok))
     elif args.mode == "mtp-noverify":
         mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
@@ -306,6 +309,10 @@ def main():
                         help="hybrid: the --lora-watch adapter only at history-block positions (neural/masked_lora.py)")
     parser.add_argument("--plain-recent", type=int, default=0,
                         help="hybrid: the last N finished turns of the history read as ordinary tokens")
+    parser.add_argument("--compress-tools", action="store_true",
+                        help="hybrid: tool response contents join the history as K-token blocks (comp_history.TBLK)")
+    parser.add_argument("--plain-tools", action="store_true",
+                        help="hybrid + --compress-tools: the tool responses after the last turn read as ordinary tokens")
     parser.add_argument("--checkpoint")
     parser.add_argument("--keep-blocks", action="store_true", help="compressed: finished turns stay compressed")
     parser.add_argument("--reader-weights", help="compressed without --checkpoint: block reader {kind, k, state}")
@@ -332,6 +339,7 @@ def main():
     assert not args.keep_blocks or args.mode in ("compressed", "hybrid"), "--keep-blocks needs --mode compressed/hybrid"
     assert args.mode != "hybrid" or (args.keep_blocks and args.reader_weights), "hybrid needs --keep-blocks and --reader-weights"
     assert not args.block_lora or (args.mode == "hybrid" and args.lora_watch), "--block-lora needs --mode hybrid and --lora-watch"
+    assert not (args.compress_tools or args.plain_tools) or args.mode == "hybrid", "--compress/plain-tools: hybrid only"
     tok, engine = build_engine(args)
     engine.on_done = on_done
     if args.lora_watch:

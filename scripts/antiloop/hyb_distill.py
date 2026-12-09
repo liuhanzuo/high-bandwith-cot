@@ -18,7 +18,7 @@ import types
 import torch
 from transformers.cache_utils import DynamicCache, LinearAttentionCacheLayerMixin
 
-from neural.comp_history import BLK, TOK, flatten, mixed_embeds, mtp_tokens
+from neural.comp_history import BLK, TBLK, TOK, flatten, mixed_embeds, mtp_tokens, plain_tokens
 from neural.masked_lora import lora_mask
 
 
@@ -50,18 +50,34 @@ def read_only_view(cache):
     return out
 
 
-def turn_plan(segments, k, branch_max, branch_turns=1):
+def turn_plan(segments, k, branch_max, branch_turns=1, plain_tools=False):
     """per assistant turn: dict(seg = index of its BLK segment, P = fed index of its first block in the compressed
     layout, start = first fed index the branch re-reads, tokens = the turn's tokens incl. the stop token).
     The branch re-reads at most branch_max fed positions, back to the first block of the turn branch_turns before
-    at most (fed index 0 for the first turns)."""
+    at most (fed index 0 for the first turns).
+    plain_tools (2026-12-09, serving with --compress-tools --plain-tools): the tool responses (TBLK) between the previous
+    turn and this one are read as ordinary tokens in this turn's context; the turn then also carries prefix = its
+    context segments and Pb = the fed index of its first token in that context, and the branch starts at the first
+    of those tool responses at the latest."""
     fl = flatten(segments, k)
     plan, firsts = [], []
+    seg_start, x = [], 0
+    for s in segments:
+        seg_start.append(x)
+        x += len(s[1])
     blk = [i for i, s in enumerate(segments) if s[0] == BLK]
     for t, (i, (first, n_blocks, n_real)) in enumerate(zip(blk, fl.queries)):
         tokens = [x for b in segments[i][1] for x in b][:n_real]
         floor = firsts[t - branch_turns] if t >= branch_turns else 0
-        plan.append(dict(seg=i, P=first, start=max(floor, first - branch_max), tokens=tokens))
+        turn = dict(seg=i, P=first, start=max(floor, first - branch_max), tokens=tokens)
+        if plain_tools:
+            prev = blk[t - 1] if t else -1
+            tools = [j for j in range(prev + 1, i) if segments[j][0] == TBLK]
+            prefix = [(TOK, plain_tokens(s)) if j in tools else s for j, s in enumerate(segments[:i])]
+            turn.update(prefix=prefix, Pb=len(flatten(prefix, k).flat))
+            if tools:
+                turn["start"] = min(turn["start"], seg_start[tools[0]])
+        plan.append(turn)
         firsts.append(first)
     return fl, plan
 
@@ -99,7 +115,8 @@ class HybridScorer:
     def run(self, segments, plan, scored, branch_fn):
         """Main path over the compressed layout of ``segments``; at every turn index in ``scored`` (ascending),
         branch_fn(t, states, offset) gets the branch states [s_0 .. s_{k-1}] ([1, n, H], fed positions
-        [offset, offset + n) of the hybrid layout of turn t, whose turn tokens start at fed index plan[t]['P'])."""
+        [offset, offset + n) of the hybrid layout of turn t, whose turn tokens start at fed index plan[t]['P'], or
+        plan[t]['Pb'] with plain_tools)."""
         fl = flatten(segments, self.k)
         caches, p = self._new_caches(), 0
         for t in scored:
@@ -110,7 +127,7 @@ class HybridScorer:
                 with torch.no_grad():
                     self._feed(fl, p, start, caches)
                 p = start
-            fb = flatten(segments[:turn["seg"]] + [(TOK, turn["tokens"])], self.k)
+            fb = flatten(turn.get("prefix", segments[:turn["seg"]]) + [(TOK, turn["tokens"])], self.k)
             view = [read_only_view(c) for c in caches] if p > 0 else self._new_caches()
             states = self._feed(fb, start, len(fb.flat), view)
             branch_fn(t, states, start)

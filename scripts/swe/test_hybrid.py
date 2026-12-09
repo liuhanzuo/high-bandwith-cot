@@ -1,5 +1,6 @@
 """Tests for the hybrid serving mode (Engine(mode="chain", keep_blocks=True, plain_turn=True)) on a small model of the
-family (default Qwen3.5-2B), greedy decoding, 2026-12-08 (plain_recent cases WRITE:BLOCK:N added the same day).
+family (default Qwen3.5-2B), greedy decoding, 2026-12-08 (plain_recent cases WRITE:BLOCK:N added the same day;
+tool-response compression WRITE:BLOCK:N:T 2026-12-09, T = 1 compress_tools, 2 + plain_tools).
 
 Hybrid: the turn being written is decoded like chain mode (K tokens per step, fed back as K ordinary positions); every
 finished turn joins the history as compressed blocks (neural/comp_history.py). Multi-turn tool conversations:
@@ -35,8 +36,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="/jfs/hf/Qwen/Qwen3.5-2B")
     ap.add_argument("--cases", nargs="+", default=["2:2", "3:3", "1:2"],
-                    help="WRITE:BLOCK[:N] = tokens written per step : history block width [: last N turns read as "
-                         "ordinary tokens (plain_recent)]")
+                    help="WRITE:BLOCK[:N[:T]] = tokens written per step : history block width [: last N turns read as "
+                         "ordinary tokens (plain_recent) [: tool responses 1 = compressed, 2 = compressed except the "
+                         "ones after the last turn]]")
     ap.add_argument("--turns", type=int, default=4)
     ap.add_argument("--max-new", type=int, default=64)
     ap.add_argument("--fp32", action="store_true")
@@ -62,6 +64,7 @@ def main():
     for case in args.cases:
         k, bk, *rest = map(int, case.split(":"))            # k = tokens written per step, bk = history block width
         nr = rest[0] if rest else 0                         # plain_recent
+        tt = rest[1] if len(rest) > 1 else 0                # tool responses
         torch.manual_seed(0)
         mtp = MTPHead.from_checkpoint(args.model, model, dtype=dtype).eval()
         reader = MixingBlockReader(model.get_input_embeddings(), bk, model.config.hidden_size).cuda()
@@ -86,7 +89,8 @@ def main():
 
         def hybrid():
             return Engine(model, "chain", k, eos, mtp=mtp, reader=reader, keep_blocks=True, plain_turn=True,
-                          block_k=bk, plain_recent=nr, block_lora=args.block_lora, encode=encode, detok=detok, **common)
+                          block_k=bk, plain_recent=nr, block_lora=args.block_lora, compress_tools=tt >= 1,
+                          plain_tools=tt == 2, encode=encode, detok=detok, **common)
 
         def converse(run, sid, i, drop_cache=False):
             msgs = [{"role": "system", "content": "You solve tasks with the bash tool. Keep replies short."},
@@ -119,7 +123,8 @@ def main():
             if not turns[-1][1]:
                 continue
             n_stopped += 1
-            seg_same += rollout_segments(tok, msgs, turns, bk, eos, render) == run.engine.histories[f"a{i}"].segments
+            seg_same += (rollout_segments(tok, msgs, turns, bk, eos, render, tools=tt >= 1)
+                         == run.engine.histories[f"a{i}"].segments)
         rebuilt = [converse(run, f"b{i}", i, drop_cache=True) for i in range(len(tasks))]
         run2 = Runner(hybrid())
         batched = [None] * len(tasks)
@@ -140,10 +145,11 @@ def main():
                 for t, (toks, stopped) in enumerate(turns):
                     # segments up to this call's template text (turn t itself marked stopped only so that
                     # rollout_segments accepts a cut turn; its blocks are dropped)
-                    hist = rollout_segments(tok, msgs[:3 + 2 * t], turns[:t] + [(toks, True)], bk, eos, render)
-                    prefix = hist[:-1]                               # ... + (TOK, this call's template text)
-                    if nr:
-                        prefix = recent_layout(prefix, nr)[0]
+                    hist = rollout_segments(tok, msgs[:3 + 2 * t], turns[:t] + [(toks, True)], bk, eos, render,
+                                            tools=tt >= 1)
+                    prefix = hist[:-1]                               # ... + this call's template text segments
+                    if nr or tt == 2:
+                        prefix = recent_layout(prefix, nr, tt == 2)[0]
                     seq_t = list(toks) + ([eos] if stopped else [])
                     fl = flatten(prefix + [(TOK, seq_t)], bk)
                     P = len(flatten(prefix, bk).flat)                # fed index of the turn's first token
@@ -164,7 +170,8 @@ def main():
                                 worst.append(round(float(top[0] - top[1]), 4))
         if args.block_lora:
             hooks.set({})
-        res = dict(write_k=k, block_k=bk, plain_recent=nr, block_lora=n_hooked if args.block_lora else 0, turns=[len(t) for _, t, _ in seq], stopped=[sum(f for _, f in t) for _, t, _ in seq],
+        n_tblk = sum(sg[0] == "tblk" for h in run.engine.histories.values() for sg in h.segments)
+        res = dict(write_k=k, block_k=bk, plain_recent=nr, tools=tt, tool_block_segments=n_tblk, block_lora=n_hooked if args.block_lora else 0, turns=[len(t) for _, t, _ in seq], stopped=[sum(f for _, f in t) for _, t, _ in seq],
                    kinds=[kd for _, _, kd in seq], kinds_rebuilt=[kd for _, _, kd in rebuilt],
                    first_turn_vs_chain=f"{first_same}/{len(seq)}",
                    hit_vs_rebuilt=f"{same(seq, rebuilt)}/{len(seq)}", batched_vs_single=f"{same(seq, batched)}/{len(seq)}",

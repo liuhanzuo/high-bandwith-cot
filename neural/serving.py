@@ -43,7 +43,8 @@ import torch
 from transformers import DynamicCache
 from transformers.cache_utils import LinearAttentionCacheLayerMixin
 
-from .comp_history import BLK, TOK, closed_text, flatten, mixed_embeds, mtp_tokens, recent_layout, turn_blocks
+from .comp_history import (BLK, TOK, closed_text, flatten, mixed_embeds, mtp_tokens, recent_layout, template_segments,
+                           turn_blocks)
 from .masked_lora import lora_mask
 from .mtp import _choose, _head
 
@@ -474,7 +475,7 @@ class Engine:
                  top_k=20, top_p=0.8, seed=0, max_batch=24, token_budget=1_200_000, prefill_chunk=8192,
                  session_budget_bytes=80 * 2**30, device="cuda", on_done=None, tau=0.9, keep_blocks=False,
                  encode=None, detok=None, close=None, plain_turn=False, block_k=None, plain_recent=0,
-                 block_lora=False):
+                 block_lora=False, compress_tools=False, plain_tools=False):
         """keep_blocks (compressed mode, 2026-12-08): every finished assistant turn stays compressed in its session's
         context (neural/comp_history.py); items then carry "text" (the chat-template text of ``ids``), encode(text)
         -> ids tokenizes a suffix, detok(tokens) -> the reply text, close(reply) -> how the template renders the finished
@@ -492,7 +493,13 @@ class Engine:
         history has fewer turns, at the end of the prompt, as with plain_recent=0).
         block_lora (keep_blocks only, 2026-12-08): the backbone calls that feed history blocks set
         neural/masked_lora.lora_mask to the block positions, so a HookLoRA adapter applies there only; every other
-        call (decoding, template text) runs without a mask = the base weights."""
+        call (decoding, template text) runs without a mask = the base weights.
+        compress_tools (keep_blocks only, 2026-12-09): the content of every tool response in the new template text of
+        a call joins the history as read-only blocks (comp_history.template_segments, TBLK), read through the reader
+        like the turns' blocks (and with block_lora, the LoRA applies there too).
+        plain_tools (plain_turn + compress_tools): the tool responses after the last turn are read as ordinary tokens,
+        older ones as blocks (recent_layout(tools=True)); the session keeps the caches at the start of the first of
+        them, which the next call reads as blocks."""
         assert mode in ("chain", "compressed", "adaptive", "spec")
         assert not plain_turn or (mode == "chain" and keep_blocks and reader is not None), "plain_turn: chain + keep_blocks"
         assert not keep_blocks or ((mode == "compressed" or plain_turn) and encode is not None and detok is not None)
@@ -504,6 +511,9 @@ class Engine:
         assert not block_lora or keep_blocks, "block_lora needs keep_blocks"
         assert plain_recent == 0 or plain_turn, "plain_recent needs plain_turn"
         assert self.block_k == k or plain_turn, "block_k != k needs plain_turn"
+        self.compress_tools, self.plain_tools = compress_tools, plain_tools
+        assert not compress_tools or keep_blocks, "compress_tools needs keep_blocks"
+        assert not plain_tools or (plain_turn and compress_tools), "plain_tools needs plain_turn and compress_tools"
         self.histories = {}
         assert k == 1 or mtp is not None, "k > 1 needs the MTP head"
         assert mode != "compressed" or reader is not None
@@ -645,7 +655,8 @@ class Engine:
         sess = self.sessions.pop(sid, None) if sid else None
         text = item["text"]
         if hist is not None and len(text) > len(hist.text) and text.startswith(hist.text):
-            segments = hist.segments + [(TOK, self.encode(text[len(hist.text):]))]
+            segments = hist.segments + template_segments(self.encode, text[len(hist.text):], self.block_k,
+                                                         self.compress_tools)
             kind = "hit" if sess is not None else "rebuilt"
         else:
             segments, kind, sess = [(TOK, list(item["ids"]))], ("fresh" if hist is None else "reset"), None
@@ -654,7 +665,8 @@ class Engine:
             self.stats["prefix_hits"] += 1
         elif hist is not None:
             self.stats["prefix_misses"] += 1
-        layout, snap_seg = recent_layout(segments, self.plain_recent) if self.plain_recent else (segments, None)
+        layout, snap_seg = (recent_layout(segments, self.plain_recent, self.plain_tools)
+                            if self.plain_recent or self.plain_tools else (segments, None))
         fl = flatten(layout, self.block_k)
         n, p = len(fl.flat), (sess.fed if sess is not None else 0)
         caches = sess.caches if sess is not None else self._new_caches()
@@ -663,7 +675,7 @@ class Engine:
         self.stats["prefill_tokens"] += n - p
         embed = self.backbone.get_input_embeddings()
         snap = None
-        if snap_seg is not None:     # plain_recent: the next call reads layout[snap_seg] as blocks; keep the caches
+        if snap_seg is not None:     # plain_recent/_tools: the next call reads layout[snap_seg] as blocks; keep the caches
             q = len(flatten(layout[:snap_seg], self.block_k).flat)                     # at its start
             assert p <= q < n, (p, q, n)
             self._feed_mixed(fl, p, q, caches)

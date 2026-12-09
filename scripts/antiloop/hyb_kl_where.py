@@ -7,7 +7,9 @@ For AR (DPO r1) rollouts of held-out tasks, every scored turn's tokens are predi
 and KL(teacher || student) per token is dumped (teacher = DPO r1+r2 without the LoRA on the ordinary sequence), with
 the teacher stream and the turn spans, so hyb_kl_where_report.py can split the gap by where a token could be copied
 from (an earlier assistant turn = compressed history in hyb, or tool output / template text, or nowhere).
-Usage: hyb_kl_where.py --ckpt DIR --out FILE.pt [--turns-per-rollout 16] [--block-lora]
+--tools all (2026-12-09): the tool responses are compressed too (block_server --compress-tools), in both the history
+and this call; --tools old: as served with --plain-tools (the responses since the previous turn as ordinary tokens).
+Usage: hyb_kl_where.py --ckpt DIR --out FILE.pt [--turns-per-rollout 16] [--block-lora] [--tools none|all|old]
 """
 import argparse, glob, json, random, sys, time
 from pathlib import Path
@@ -20,7 +22,7 @@ import torch.nn.functional as F
 from transformers import AutoTokenizer
 
 import run_swe_agent as A
-from neural.comp_history import BLK, TOK, flatten, layout_states, rollout_segments
+from neural.comp_history import BLK, TOK, flatten, layout_states, plain_tokens, rollout_segments
 from hyb_distill import HybridScorer, turn_plan
 from neural.masked_lora import lora_mask, patch_peft
 
@@ -48,6 +50,7 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--block-lora', action='store_true',
                     help='the LoRA only at block positions (neural/masked_lora.py); plain layout = no LoRA')
+    ap.add_argument('--tools', default='none', choices=('none', 'all', 'old'))
     args = ap.parse_args()
     t0 = time.time()
     log = lambda **d: print(json.dumps(dict(t=round(time.time() - t0), **d)), flush=True)
@@ -69,17 +72,15 @@ def main():
         turns = [(tok(m['content'] or '', add_special_tokens=False)['input_ids'], True)
                  for m in msgs[2:] if m['role'] == 'assistant']
         try:
-            segs = rollout_segments(tok, msgs, turns, K, eos, render)
+            segs = rollout_segments(tok, msgs, turns, K, eos, render, tools=args.tools != 'none')
         except ValueError:
             return None
         teacher, starts = [], []
         for seg in segs:
             if seg[0] == BLK:
                 starts.append(len(teacher))
-                teacher += [t for b in seg[1] for t in b][:seg[2]]
-            else:
-                teacher += seg[1]
-        _, plan = turn_plan(segs, K, args.branch_max)
+            teacher += plain_tokens(seg)
+        _, plan = turn_plan(segs, K, args.branch_max, plain_tools=args.tools == 'old')
         for turn in plan:
             turn['tokens'] = turn['tokens'][:args.max_turn_tokens]
         ok = [t for t, st in enumerate(starts) if st + len(plan[t]['tokens']) <= args.max_tokens]
@@ -152,7 +153,7 @@ def main():
             hyb = {}
 
             def branch(t, states, offset):
-                seq, P, tst = plan[t]['tokens'], plan[t]['P'], starts[t]
+                seq, P, tst = plan[t]['tokens'], plan[t].get('Pb', plan[t]['P']), starts[t]
                 for dd in range(K):
                     sel = [(P - 1 + j - offset, tst + j + dd, j) for j in range(0, len(seq), K) if j + dd < len(seq)]
                     if not sel:
@@ -170,6 +171,7 @@ def main():
         out.append(rec)
         rows = rec['rows']
         log(stage='rollout', i=i, dir=d.split('rollouts/')[1], tokens=len(teacher), scored=len(rows),
+            fed=len(flatten(segs, K).flat),
             kl_hyb=round(sum(r[4] for r in rows if r[2] == 0) / max(1, sum(r[2] == 0 for r in rows)), 4),
             kl_plain=round(sum(r[6] for r in rows if r[2] == 0) / max(1, sum(r[2] == 0 for r in rows)), 4))
         torch.save(dict(args=vars(args), k=K, rollouts=out), args.out)

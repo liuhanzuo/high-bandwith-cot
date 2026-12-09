@@ -12,6 +12,9 @@ Layout of one conversation, ``segments``:
   (BLK, blocks, n_real)     one assistant turn: its generated tokens + the stop token if it stopped, cut into K-token
                             blocks, the last block filled up with the stop token; n_real = tokens before the fillers.
                             One backbone position per block, input reader(block)
+  (TBLK, blocks, n)         (2026-12-09, template_segments(tools=True)) the content of a tool response, read-only: whole
+                            K-token blocks (no fillers, n = len(blocks) * K), one position per block as BLK, but not an
+                            assistant turn (no MTP targets, not in Flat.queries); the remainder (< K tokens) stays TOK
 Flat stream F = every token in order (block slots and fillers included). Each fed position has a flat index (a token:
 its own; a block: its last slot). RoPE position = flat index. MTP depth d at a fed position with flat index i reads
 token F[i + d] (the pretraining pattern; at a block position that is slot d-1 of the next block, exactly as in
@@ -26,7 +29,8 @@ from dataclasses import dataclass
 
 import torch
 
-TOK, BLK = "tok", "blk"
+TOK, BLK, TBLK = "tok", "blk", "tblk"
+TOOL_OPEN, TOOL_CLOSE = "<tool_response>\n", "\n</tool_response>"
 
 
 def turn_blocks(tokens, stopped, eos, k):
@@ -60,7 +64,8 @@ def flatten(segments, k):
             F.extend(ids)
         else:
             _, bl, n_real = seg
-            queries.append((len(flat), len(bl), n_real))
+            if seg[0] == BLK:
+                queries.append((len(flat), len(bl), n_real))
             for b in bl:
                 if len(b) != k:
                     raise ValueError(f"block of width {len(b)}, k={k}")
@@ -72,14 +77,50 @@ def flatten(segments, k):
     return Flat(F, flat, kind, value, blocks, queries)
 
 
-def recent_layout(segments, n):
+def plain_tokens(seg):
+    """the ordinary tokens of a segment (a turn without its fillers)"""
+    if seg[0] == TOK:
+        return list(seg[1])
+    return [t for b in seg[1] for t in b][:seg[2]]
+
+
+def template_segments(encode, text, k, tools=False):
+    """segments of chat-template text: [(TOK, encode(text))], or with tools=True the content of every tool response
+    (between TOOL_OPEN and TOOL_CLOSE, encoded on its own) as (TBLK, whole K-token blocks, n) + its remainder as TOK.
+    Server and trainers split the same text the same way, so the layouts agree."""
+    if not tools:
+        return [(TOK, encode(text))]
+    out, pos = [], 0
+    while True:
+        a = text.find(TOOL_OPEN, pos)
+        b = text.find(TOOL_CLOSE, a + len(TOOL_OPEN)) if a >= 0 else -1
+        if b < 0:
+            break
+        out.append((TOK, encode(text[pos:a + len(TOOL_OPEN)])))
+        content = encode(text[a + len(TOOL_OPEN):b])
+        n = len(content) // k * k
+        if n:
+            out.append((TBLK, [content[i:i + k] for i in range(0, n, k)], n))
+        out.append((TOK, content[n:]))
+        pos = b
+    out.append((TOK, encode(text[pos:])))
+    return [sg for sg in out if sg[0] != TOK or sg[1]]
+
+
+def recent_layout(segments, n, tools=False):
     """``segments`` with its last ``n`` turns (BLK) read as ordinary tokens (their n_real tokens, no fillers), older
-    turns as blocks (hybrid serving with plain_recent=n), and the index of the turn where the layout of the next call
-    (one more turn) first differs from this one: the oldest turn read as tokens here (None without turns)."""
+    turns as blocks (hybrid serving with plain_recent=n); with tools=True also the tool responses after the last turn
+    (TBLK, plain_tools). Returns the layout and the index of the segment where the layout of the next call (one more
+    turn) first differs from this one: the oldest segment read as tokens here (None if none, or without turns)."""
     blk = [i for i, s in enumerate(segments) if s[0] == BLK]
     plain = set(blk[-n:]) if n else set()
-    out = [(TOK, [t for b in s[1] for t in b][:s[2]]) if i in plain else s for i, s in enumerate(segments)]
-    return out, (blk[max(0, len(blk) - n)] if blk else None)
+    if tools:
+        last = blk[-1] if blk else -1
+        plain |= {i for i, s in enumerate(segments) if s[0] == TBLK and i > last}
+    out = [(TOK, plain_tokens(s)) if i in plain else s for i, s in enumerate(segments)]
+    if not tools:
+        return out, (blk[max(0, len(blk) - n)] if blk else None)
+    return out, (min(plain) if plain else None)
 
 
 def mixed_embeds(embed, reader, fl: Flat, a, b, device):
@@ -137,8 +178,8 @@ def layout_states(core, reader, mtp, fl: Flat, k, device, checkpoint=None, upto=
     return states
 
 
-def rollout_segments(tok, msgs, turns, k, eos, render):
-    """segments of a finished rollout, as the server built them.
+def rollout_segments(tok, msgs, turns, k, eos, render, tools=False):
+    """segments of a finished rollout, as the server built them (tools: template_segments).
     msgs: the conversation (the first two = system + task); turns: per assistant message (tokens, stopped) with the
     generated token ids (stop token excluded); render(messages) = chat-template text with the generation prompt.
     Raises ValueError when the rendering is not prefix-stable or the tokens do not decode to the message."""
@@ -153,7 +194,8 @@ def rollout_segments(tok, msgs, turns, k, eos, render):
             raise ValueError(f"rendering is not prefix-stable at message {i}")
         if tok.decode(toks, skip_special_tokens=True) != (rest[i]["content"] or ""):
             raise ValueError(f"tokens do not decode to the message at {i}")
-        segments.append((TOK, tok(prompt[len(done):], add_special_tokens=False)["input_ids"]))
+        enc = lambda x: tok(x, add_special_tokens=False)["input_ids"]
+        segments += template_segments(enc, prompt[len(done):], k, tools) if done else [(TOK, enc(prompt))]
         blocks, n_real = turn_blocks(toks, stopped, eos, k)
         segments.append((BLK, blocks, n_real))
         done = prompt + closed_text(rest[i]["content"] or "")
