@@ -12,11 +12,11 @@
 # PLAINRECENT=N: the last N finished turns read as ordinary tokens, older ones compressed (block_server --plain-recent).
 # BLOCKLORA=1: the checkpoint's LoRA only at history-block positions (block_server --block-lora, neural/masked_lora.py).
 # TOOLS=all: tool responses compressed too (block_server --compress-tools); TOOLS=old: + the ones since the last turn
-# read as ordinary tokens (--plain-tools) (2026-12-09).
+# read as ordinary tokens (--plain-tools) (2026-12-09); TOOLS=oldN (e.g. old3): the ones of the last N turns.
 # Usage: [MAXNEW=4096] [G=3] [NSERV=1] [MTP=pretrained|trained] [WRITEK=1] [PLAINRECENT=N] [BLOCKLORA=1] [TOOLS=all|old] hyb_check.sh RUN CKPT_DIR TASKS.json
 set -uo pipefail
 RUN=$1; CK=$2; TASKS=$3; MTPSRC=${MTP:-pretrained}; TOOLS=${TOOLS:-none}
-case $TOOLS in none|all|old) ;; *) echo "TOOLS must be none, all or old"; exit 1;; esac
+case $TOOLS in none|all|old|old[0-9]*) ;; *) echo "TOOLS must be none, all, old or oldN"; exit 1;; esac
 A=/jfs/liuhanzuo/cot-research/antiloop; GD=$A/grpo/$RUN
 [ "$MTPSRC" = pretrained ] || [ "$MTPSRC" = trained ] || { echo "MTP must be pretrained or trained"; exit 1; }
 for f in lora/adapter_model.safetensors reader.pt report.json; do [ -e $CK/$f ] || { echo "$CK/$f missing"; exit 1; }; done
@@ -55,7 +55,7 @@ M="--k $K --reader-weights $CK/reader.pt --keep-blocks --max-new-tokens ${MAXNEW
 [ "${PLAINRECENT:-0}" -gt 0 ] && M="$M --plain-recent $PLAINRECENT"
 [ "${BLOCKLORA:-0}" = 1 ] && M="$M --block-lora"
 [ "$TOOLS" = all ] && M="$M --compress-tools"
-[ "$TOOLS" = old ] && M="$M --compress-tools --plain-tools"
+case $TOOLS in old) M="$M --compress-tools --plain-tools";; old*) M="$M --compress-tools --plain-tools ${TOOLS#old}";; esac
 SERVERS=""
 for i in $(seq 0 $(( ${NSERV:-1} - 1 ))); do
   MODE=hybrid bash /home/high-bandwith-cot/scripts/antiloop/submit_server_job.sh grpo-${RUN}a-g$i $M --lora $BASE \

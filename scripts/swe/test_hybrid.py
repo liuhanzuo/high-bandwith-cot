@@ -1,6 +1,6 @@
 """Tests for the hybrid serving mode (Engine(mode="chain", keep_blocks=True, plain_turn=True)) on a small model of the
 family (default Qwen3.5-2B), greedy decoding, 2026-12-08 (plain_recent cases WRITE:BLOCK:N added the same day;
-tool-response compression WRITE:BLOCK:N:T 2026-12-09, T = 1 compress_tools, 2 + plain_tools).
+tool-response compression WRITE:BLOCK:N:T 2026-12-09, T = 1 compress_tools, T >= 2 + plain_tools = T - 1).
 
 Hybrid: the turn being written is decoded like chain mode (K tokens per step, fed back as K ordinary positions); every
 finished turn joins the history as compressed blocks (neural/comp_history.py). Multi-turn tool conversations:
@@ -90,7 +90,7 @@ def main():
         def hybrid():
             return Engine(model, "chain", k, eos, mtp=mtp, reader=reader, keep_blocks=True, plain_turn=True,
                           block_k=bk, plain_recent=nr, block_lora=args.block_lora, compress_tools=tt >= 1,
-                          plain_tools=tt == 2, encode=encode, detok=detok, **common)
+                          plain_tools=max(0, tt - 1), encode=encode, detok=detok, **common)
 
         def converse(run, sid, i, drop_cache=False):
             msgs = [{"role": "system", "content": "You solve tasks with the bash tool. Keep replies short."},
@@ -148,8 +148,8 @@ def main():
                     hist = rollout_segments(tok, msgs[:3 + 2 * t], turns[:t] + [(toks, True)], bk, eos, render,
                                             tools=tt >= 1)
                     prefix = hist[:-1]                               # ... + this call's template text segments
-                    if nr or tt == 2:
-                        prefix = recent_layout(prefix, nr, tt == 2)[0]
+                    if nr or tt >= 2:
+                        prefix = recent_layout(prefix, nr, max(0, tt - 1))[0]
                     seq_t = list(toks) + ([eos] if stopped else [])
                     fl = flatten(prefix + [(TOK, seq_t)], bk)
                     P = len(flatten(prefix, bk).flat)                # fed index of the turn's first token

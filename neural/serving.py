@@ -497,9 +497,9 @@ class Engine:
         compress_tools (keep_blocks only, 2026-12-09): the content of every tool response in the new template text of
         a call joins the history as read-only blocks (comp_history.template_segments, TBLK), read through the reader
         like the turns' blocks (and with block_lora, the LoRA applies there too).
-        plain_tools (plain_turn + compress_tools): the tool responses after the last turn are read as ordinary tokens,
-        older ones as blocks (recent_layout(tools=True)); the session keeps the caches at the start of the first of
-        them, which the next call reads as blocks."""
+        plain_tools (plain_turn + compress_tools, False/True or N): the tool responses after the N-th turn from the end
+        (True = 1: since the last turn) are read as ordinary tokens, older ones as blocks (recent_layout(tools=N));
+        the session keeps the caches at the start of the first of them, which the next call reads as blocks."""
         assert mode in ("chain", "compressed", "adaptive", "spec")
         assert not plain_turn or (mode == "chain" and keep_blocks and reader is not None), "plain_turn: chain + keep_blocks"
         assert not keep_blocks or ((mode == "compressed" or plain_turn) and encode is not None and detok is not None)
@@ -511,7 +511,7 @@ class Engine:
         assert not block_lora or keep_blocks, "block_lora needs keep_blocks"
         assert plain_recent == 0 or plain_turn, "plain_recent needs plain_turn"
         assert self.block_k == k or plain_turn, "block_k != k needs plain_turn"
-        self.compress_tools, self.plain_tools = compress_tools, plain_tools
+        self.compress_tools, self.plain_tools = compress_tools, int(plain_tools)
         assert not compress_tools or keep_blocks, "compress_tools needs keep_blocks"
         assert not plain_tools or (plain_turn and compress_tools), "plain_tools needs plain_turn and compress_tools"
         self.histories = {}

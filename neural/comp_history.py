@@ -107,15 +107,17 @@ def template_segments(encode, text, k, tools=False):
     return [sg for sg in out if sg[0] != TOK or sg[1]]
 
 
-def recent_layout(segments, n, tools=False):
+def recent_layout(segments, n, tools=0):
     """``segments`` with its last ``n`` turns (BLK) read as ordinary tokens (their n_real tokens, no fillers), older
-    turns as blocks (hybrid serving with plain_recent=n); with tools=True also the tool responses after the last turn
-    (TBLK, plain_tools). Returns the layout and the index of the segment where the layout of the next call (one more
-    turn) first differs from this one: the oldest segment read as tokens here (None if none, or without turns)."""
+    turns as blocks (hybrid serving with plain_recent=n); with tools=N > 0 also the tool responses (TBLK) after the
+    N-th turn from the end (N=1: the responses since the last turn; plain_tools). Returns the layout and the index of
+    the segment where the layout of the next call (one more turn) first differs from this one: the oldest segment
+    read as tokens here (None if none, or without turns)."""
+    tools = int(tools)
     blk = [i for i, s in enumerate(segments) if s[0] == BLK]
     plain = set(blk[-n:]) if n else set()
     if tools:
-        last = blk[-1] if blk else -1
+        last = blk[-tools] if len(blk) >= tools else -1
         plain |= {i for i, s in enumerate(segments) if s[0] == TBLK and i > last}
     out = [(TOK, plain_tokens(s)) if i in plain else s for i, s in enumerate(segments)]
     if not tools:

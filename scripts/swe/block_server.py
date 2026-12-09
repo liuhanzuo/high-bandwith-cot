@@ -18,7 +18,8 @@ Modes (same server code and sampling for every arm):
                 --plain-recent N: the last N finished turns read as ordinary tokens, older ones as blocks
                 --block-lora: the --lora-watch adapter is not merged; it is added only at the history blocks
                 --compress-tools: tool response contents join the history as read-only blocks too (2026-12-09)
-                --plain-tools: with --compress-tools, the tool responses after the last turn read as ordinary tokens
+                --plain-tools [N]: with --compress-tools, the tool responses after the N-th turn from the end
+                (default 1: since the last turn) read as ordinary tokens
 
 Thinking is off by default (enable_thinking=False), matching how the block checkpoints were trained. Tools are
 rendered with the model's own chat template (native XML tool calls). Sampling defaults follow Qwen's non-thinking
@@ -311,8 +312,9 @@ def main():
                         help="hybrid: the last N finished turns of the history read as ordinary tokens")
     parser.add_argument("--compress-tools", action="store_true",
                         help="hybrid: tool response contents join the history as K-token blocks (comp_history.TBLK)")
-    parser.add_argument("--plain-tools", action="store_true",
-                        help="hybrid + --compress-tools: the tool responses after the last turn read as ordinary tokens")
+    parser.add_argument("--plain-tools", type=int, nargs="?", const=1, default=0,
+                        help="hybrid + --compress-tools: the tool responses of the last N turns (default 1) read as "
+                             "ordinary tokens")
     parser.add_argument("--checkpoint")
     parser.add_argument("--keep-blocks", action="store_true", help="compressed: finished turns stay compressed")
     parser.add_argument("--reader-weights", help="compressed without --checkpoint: block reader {kind, k, state}")
