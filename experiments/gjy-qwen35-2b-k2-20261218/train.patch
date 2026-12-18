@@ -1,0 +1,82 @@
+--- a/scripts/gsm8k_block_train.py
++++ b/scripts/gsm8k_block_train.py
+@@ -115,6 +115,40 @@
+         "samples": results[:8],
+     }, results
+
++
++
++def backward_batch(backbone,writer,reader,chunk,k,tokenizer,device,optimizer):
++    from neural.mtp import mtp_block_logits
++    assert k == 2 and writer.kind == 'mtp'
++    nt = sum(len(c)+1 for p,c in chunk)
++    def one_part(part):
++        b=collate_blocks(part,k,tokenizer.eos_token_id,tokenizer.pad_token_id,device)
++        scores=mtp_block_logits(backbone,reader,writer,b,k)
++        loss=F.cross_entropy(scores.flatten(0,-2),b.targets.flatten(),ignore_index=IGNORE,reduction='sum')/nt
++        del scores
++        loss.backward()
++        return loss.detach()
++    import gc
++    size=min(4,len(chunk))
++    while size>1 and size*max(len(c)+2 for p,c in chunk)>4608:
++        size//=2
++    while True:
++        optimizer.zero_grad(set_to_none=True)
++        parts=[]
++        start_rng=torch.cuda.get_rng_state()
++        try:
++            for j in range(0,len(chunk),size):
++                parts.append(one_part(chunk[j:j+size]))
++            return torch.stack(parts).sum(),len(parts)
++        except torch.cuda.OutOfMemoryError:
++            if size==1:raise
++            size=max(1,size//2)
++            print(json.dumps(dict(retry_physical_batch=size)),flush=True)
++        optimizer.zero_grad(set_to_none=True)
++        parts.clear()
++        gc.collect()
++        torch.cuda.empty_cache()
++        torch.cuda.set_rng_state(start_rng)
+
+ def main():
+     parser = argparse.ArgumentParser()
+@@ -251,6 +285,7 @@
+     history = []
+     order = []
+     student.train()
++    print(json.dumps(dict(schedule=total_steps,epoch_examples=len(examples),effective_batch=args.batch_size)),flush=True)
+     for step in range(total_steps):
+         if epoch_batches is not None:
+             if not order:
+@@ -263,17 +298,8 @@
+                 order = list(range(len(examples)))
+                 random.shuffle(order)
+             chunk = [examples[order.pop()] for _ in range(min(args.batch_size, len(order)))]
+-        batch = collate_blocks(chunk, args.k, tokenizer.eos_token_id, tokenizer.pad_token_id, device)
+-        if args.writer == "mtp":
+-            from neural.mtp import mtp_block_logits
+-            logits = mtp_block_logits(backbone, reader, writer, batch, args.k)
+-            loss = F.cross_entropy(logits.reshape(-1, logits.shape[-1]), batch.targets.reshape(-1), ignore_index=IGNORE)
+-            del logits
+-        else:
+-            hidden, _ = teacher_forced_hidden(backbone, reader, batch, args.k)
+-            loss = block_loss(writer, hidden, batch.targets, batch.blocks)
+-        optimizer.zero_grad(set_to_none=True)
+-        loss.backward()
++        # Exact token-weighted gradient accumulation within the original optimizer batch.
++        loss, pieces = backward_batch(backbone, writer, reader, chunk, args.k, tokenizer, device, optimizer)
+         lora_norm = torch.nn.utils.clip_grad_norm_(lora_params, 1.0).item() if lora_params else 0.0
+         adapter_norm = torch.nn.utils.clip_grad_norm_([p for p in adapter_params if p.requires_grad], 1.0).item()
+         skipped = not (math.isfinite(lora_norm) and math.isfinite(adapter_norm) and math.isfinite(loss.item()))
+@@ -286,8 +312,8 @@
+                         "skipped": skipped})
+         live.log({"train/loss": loss.item(), "train/lora_grad_norm": lora_norm, "train/adapter_grad_norm": adapter_norm},
+                  step=step)
+-        if step % 25 == 0 or step + 1 == total_steps:
+-            log({**history[-1], "elapsed": round(time.monotonic() - started, 1)})
++        if step < 4 or step % 25 == 0 or step + 1 == total_steps:
++            log({**history[-1], "pieces":pieces,"peak_GiB":round(torch.cuda.max_memory_allocated()/2**30,3),"elapsed": round(time.monotonic() - started, 1)})
+     report["history"] = history
+
+     if not args.freeze_backbone:                  # frozen backbone: nothing to save (no lora/ directory)

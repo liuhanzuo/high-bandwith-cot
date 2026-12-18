@@ -1,0 +1,18 @@
+{
+  "test.jsonl": "6714ec4cc3e30237b38e472192e0de4c1cb075ba28b98e0d44332864bd56900e",
+  "combined-v2-traces-train.jsonl": "c416fff1d823cbc136b17fb853d058ef4259af425d9a5f0e698884e7666c1b8e",
+  "tulu.jsonl": "bbd3ab5fc62840eeeb4db688614dca5adf10cf2dbe2a2e399c7b1e186fa4a943",
+  "prolong_windows.jsonl": "9e5308c1c6a90af64d7cb6b31e2442a424ed31a0e938d3fa95f4135bbf79797c",
+  "train_runtime.py": "7a83385bdec9b9aa5fce5e675aa84305f42a601b5c4d1f59227a3b2588bb3285",
+  "comparison_runtime.py": "3ab433e245bb6ae80f433013eb64598910c1f3ce7d5d37cc775b57140e9be33c",
+  "model_config.json": "ed1c1723241f23f7f4e23430759cbd7dcfb4103cbdfe052bfe7626b57c2615b4",
+  "ar/matched.jsonl": "abaa7a1cfa017116c6184b1dcbd0e0a88df59a98debe9c2476e3782885768c35",
+  "big2-mtp-std-k2/matched.jsonl": "14693e821459b0c8c04290c24a1476c83a88c5d6e9822071debcf17841de4451",
+  "big2-mtp-std-k2/adapters.pt": "d0ef8641090a0908fbd6207ad55716110f1dcdf290f1b3f4330af69c6081ddce",
+  "big2-mtp-std-k2/lora/adapter_model.safetensors": "3017cdf2a4097b42d7405bc4981e2f61bf1e150473eee4c605301293a2829ca1",
+  "big2-mtp-std-k2/test-predictions.jsonl": "14693e821459b0c8c04290c24a1476c83a88c5d6e9822071debcf17841de4451",
+  "gen-mtp-k2/matched.jsonl": "2ce77aff53dad498b7e1ac6c405681152871c9fa80f2161f80be1db7bb57c967",
+  "gen-mtp-k2/adapters.pt": "ca047a079bb9d6c83d84d24fe0e15cf352fe92684a10ef6e60c1af3f5fb76f76",
+  "gen-mtp-k2/lora/adapter_model.safetensors": "dc115bd4a5bd0b300565493a683960c42b38a38ef692e42a26e77ba5326eb6b4",
+  "gen-mtp-k2/test-predictions.jsonl": "2ce77aff53dad498b7e1ac6c405681152871c9fa80f2161f80be1db7bb57c967"
+}
