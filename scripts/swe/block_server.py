@@ -110,7 +110,8 @@ def build_engine(args):
         reader.load_state_dict(saved["state"], strict=False)
         engine = Engine(model, "chain", args.write_k or k, tok.eos_token_id, mtp=mtp, reader=reader.eval(),
                         plain_turn=True, block_k=k, plain_recent=args.plain_recent, block_lora=args.block_lora,
-                        compress_tools=args.compress_tools, plain_tools=args.plain_tools, **common, **chain,
+                        compress_tools=args.compress_tools, plain_tools=args.plain_tools,
+                        keep_head=args.keep_head, keep_tail=args.keep_tail, **common, **chain,
                         **keep_blocks_args(args, tok))
     elif args.mode == "mtp-noverify":
         mtp = MTPHead.from_checkpoint(args.model, model, weights=args.mtp_weights).eval()
@@ -249,9 +250,11 @@ def watch_lora(args, engine, swap):
 
 
 def make_handler(args, tok, engine):
+    extra = {"reasoning_effort": args.reasoning_effort} if args.reasoning_effort else {}   # unset: the template's xhigh
+
     def encode(body):
         text = tok.apply_chat_template(body["messages"], tools=body.get("tools") or None, tokenize=False,
-                                       add_generation_prompt=True, enable_thinking=args.thinking)
+                                       add_generation_prompt=True, enable_thinking=args.thinking, **extra)
         return tok(text, add_special_tokens=False)["input_ids"], text
 
     class Handler(BaseHTTPRequestHandler):
@@ -326,11 +329,18 @@ def main():
                         help="hybrid: the --lora-watch adapter only at history-block positions (neural/masked_lora.py)")
     parser.add_argument("--plain-recent", type=int, default=0,
                         help="hybrid: the last N finished turns of the history read as ordinary tokens")
-    parser.add_argument("--compress-tools", action="store_true",
-                        help="hybrid: tool response contents join the history as K-token blocks (comp_history.TBLK)")
+    parser.add_argument("--compress-tools", nargs="?", const="all", default=None, choices=["all", "reads"],
+                        help="hybrid: tool response contents join the history as K-token blocks (comp_history.TBLK); "
+                             "'reads' compresses only what is not file content (a cat/sed -n/git show response stays "
+                             "ordinary tokens), 2026-12-10")
     parser.add_argument("--plain-tools", type=int, nargs="?", const=1, default=0,
                         help="hybrid + --compress-tools: the tool responses of the last N turns (default 1) read as "
                              "ordinary tokens")
+    parser.add_argument("--keep-head", type=int, default=0,
+                        help="hybrid + --compress-tools: every compressed tool response keeps its first N tokens as "
+                             "ordinary tokens, only the middle becomes blocks (2026-12-10)")
+    parser.add_argument("--keep-tail", type=int, default=0,
+                        help="hybrid + --compress-tools: likewise its last N tokens (closed calls, assertion lines)")
     parser.add_argument("--call-guard", action="store_true",
                         help="ar / mtp-noverify / hybrid: after '</parameter>\\n</' the next token is 'function'")
     parser.add_argument("--checkpoint")
@@ -345,6 +355,8 @@ def main():
     parser.add_argument("--port", type=int, default=8711)
     parser.add_argument("--ready-file", required=True)
     parser.add_argument("--thinking", action="store_true")
+    parser.add_argument("--reasoning-effort", choices=["xhigh", "medium", "low"],
+                        help="with --thinking: Qwen3.8 template reasoning_effort (default: the template's xhigh)")
     parser.add_argument("--temperature", type=float, default=0.7)
     parser.add_argument("--top-k", type=int, default=20)
     parser.add_argument("--top-p", type=float, default=0.8)
@@ -359,7 +371,9 @@ def main():
     assert not args.keep_blocks or args.mode in ("compressed", "hybrid"), "--keep-blocks needs --mode compressed/hybrid"
     assert args.mode != "hybrid" or (args.keep_blocks and args.reader_weights), "hybrid needs --keep-blocks and --reader-weights"
     assert not args.block_lora or (args.mode == "hybrid" and args.lora_watch), "--block-lora needs --mode hybrid and --lora-watch"
-    assert not (args.compress_tools or args.plain_tools) or args.mode == "hybrid", "--compress/plain-tools: hybrid only"
+    assert not (args.compress_tools or args.plain_tools or args.keep_head or args.keep_tail) or args.mode == "hybrid", \
+        "--compress/plain-tools/keep-head/keep-tail: hybrid only"
+    assert not (args.keep_head or args.keep_tail) or args.compress_tools, "--keep-head/--keep-tail need --compress-tools"
     assert not args.call_guard or args.mode in ("ar", "mtp-noverify", "hybrid"), "--call-guard: ar, mtp-noverify, hybrid"
     tok, engine = build_engine(args)
     engine.on_done = on_done

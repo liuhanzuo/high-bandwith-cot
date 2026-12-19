@@ -13,11 +13,16 @@
 # BLOCKLORA=1: the checkpoint's LoRA only at history-block positions (block_server --block-lora, neural/masked_lora.py).
 # TOOLS=all: tool responses compressed too (block_server --compress-tools); TOOLS=old: + the ones since the last turn
 # read as ordinary tokens (--plain-tools) (2026-12-09); TOOLS=oldN (e.g. old3): the ones of the last N turns.
+# TOOLS=reads (2026-12-10): only what is not file content compressed (block_server --compress-tools reads) -- a
+# cat/sed -n/git show response stays ordinary tokens, a grep listing or a test log becomes blocks.
 # GUARD=1: tool-call format guard (block_server --call-guard: after "</parameter>\n</" the next token is "function").
-# Usage: [MAXNEW=4096] [G=3] [NSERV=1] [MTP=pretrained|trained] [WRITEK=1] [PLAINRECENT=N] [BLOCKLORA=1] [TOOLS=all|old] [GUARD=1] hyb_check.sh RUN CKPT_DIR TASKS.json
+# HEAD=N / TAIL=N (2026-12-10, with any compress rule): every compressed tool response keeps its first/last N tokens
+# as ordinary tokens, only the middle becomes blocks (block_server --keep-head/--keep-tail) -- a listing or a log
+# says what it found in its first lines, and the model re-issues the call when it cannot see them.
+# Usage: [MAXNEW=4096] [G=3] [NSERV=1] [MTP=pretrained|trained] [WRITEK=1] [PLAINRECENT=N] [BLOCKLORA=1] [TOOLS=all|old|reads] [GUARD=1] [HEAD=N] [TAIL=N] hyb_check.sh RUN CKPT_DIR TASKS.json
 set -uo pipefail
 RUN=$1; CK=$2; TASKS=$3; MTPSRC=${MTP:-pretrained}; TOOLS=${TOOLS:-none}
-case $TOOLS in none|all|old|old[0-9]*) ;; *) echo "TOOLS must be none, all, old or oldN"; exit 1;; esac
+case $TOOLS in none|all|reads|old|old[0-9]*) ;; *) echo "TOOLS must be none, all, reads, old or oldN"; exit 1;; esac
 A=/jfs/liuhanzuo/cot-research/antiloop; GD=$A/grpo/$RUN
 [ "$MTPSRC" = pretrained ] || [ "$MTPSRC" = trained ] || { echo "MTP must be pretrained or trained"; exit 1; }
 for f in lora/adapter_model.safetensors reader.pt report.json; do [ -e $CK/$f ] || { echo "$CK/$f missing"; exit 1; }; done
@@ -56,8 +61,11 @@ M="--k $K --reader-weights $CK/reader.pt --keep-blocks --max-new-tokens ${MAXNEW
 [ "${PLAINRECENT:-0}" -gt 0 ] && M="$M --plain-recent $PLAINRECENT"
 [ "${BLOCKLORA:-0}" = 1 ] && M="$M --block-lora"
 [ "${GUARD:-0}" = 1 ] && M="$M --call-guard"
-[ "$TOOLS" = all ] && M="$M --compress-tools"
+case $TOOLS in all) M="$M --compress-tools";; reads) M="$M --compress-tools reads";; esac
 case $TOOLS in old) M="$M --compress-tools --plain-tools";; old*) M="$M --compress-tools --plain-tools ${TOOLS#old}";; esac
+case $TOOLS in none) [ "${HEAD:-0}${TAIL:-0}" = 00 ] || { echo "HEAD/TAIL need a compress rule (TOOLS=all|old|reads)"; exit 1; };; esac
+[ "${HEAD:-0}" -gt 0 ] && M="$M --keep-head $HEAD"
+[ "${TAIL:-0}" -gt 0 ] && M="$M --keep-tail $TAIL"
 SERVERS=""
 for i in $(seq 0 $(( ${NSERV:-1} - 1 ))); do
   MODE=hybrid bash /home/high-bandwith-cot/scripts/antiloop/submit_server_job.sh grpo-${RUN}a-g$i $M --lora $BASE \

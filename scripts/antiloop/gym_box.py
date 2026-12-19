@@ -28,6 +28,9 @@ recompiled in place first (ninja for meson builds, else setup.py build_ext --inp
 import fcntl, hashlib, json, os, re, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent/'swe'))
+from swe_box import SetupError, strip_future_git  # noqa: E402,F401   (offline boxes, 12-19: see swe_box.STRIP_FUTURE_GIT)
+
 ROOT = Path('/scratch/gym')
 IMG, TMP = ROOT/'img', ROOT/'tmp'
 SIF_DIR = Path('/jfs/liuhanzuo/cot-research/antiloop/sif')
@@ -188,11 +191,14 @@ def _cpu_slice(key):
 
 
 class Box:
-    def __init__(self, iid, run_dir, hub=False):
+    def __init__(self, iid, run_dir, hub=False, offline=False):
+        """offline=True (12-19): no network and git history cut back to the base commit's past, as swe_box.Box."""
         self.iid, self.img = iid, pull(iid, hub=hub)
         self.dir = Path(run_dir)
+        self.offline = offline
         for sub in ('ov', 'work', 'io'):
             (self.dir/sub).mkdir(parents=True, exist_ok=True)
+        self.git_strip = strip_future_git(self) if offline else None
 
     def run(self, cmd, timeout=600):
         """Run `cmd` in the sandbox, pinned to SANDBOX_CPUS cores with thread/build parallelism capped to match.
@@ -208,7 +214,8 @@ class Box:
                 # run took ~150 GB (12-05). Cap it and Ray's CPU count like the other pools.
                 f'MODIN_CPUS={n},MODIN_MEMORY={8 * 2**30},RAY_DISABLE_MEMORY_MONITOR=1')
         argv = ['taskset', '-c', cpus,
-                'singularity', 'exec', '--userns', '--contain', '--cleanenv', '--overlay', str(self.dir/'ov'), '--workdir', str(self.dir/'work'),
+                'singularity', 'exec', '--userns', '--contain', '--cleanenv', *(['--net', '--network', 'none'] if self.offline else []),
+                '--overlay', str(self.dir/'ov'), '--workdir', str(self.dir/'work'),
                 '--bind', f"{self.dir/'io'}:/swe_io", '--pwd', '/testbed',
                 '--env', f'PAGER=cat,GIT_PAGER=cat,TERM=dumb,PYTEST_XDIST_AUTO_NUM_WORKERS={n},{caps}',
                 str(self.img), 'bash', '-lc', 'source /opt/miniconda3/bin/activate testbed 2>/dev/null; ' + cmd]

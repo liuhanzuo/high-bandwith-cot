@@ -25,6 +25,7 @@ The chat template text of a conversation must be prefix-stable: the text of call
 the generated text (trimmed, as the template renders it: closed_text) + the end-of-turn marker (checked by the server
 and by rollout_segments). The context keeps the raw generated tokens either way.
 """
+import re
 from dataclasses import dataclass
 
 import torch
@@ -32,6 +33,52 @@ import torch
 TOK, BLK, TBLK = "tok", "blk", "tblk"
 TOOL_OPEN, TOOL_CLOSE = "<tool_response>\n", "\n</tool_response>"
 
+
+# ------------------------------------------------------------------------------------------- tool response kinds
+# (2026-12-10) Which tool responses are worth keeping verbatim. Measured on the main K=2 SWE run (share of the tool
+# output's tokens): 43.7% file content (`cat`/`sed -n`/`head`/`tail`, and `git diff`/`git show`), 37.3% grep/find
+# listings, 7.5% test runs, 3.5% heredocs that write a file. A later edit has to reproduce the *tokens of a file*, not
+# a listing or a log, so compress_tools="reads" keeps exactly those plain.
+_READ = re.compile(r'(^|[\s;&|(])(cat|sed\s+-n|head|tail|less|nl|awk)\b')
+_VIEW = re.compile(r'str_replace_editor\s+view|^\s*python[0-9.]*\s+-c[^\n]*open\(')
+_GITSHOW = re.compile(r'git\s+(diff|show)\b')      # patches and file contents; never `git log` / `git status`
+_PARAM_CMD = re.compile(r'<parameter=command>\n?(.*?)\n?</parameter>', re.S)
+_TEST = re.compile(r'(^|[\s;&|(])(pytest|py\.test|tox|nosetests)\b|-m\s+(pytest|unittest)|runtests\.py\b'
+                   r'|(^|[\s;&|(])python[0-9.]*\s+(tests?/|-\s*<<)')
+
+
+def tool_kind(cmd):
+    """'read' (file content, keep verbatim), 'write' (a heredoc into a file: output is an exit code), 'test',
+    'search' (grep/find/listing behind a pipe or alone), or 'other'. ``cmd`` None -> 'unknown'."""
+    if cmd is None:
+        return "unknown"
+    if "<<" in cmd and re.search(r'(?<![>\d])>\s*[^\s|&;<>]', cmd.split("<<", 1)[0]):
+        return "write"
+    if _TEST.search(cmd):
+        return "test"
+    if _VIEW.search(cmd) or _GITSHOW.search(cmd):
+        return "read"
+    if _READ.search(cmd) and "|" not in cmd:
+        return "read"
+    if _READ.search(cmd) or re.search(r'(^|[\s;&|(])(grep|rg|find|ls|wc|git\s+(log|status|grep))\b', cmd):
+        return "search"
+    return "other"
+
+
+def _commands(text):
+    """the bash command of every tool call in this text, in order. The template renders a turn's calls (one or
+    several, when the model issued parallel calls) before their responses, and both in the same order, so the k-th
+    command belongs to the k-th tool response."""
+    return [m.group(1) for m in _PARAM_CMD.finditer(text)]
+
+
+def pending_commands(text):
+    """the commands of the tool calls in ``text`` from the (number of tool responses in ``text``)-th one on, in order:
+    the commands that answer the tool responses that come *next*. A response and a call are rendered as
+    "the turn's calls, then their responses", and both in the same order, so the r-th response of a rendering answers
+    its r-th call -- which is what ``template_segments(cmds=...)`` needs for the next slice of the conversation (the
+    server's and the trainers' slices start after a closed turn, so the senders of their responses lie in the prefix)."""
+    return tuple(_commands(text)[text.count(TOOL_OPEN):])
 
 def turn_blocks(tokens, stopped, eos, k):
     """generated tokens of one turn (stop token excluded) -> (K-token blocks, n_real)"""
@@ -84,13 +131,24 @@ def plain_tokens(seg):
     return [t for b in seg[1] for t in b][:seg[2]]
 
 
-def template_segments(encode, text, k, tools=False):
+def template_segments(encode, text, k, tools=False, cmds=None, head=0, tail=0):
     """segments of chat-template text: [(TOK, encode(text))], or with tools=True the content of every tool response
     (between TOOL_OPEN and TOOL_CLOSE, encoded on its own) as (TBLK, whole K-token blocks, n) + its remainder as TOK.
+    ``tools="reads"`` (2026-12-10) compresses only what is not file content: a response whose command reads a file
+    (tool_kind == 'read') is left as ordinary tokens, so the blocks it would have replaced are TOK instead. The
+    commands are those of the responses in ``text``, in order: the tool calls in the text itself, or (the server and
+    the trainers hand it one slice of a conversation, whose responses were asked for by calls in an earlier slice)
+    ``pending_commands`` of the text before this one.
+    ``head``/``tail`` (2026-12-10) are the tokens kept as ordinary tokens at the start/end of every compressed
+    response, the rest becoming blocks: a listing or a log says what it found in its first lines, and a model that
+    cannot see them re-issues the same call (the loops that cost `--compress-tools reads` 30 points). They take
+    effect only on compressed responses (tools=all: every one; tools="reads": the non-file-reads).
     Server and trainers split the same text the same way, so the layouts agree."""
     if not tools:
         return [(TOK, encode(text))]
-    out, pos = [], 0
+    only_reads = tools == "reads"
+    cmds = list(cmds or ()) + (_commands(text) if only_reads else [])
+    out, pos, j = [], 0, 0
     while True:
         a = text.find(TOOL_OPEN, pos)
         b = text.find(TOOL_CLOSE, a + len(TOOL_OPEN)) if a >= 0 else -1
@@ -98,11 +156,16 @@ def template_segments(encode, text, k, tools=False):
             break
         out.append((TOK, encode(text[pos:a + len(TOOL_OPEN)])))
         content = encode(text[a + len(TOOL_OPEN):b])
-        n = len(content) // k * k
+        keep = only_reads and tool_kind(cmds[j] if j < len(cmds) else None) == "read"
+        h = 0 if keep else min(head, len(content))
+        t = 0 if keep else min(tail, len(content) - h)
+        mid = content[h:len(content) - t]
+        n = 0 if keep else len(mid) // k * k
+        out[-1] = (TOK, out[-1][1] + content[:h])
         if n:
-            out.append((TBLK, [content[i:i + k] for i in range(0, n, k)], n))
-        out.append((TOK, content[n:]))
-        pos = b
+            out.append((TBLK, [mid[i:i + k] for i in range(0, n, k)], n))
+        out.append((TOK, mid[n:] + content[len(content) - t:]))
+        pos, j = b, j + 1
     out.append((TOK, encode(text[pos:])))
     return [sg for sg in out if sg[0] != TOK or sg[1]]
 
@@ -195,27 +258,41 @@ def layout_states(core, reader, mtp, fl: Flat, k, device, checkpoint=None, upto=
     return states
 
 
-def rollout_segments(tok, msgs, turns, k, eos, render, tools=False):
-    """segments of a finished rollout, as the server built them (tools: template_segments).
+def rollout_segments(tok, msgs, turns, k, eos, render, tools=False, head=0, tail=0, check=None, truncate=False):
+    """segments of a finished rollout, as the server built them (tools/head/tail: template_segments).
     msgs: the conversation (the first two = system + task); turns: per assistant message (tokens, stopped) with the
     generated token ids (stop token excluded); render(messages) = chat-template text with the generation prompt.
-    Raises ValueError when the rendering is not prefix-stable or the tokens do not decode to the message."""
+    Raises ValueError when the rendering is not prefix-stable or the tokens do not decode to the message.
+    check(decoded, message) (2026-12-18, thinking runs): whether a turn's decoded tokens belong to its message (default:
+    equal to its content; with thinking the tokens hold reasoning + '</think>' + content, the message splits them).
+    The server closes a turn as closed_text(decoded tokens), which equals closed_text(content) when they are equal.
+    truncate: at the first turn that fails either check, return the segments of the turns before it instead of raising
+    (the server reset its history there: from then on it read the whole prompt as ordinary tokens)."""
     context, rest = msgs[:2], msgs[2:]
     where = [i for i, m in enumerate(rest) if m["role"] == "assistant"]
     if len(where) != len(turns):
         raise ValueError(f"{len(where)} assistant turns, {len(turns)} recorded")
-    segments, done = [], ""
+    check = check or (lambda dec, m: dec == (m["content"] or ""))
+    segments, done, cmds = [], "", []
     for i, (toks, stopped) in zip(where, turns):
         prompt = render(context + rest[:i])
-        if not prompt.startswith(done):
-            raise ValueError(f"rendering is not prefix-stable at message {i}")
-        if tok.decode(toks, skip_special_tokens=True) != (rest[i]["content"] or ""):
-            raise ValueError(f"tokens do not decode to the message at {i}")
+        dec = tok.decode(toks, skip_special_tokens=True)
+        bad = ("rendering is not prefix-stable" if not prompt.startswith(done) else
+               "tokens do not decode to the message" if not check(dec, rest[i]) else None)
+        if bad:
+            if truncate and segments:
+                return segments
+            raise ValueError(f"{bad} at message {i}")
         enc = lambda x: tok(x, add_special_tokens=False)["input_ids"]
-        segments += template_segments(enc, prompt[len(done):], k, tools) if done else [(TOK, enc(prompt))]
+        # (2026-12-10, tools="reads") a slice's tool responses were asked for by the calls of the turn before it, and
+        # those were rendered into ``done`` by closed_text: pair the slice with the calls ``done`` left unanswered
+        segments += (template_segments(enc, prompt[len(done):], k, tools, cmds, head, tail) if done
+                     else [(TOK, enc(prompt))])
         blocks, n_real = turn_blocks(toks, stopped, eos, k)
         segments.append((BLK, blocks, n_real))
-        done = prompt + closed_text(rest[i]["content"] or "")
+        done = prompt + closed_text(dec)
+        if tools:              # the slice after ``done`` (the next turn's tool responses) is answered by this turn's
+            cmds = pending_commands(done)                    # calls, which closed_text just wrote into it
     return segments
 
 

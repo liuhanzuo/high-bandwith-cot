@@ -8,8 +8,9 @@ and KL(teacher || student) per token is dumped (teacher = DPO r1+r2 without the 
 the teacher stream and the turn spans, so hyb_kl_where_report.py can split the gap by where a token could be copied
 from (an earlier assistant turn = compressed history in hyb, or tool output / template text, or nowhere).
 --tools all (2026-12-09): the tool responses are compressed too (block_server --compress-tools), in both the history
-and this call; --tools old: as served with --plain-tools (the responses since the previous turn as ordinary tokens).
-Usage: hyb_kl_where.py --ckpt DIR --out FILE.pt [--turns-per-rollout 16] [--block-lora] [--tools none|all|old]
+and this call; --tools old: as served with --plain-tools (the responses since the previous turn as ordinary tokens);
+--tools reads (2026-12-10): only the file reads stay ordinary tokens (block_server --compress-tools reads).
+Usage: hyb_kl_where.py --ckpt DIR --out FILE.pt [--turns-per-rollout 16] [--block-lora] [--tools none|all|old|reads]
 """
 import argparse, glob, json, random, sys, time
 from pathlib import Path
@@ -50,7 +51,9 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--block-lora', action='store_true',
                     help='the LoRA only at block positions (neural/masked_lora.py); plain layout = no LoRA')
-    ap.add_argument('--tools', default='none', choices=('none', 'all', 'old'))
+    ap.add_argument('--tools', default='none', choices=('none', 'all', 'old', 'reads'))
+    ap.add_argument('--keep-head', type=int, default=0, help='tokens kept plain at the start of a compressed response')
+    ap.add_argument('--keep-tail', type=int, default=0, help='likewise at its end')
     args = ap.parse_args()
     t0 = time.time()
     log = lambda **d: print(json.dumps(dict(t=round(time.time() - t0), **d)), flush=True)
@@ -72,7 +75,9 @@ def main():
         turns = [(tok(m['content'] or '', add_special_tokens=False)['input_ids'], True)
                  for m in msgs[2:] if m['role'] == 'assistant']
         try:
-            segs = rollout_segments(tok, msgs, turns, K, eos, render, tools=args.tools != 'none')
+            segs = rollout_segments(tok, msgs, turns, K, eos, render,
+                                    tools=('reads' if args.tools == 'reads' else args.tools != 'none'),
+                                    head=args.keep_head, tail=args.keep_tail)
         except ValueError:
             return None
         teacher, starts = [], []

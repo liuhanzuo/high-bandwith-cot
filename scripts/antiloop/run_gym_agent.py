@@ -10,6 +10,8 @@ but on SWE-Gym tasks (gym_box sandboxes and grading) and with
   - per-call loop records in RESULT.json (command hash, output hash, streak of identical command+output, nudged).
 Results: /jfs/liuhanzuo/cot-research/antiloop/rollouts/<output>/<iid>/{RESULT.json,messages.json,patch.diff,test_output.txt}.
 Rerun-safe: finished tasks are skipped; tasks cut by a server failure (INFRA_ERROR.json) are retried.
+Thinking runs (2026-12-18): --thinking-history keep|drop, same message handling as run_swe_agent.py; per-call
+reasoning_chars is recorded.
 Usage: run_gym_agent.py --servers antiloop-s1,antiloop-s2 --tasks list.json --output RUN [--loop-nudge 3]
 """
 import argparse, hashlib, itertools, json, shutil, subprocess, sys, threading, time, traceback, urllib.error, urllib.request
@@ -43,8 +45,10 @@ def run_task(inst, args, url, out_root):
     msgs = [dict(role='system', content=A.SYSTEM_BASE), dict(role='user', content=A.TASK.format(problem=inst['problem_statement']))]
     calls, t0, err, done, infra = [], time.time(), None, False, False
     loop, nudges, stop = [None, 0], 0, False
+    strip = None
     try:
-        box = gym_box.Box(iid, run_dir)
+        box = gym_box.Box(iid, run_dir, offline=args.offline)
+        strip = box.git_strip
         for n in (itertools.count() if args.max_calls <= 0 else range(args.max_calls)):
             if args.task_hours > 0 and time.time()-t0 > args.task_hours*3600:
                 err = f'task time limit {args.task_hours} h'; break
@@ -64,9 +68,16 @@ def run_task(inst, args, url, out_root):
             visible = after.strip() if sep else raw.strip()
             tool_calls = A.TOOL_CALL.findall(visible)
             rec = dict(index=n, finish=ch['finish_reason'], usage=v.get('usage'), tool_calls=len(tool_calls), hbcot=v.get('hbcot_metrics'),
-                       cmds=[])
+                       reasoning_chars=len(before), cmds=[])
             calls.append(rec)
-            msgs.append(dict(role='assistant', content=raw))
+            th = getattr(args, 'thinking_history', 'raw')
+            if th != 'raw' and sep:
+                # thinking runs: same split as run_swe_agent.py (the template renders history thinking only from
+                # reasoning_content); keep sends it back, drop keeps it in messages.json under a key the template ignores
+                key = 'reasoning_content' if th == 'keep' else 'dropped_reasoning'
+                msgs.append({'role': 'assistant', 'content': after.lstrip('\n'), key: before.strip()})
+            else:
+                msgs.append(dict(role='assistant', content=raw))
             if ch['finish_reason'] != 'stop':
                 err = f"finish_reason={ch['finish_reason']}"; break
             if not tool_calls:
@@ -121,6 +132,7 @@ def run_task(inst, args, url, out_root):
                resolved=bool(rep.get('resolved')), patch_applied=rep.get('patch_applied'), patch_lines=len(patch.splitlines()),
                submitted=done, error=err, eval_error=eval_err, calls=calls, n_calls=len(calls), wall_seconds=round(time.time()-t0, 1),
                loop_nudges=nudges, max_streak=max(streaks, default=0), loop_nudge=args.loop_nudge, loop_stop=args.loop_stop,
+               offline=args.offline, git_strip=strip,
                generated_tokens=sum((c['usage'] or {}).get('completion_tokens', 0) for c in calls),
                final_prompt_tokens=(calls[-1]['usage'] or {}).get('prompt_tokens') if calls else None,
                report={k: v for k, v in rep.items() if k != 'tests_status'})
@@ -146,8 +158,14 @@ def main():
     ap.add_argument('--session-prefix', default='')
     ap.add_argument('--request-timeout', type=float, default=3600)
     ap.add_argument('--keep-images', action='store_true', help='do not drop the local image after a task')
+    ap.add_argument('--thinking-history', choices=['raw', 'keep', 'drop'], default='raw',
+                    help="as in run_swe_agent.py (2026-12-18): raw = store replies as returned (thinking-off runs, unchanged); "
+                         "with a thinking server, keep = earlier thinking goes back as reasoning_content, drop = not sent back")
     ap.add_argument('--prefetch-done', help='prefetcher done marker (default <output dir>/PREFETCH_DONE.json)')
     ap.add_argument('--pause-frac', type=float, default=0.6, help='take no new task while anon+shmem memory is above this share of memory.max (0 = off)')
+    ap.add_argument('--offline', action='store_true',
+                    help='12-19: agent sandboxes without network and with git history cut back to the base commit '
+                         '(gym_box.Box offline=True, swe_box.STRIP_FUTURE_GIT); grading stays online')
     args = ap.parse_args()
     urls = [u.strip().rstrip('/') for u in args.urls.split(',') if u.strip()]
     names = [n.strip() for n in args.servers.split(',') if n.strip()]

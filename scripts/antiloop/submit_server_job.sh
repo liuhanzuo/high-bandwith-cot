@@ -15,5 +15,5 @@ print(sum(int(j.get('gpus') or 0)*int(j.get('nodes') or 1) for j in jobs
 [ $((used+1)) -le 12 ] || { echo "non-RSI jobs already use $used B300; not submitting"; exit 1; }
 rm -f /jfs/liuhanzuo/cot-research/swe/serve/$NAME/{READY.json,STOP,FATAL.json}
 cmd="export HOME=/home PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True; bash /home/high-bandwith-cot/scripts/jobs/swe_server.sh $NAME ${MODE:-ar} --port 8720 $EXTRA"
-python3 -c "import json,sys;print(json.dumps({'name':sys.argv[1],'nodes':1,'gpus':1,'retries':0,'idle_minutes':240,'group':'navers-model-rsi-others','image':sys.argv[2],'command':['bash','-c',sys.argv[3]]}))" "$JOB" "$IMG" "$cmd" > /tmp/$JOB.json
+python3 -c "import json,sys;print(json.dumps({'name':sys.argv[1],'nodes':1,'gpus':1,'retries':0,'idle_minutes':240,'group':'navers-model-rsi-others','priority':int(sys.argv[4]),'image':sys.argv[2],'command':['bash','-c',sys.argv[3]]}))" "$JOB" "$IMG" "$cmd" "${PRIORITY:-3}" > /tmp/$JOB.json
 curl -s --max-time 30 -X POST -H "Authorization: Bearer $(cat /var/run/ml/token)" -H 'Content-Type: application/json' $URL/api/v1/jobs --data @/tmp/$JOB.json | head -c 400; echo

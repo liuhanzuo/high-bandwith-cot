@@ -43,8 +43,8 @@ import torch
 from transformers import DynamicCache
 from transformers.cache_utils import LinearAttentionCacheLayerMixin
 
-from .comp_history import (BLK, TOK, closed_text, flatten, mixed_embeds, mtp_tokens, recent_layout, template_segments,
-                           turn_blocks)
+from .comp_history import (BLK, TOK, closed_text, flatten, mixed_embeds, mtp_tokens, pending_commands,
+                           recent_layout, template_segments, turn_blocks)
 from .masked_lora import lora_mask
 from .mtp import _choose, _head
 
@@ -475,7 +475,7 @@ class Engine:
                  top_k=20, top_p=0.8, seed=0, max_batch=24, token_budget=1_200_000, prefill_chunk=8192,
                  session_budget_bytes=80 * 2**30, device="cuda", on_done=None, tau=0.9, keep_blocks=False,
                  encode=None, detok=None, close=None, plain_turn=False, block_k=None, plain_recent=0,
-                 block_lora=False, compress_tools=False, plain_tools=False, force_after=None):
+                 block_lora=False, compress_tools=False, plain_tools=False, keep_head=0, keep_tail=0, force_after=None):
         """keep_blocks (compressed mode, 2026-12-08): every finished assistant turn stays compressed in its session's
         context (neural/comp_history.py); items then carry "text" (the chat-template text of ``ids``), encode(text)
         -> ids tokenizes a suffix, detok(tokens) -> the reply text, close(reply) -> how the template renders the finished
@@ -496,10 +496,16 @@ class Engine:
         call (decoding, template text) runs without a mask = the base weights.
         compress_tools (keep_blocks only, 2026-12-09): the content of every tool response in the new template text of
         a call joins the history as read-only blocks (comp_history.template_segments, TBLK), read through the reader
-        like the turns' blocks (and with block_lora, the LoRA applies there too).
+        like the turns' blocks (and with block_lora, the LoRA applies there too). "reads" (2026-12-10): only the
+        responses that are not file content -- a cat/sed -n/head/tail or `git show`/`git diff` response stays
+        ordinary tokens, a grep/find listing or a test log becomes blocks (comp_history.tool_kind).
         plain_tools (plain_turn + compress_tools, False/True or N): the tool responses after the N-th turn from the end
         (True = 1: since the last turn) are read as ordinary tokens, older ones as blocks (recent_layout(tools=N));
         the session keeps the caches at the start of the first of them, which the next call reads as blocks.
+        keep_head/keep_tail (compress_tools only, 2026-12-10): every compressed tool response keeps its first/last
+        this many tokens as ordinary tokens, only the middle becomes blocks (comp_history.template_segments). A
+        listing or a log says what it found in its first lines; with the whole response unreadable the model
+        re-issues the command that produced it (the loops that cost --compress-tools reads 30 points).
         force_after (chain mode, 2026-12-09): [(context token ids, token id)] -- a row whose last written tokens equal
         a context gets that token instead of the sampled one, at any slot of a step (format guard for the fixed end of
         a tool call: block_server --call-guard). The first block of a reply (written in the prefill) is not guarded."""
@@ -515,8 +521,10 @@ class Engine:
         assert plain_recent == 0 or plain_turn, "plain_recent needs plain_turn"
         assert self.block_k == k or plain_turn, "block_k != k needs plain_turn"
         self.compress_tools, self.plain_tools = compress_tools, int(plain_tools)
+        self.keep_head, self.keep_tail = int(keep_head), int(keep_tail)
         assert not compress_tools or keep_blocks, "compress_tools needs keep_blocks"
         assert not plain_tools or (plain_turn and compress_tools), "plain_tools needs plain_turn and compress_tools"
+        assert not (keep_head or keep_tail) or compress_tools, "keep_head/keep_tail need compress_tools"
         self.histories = {}
         assert not force_after or mode == "chain", "force_after: chain mode only"
         self.force_after = [(torch.tensor(list(ctx), device=device), int(tok)) for ctx, tok in (force_after or [])]
@@ -672,8 +680,11 @@ class Engine:
         sess = self.sessions.pop(sid, None) if sid else None
         text = item["text"]
         if hist is not None and len(text) > len(hist.text) and text.startswith(hist.text):
+            # (2026-12-10, compress_tools="reads") the calls that produced this call's tool responses sit in the
+            # earlier history, not in this suffix: pair the suffix's responses with the calls history left unanswered
             segments = hist.segments + template_segments(self.encode, text[len(hist.text):], self.block_k,
-                                                         self.compress_tools)
+                                                         self.compress_tools, pending_commands(hist.text),
+                                                         self.keep_head, self.keep_tail)
             kind = "hit" if sess is not None else "rebuilt"
         else:
             segments, kind, sess = [(TOK, list(item["ids"]))], ("fresh" if hist is None else "reset"), None
@@ -739,16 +750,16 @@ class Engine:
         if not sid:
             return
         blocks, n_real = turn_blocks(row.tokens, True, self.eos, self.block_k)
+        blk = (BLK, blocks, n_real)
         if self.plain_turn:          # the session holds the caches of this call's prompt (saved in _admit); the next
             self.histories[sid] = History(row.item["text"] + self.close(self.detok(row.tokens)),   # call feeds this
-                                          row.hist + [(BLK, blocks, n_real)])                     # turn's blocks
+                                          row.hist + [blk])                                      # turn's blocks
             if sid in self.sessions:
                 self.sessions[sid].last_used = time.monotonic()
             return
         fed = int(self.mask[i].sum())
         caches = [extract_row(cache, i, fed) for cache in self.caches]
-        self.histories[sid] = History(row.item["text"] + self.close(self.detok(row.tokens)),
-                                      row.hist + [(BLK, blocks, n_real)])
+        self.histories[sid] = History(row.item["text"] + self.close(self.detok(row.tokens)), row.hist + [blk])
         self.sessions[sid] = Session(None, caches, None, _cache_bytes(caches), time.monotonic(), fed=fed)
         self._evict(keep={r.item.get("sid") for r in self.rows})
 

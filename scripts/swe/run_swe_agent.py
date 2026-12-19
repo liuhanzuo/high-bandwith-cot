@@ -14,9 +14,9 @@ had 100/100 invalid calls). Both formats are parsed in either mode. Per-call ser
 K12V: --arm coagent --tag v6top12 | v6top24 | ... (session tag picks the selector policy; coagent_boundary multi_tool).
 Results: C/bench_results/<output>/<instance_id>/RESULT.json (+ messages.json, patch.diff, test_output.txt),
 <output>/SUMMARY.json. Rerun-safe (finished tasks are skipped).
-Usage: run_swe_agent.py --arm dense|coagent --url URL --output swe1126_dense --ids ids.json [--tag v6top12] [--concurrency 64]
+Usage: run_swe_agent.py --arm dense|coagent --url URL --output swe1126_dense --ids ids.json [--tag v6top12] [--concurrency 64] [--data tasks.jsonl]
 """
-import argparse, hashlib, itertools, json, os, re, shutil, sys, threading, time, traceback, urllib.request
+import argparse, hashlib, itertools, json, os, re, shutil, subprocess, sys, threading, time, traceback, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -127,8 +127,10 @@ def run_task(inst, args, out_root):
             dict(role='user', content=TASK.format(problem=inst['problem_statement']))]
     calls, t0, err, done, infra = [], time.time(), None, False, False
     loop, nudges, stop = [None, 0], 0, False
+    strip = None
     try:
-        box = swe_box.Box(iid, run_dir)
+        box = swe_box.Box(iid, run_dir, offline=args.offline)
+        strip = box.git_strip
         for n in (itertools.count() if args.max_calls <= 0 else range(args.max_calls)):
             if args.task_hours > 0 and time.time()-t0 > args.task_hours*3600:
                 err = f'task time limit {args.task_hours} h'; break
@@ -157,7 +159,17 @@ def run_task(inst, args, out_root):
                               full_history_tokens=mt.get('full_history_tokens'), selected_history_tokens=mt.get('selected_history_tokens'),
                               selector=mt.get('selector'), selector_policy=mt.get('selector_policy'),
                               hbcot=v.get('hbcot_metrics')))
-            msgs.append(dict(role='assistant', content=raw))
+            if args.thinking_history != 'raw' and sep:
+                # thinking runs (2026-12-16): the Qwen3.8 template renders history thinking only from
+                # message.reasoning_content, as '<think>\n' + reasoning|trim + '\n</think>\n\n' + content, so the raw
+                # '...</think>\n\n<tool_call>' must be split or the history renders as an empty think block followed by
+                # the reasoning and a stray '</think>'. keep: send it back (the template keeps every turn after the
+                # issue). drop: the model sees only its earlier calls; the text stays in messages.json under a key the
+                # template ignores.
+                key = 'reasoning_content' if args.thinking_history == 'keep' else 'dropped_reasoning'
+                msgs.append({'role': 'assistant', 'content': after.lstrip('\n'), key: before.strip()})
+            else:
+                msgs.append(dict(role='assistant', content=raw))
             if ch['finish_reason'] != 'stop':
                 err = f"finish_reason={ch['finish_reason']}"; break
             if not tool_calls:
@@ -183,6 +195,7 @@ def run_task(inst, args, out_root):
     except Exception as exc:
         err = f'{type(exc).__name__}: {str(exc)[:300]}'
         patch = ''
+        infra = infra or isinstance(exc, swe_box.SetupError)    # offline box not prepared: retry on rerun
         (out/'traceback.txt').write_text(traceback.format_exc())
     finally:
         try:
@@ -195,6 +208,7 @@ def run_task(inst, args, out_root):
         info = dict(instance_id=iid, repo=inst['repo'], arm=args.arm, error=err, n_calls=len(calls), infra_error=True,
                     wall_seconds=round(time.time()-t0, 1))
         (out/'INFRA_ERROR.json').write_text(json.dumps(info, indent=1))
+        subprocess.run(['chmod', '-R', 'u+rwX', str(run_dir)], capture_output=True)
         shutil.rmtree(run_dir, ignore_errors=True)
         return dict(info, resolved=False, eval_error='infra', generated_tokens=0, patch_lines=0)
     try:
@@ -206,12 +220,15 @@ def run_task(inst, args, out_root):
     res = dict(instance_id=iid, repo=inst['repo'], difficulty=inst.get('difficulty'), arm=args.arm, tag=args.tag,
                resolved=bool(rep.get('resolved')), patch_applied=rep.get('patch_applied'), patch_lines=len(patch.splitlines()),
                submitted=done, error=err, eval_error=eval_err, calls=calls, n_calls=len(calls), wall_seconds=round(time.time()-t0, 1),
-               loop_nudges=nudges,
+               loop_nudges=nudges, offline=args.offline, git_strip=strip,
                generated_tokens=sum((c['usage'] or {}).get('completion_tokens', 0) for c in calls),
                final_prompt_tokens=(calls[-1]['usage'] or {}).get('prompt_tokens') if calls else None,
                report={k: v for k, v in rep.items() if k != 'tests_status'})
     if eval_err is None:
         (out/'RESULT.json').write_text(json.dumps(res, ensure_ascii=False, indent=1))
+    # 12-19: the overlay's work/work directory comes back without user bits, so rmtree left every run dir behind
+    # (128 on /scratch/swe/runs for the first 64 dev tasks); restore them first, as run_gym_agent.py does
+    subprocess.run(['chmod', '-R', 'u+rwX', str(run_dir), str(swe_box.ROOT/'runs'/args.output/(iid+'__eval'))], capture_output=True)
     shutil.rmtree(run_dir, ignore_errors=True)
     shutil.rmtree(swe_box.ROOT/'runs'/args.output/(iid+'__eval'), ignore_errors=True)
     return res
@@ -231,10 +248,19 @@ def main():
     ap.add_argument('--session-prefix', default='')
     ap.add_argument('--tool-format', choices=['native', 'json'], default='native')
     ap.add_argument('--request-timeout', type=float, default=3600, help='seconds per model call (0 = none)')
+    ap.add_argument('--thinking-history', choices=['raw', 'keep', 'drop'], default='raw',
+                    help="raw: store each reply as returned (thinking-off runs, unchanged); with a thinking server, "
+                         "keep: earlier turns' thinking goes back as reasoning_content; drop: it is not sent back")
+    ap.add_argument('--data', default=str(DATA),
+                    help='task jsonl (default: SWE-bench Verified); 12-19: the dev set (SWE-bench test minus Verified) reads '
+                         '/jfs/liuhanzuo/datasets/swebench_test/test.jsonl with --ids /jfs/liuhanzuo/cot-research/swe/ids_dev100.json')
+    ap.add_argument('--offline', action='store_true',
+                    help='12-19: agent sandboxes without network and with git history cut back to the base commit '
+                         '(swe_box.Box offline=True, swe_box.STRIP_FUTURE_GIT); grading stays online')
     args = ap.parse_args()
     assert args.arm == 'dense' or args.tag, '--tag needed for the coagent arm'
     want = json.load(open(args.ids))
-    byid = {json.loads(l)['instance_id']: json.loads(l) for l in open(DATA)}
+    byid = {json.loads(l)['instance_id']: json.loads(l) for l in open(args.data)}
     insts = [byid[i] for i in want][:args.limit or None]
     out_root = Path('/jfs/liuhanzuo/cot-research/swe/results')/args.output   # this project's results, not CoAgent's
     out_root.mkdir(parents=True, exist_ok=True)

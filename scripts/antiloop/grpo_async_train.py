@@ -28,6 +28,16 @@ layout the server built (comp_history.rollout_segments / layout_states): slot d 
 before the block. Trained: the backbone LoRA, the MTP head (PLAN.mtp_lr) and the block reader (fp32, PLAN.reader_lr;
 from <start>/reader.pt or PLAN.reader_weights). Checkpoints add reader.pt; LATEST.json adds "reader". Rollouts whose
 server lost the conversation (hbcot.history "reset", or a first call that was not "fresh") are skipped.
+Hybrid layout (PLAN.block_mode == "hybrid", 2026-12-15): the servers run block_server.py --mode hybrid --keep-blocks
+--block-lora (finished turns as K-token blocks, the turn being written as ordinary chained tokens). A rollout is
+scored as in hyb_distill.py: one no-grad pass over the compressed layout the server built
+(comp_history.rollout_segments), and a branch with gradients per scored turn (turn_plan: the turn's tokens appended as
+ordinary tokens after the compressed history, re-reading PLAN.branch_max fed positions back to the start of the
+previous turn's blocks). The policy term is the sampled token's own log-prob at T 0.7 (slot d of turn token j is
+lm_head(s_d[P-1+j])), NOT KL: the GRPO objective. PLAN.turns_per_rollout turns per rollout are scored (a deterministic
+sample per rollout dir), scaled so the estimate stays the per-token mean; the block tokens of the history are not
+targets (they are only re-read, which is where the reader and the block LoRA get gradients), matching what the hybrid
+checkpoints were trained on. The KL anchor uses the same branches under async/KL_REF.pt (one extra no-grad pass).
 Guard (PLAN.guard {min_submit, max_cut, batches}, 2026-12-08): before each step, the batch's submit rate and the share
 of rollouts cut by the output token cap are checked; after `batches` consecutive bad batches the step is not taken,
 async/GUARD_STOP.json is written (the controllers stop taking tasks and then STOP their servers) and this process
@@ -124,6 +134,10 @@ def main():
     from peft import LoraConfig, PeftModel, get_peft_model
     K = int(plan.get('k', 1))
     COMP = plan.get('block_mode') == 'compressed'
+    HYB = plan.get('block_mode') == 'hybrid'
+    assert not HYB or K > 1, 'hybrid needs PLAN.k > 1'
+    if HYB:     # see neural/serving.py: cuDNN SDPA is wrong for queries continuing a cache (the hybrid branches)
+        torch.backends.cuda.enable_cudnn_sdp(False)
 
     t0 = time.time()
     device = torch.device('cuda', 0)
@@ -133,7 +147,10 @@ def main():
         model = PeftModel.from_pretrained(model, path).merge_and_unload()
     for p in model.parameters():
         p.requires_grad_(False)
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant': False})
+    if HYB:      # hyb_distill_swe.py: "no gradient checkpointing (a checkpointed layer would append to the cache again
+        model.gradient_checkpointing_disable()   # on the backward replay)" -- the branch forward carries a cache
+    else:
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant': False})
     model.enable_input_require_grads()
     version = state['version']
     start = gd/'ckpt'/f'v{version}' if state['steps'] else (Path(args.init_ckpt) if args.init_ckpt else None)
@@ -144,6 +161,10 @@ def main():
                                                  target_modules=LORA_TARGETS))
     base = model.get_base_model()
     core, head = base.model, base.lm_head
+    BLORA = bool(HYB and plan.get('block_lora'))
+    if BLORA:                              # the LoRA only at block positions, as the hybrid servers apply it
+        from neural.masked_lora import patch_peft
+        log(stage='block_lora', layers=patch_peft(model))
     params = [p for p in model.parameters() if p.requires_grad]
     groups = [dict(params=params, lr=plan['lr'])]
     mtp = None
@@ -157,7 +178,7 @@ def main():
         params = params + mtp_params
         log(stage='mtp', k=K, init=str(w), params=sum(p.numel() for p in mtp_params))
     reader = None
-    if COMP:
+    if COMP or HYB:
         from neural.text_blocks import build_reader
         rw = start/'reader.pt' if start is not None and (start/'reader.pt').exists() else plan.get('reader_weights')
         saved = torch.load(rw, map_location='cpu')
@@ -203,6 +224,16 @@ def main():
     eos = tok.convert_tokens_to_ids('<|im_end|>')
     slot_lp, slot_n = [0.] * K, [0] * K                  # run totals per block slot (alignment check)
     inv_t = 1.0 / plan['temperature']
+    HYB_TURNS = int(plan.get('turns_per_rollout', 8))
+    HYB_BRANCH = int(plan.get('branch_max', 1024))
+    HYB_BTURNS = int(plan.get('branch_turns', 1))
+    HYB_MAXT = int(plan.get('max_turn_tokens', 1536))
+    hyb = None
+    if HYB:
+        from hyb_distill import HybridScorer
+        hyb = HybridScorer(core, reader, mtp, K, device, block_lora=BLORA)
+        log(stage='hybrid', turns_per_rollout=HYB_TURNS, branch_max=HYB_BRANCH, branch_turns=HYB_BTURNS,
+            max_turn_tokens=HYB_MAXT, block_lora=BLORA)
 
     def chunk_terms(h, w, t, hr):
         """(sum log pi(t), sum KL(pi_ref || pi)) over the positions of one chunk; hr = reference states or None"""
@@ -309,9 +340,79 @@ def main():
         refs = reference(lambda: run(False))
         return score(s, run(True), tgts, refs, len(targets))
 
+    def backward_hyb(s):
+        """hybrid layout: -A * sum log pi of the sampled turn tokens (+ the KL anchor), one branch per scored turn;
+        the history blocks are not targets, they are only re-read (gradients for the reader and the block LoRA)"""
+        import random
+        import run_swe_agent as A
+        from neural.comp_history import rollout_segments
+        from hyb_distill import turn_plan
+        msgs = json.loads((Path(s['dir'])/'messages.json').read_text())
+        res = json.loads((Path(s['dir'])/'RESULT.json').read_text())
+        calls = res['calls']
+        hb = [c.get('hbcot') or {} for c in calls]
+        if any(h.get('tokens') is None for h in hb):
+            raise ValueError('no recorded tokens (server without --return-tokens)')
+        render = lambda m: tok.apply_chat_template(m, tools=A.TOOLS, tokenize=False, add_generation_prompt=True,
+                                                   enable_thinking=False)
+        segs = rollout_segments(tok, msgs, [(h['tokens'], c.get('finish') == 'stop') for h, c in zip(hb, calls)],
+                                K, eos, render)
+        _, ph = turn_plan(segs, K, HYB_BRANCH, HYB_BTURNS)
+        for q in ph:
+            q['tokens'] = q['tokens'][:HYB_MAXT]
+        ok = [t for t, q in enumerate(ph) if q['tokens'] and q['P'] < plan['max_tokens']]
+        if not ok:
+            return 0, 0., 0.
+        n_total = sum(len(ph[t]['tokens']) for t in ok)
+        scored = sorted(random.Random(s['dir']).sample(ok, min(len(ok), HYB_TURNS)))
+        n_scored = sum(len(ph[t]['tokens']) for t in scored)
+        refs = {}
+
+        def bref(t, states, offset):
+            refs[t] = [x[0] for x in states]
+
+        if BETA > 0:
+            with torch.no_grad():
+                reference(lambda: hyb.run(segs, ph, scored, bref))
+        scale = (1.0 / n_scored) if LN else (n_total / n_scored)
+        stat = dict(lp=[0.] * K, n=[0] * K, kl=0.)
+
+        def branch(t, states, offset):
+            q, tot, klt = ph[t], 0., 0.
+            for d in range(K):
+                sl = [(q['P'] - 1 + j - offset, q['tokens'][j + d]) for j in range(0, len(q['tokens']), K)
+                      if j + d < len(q['tokens'])]
+                if not sl:
+                    continue
+                si = torch.tensor([a for a, _ in sl], device=device)
+                tg = torch.tensor([b for _, b in sl], device=device)
+                step = 512 if BETA > 0 else 2048          # the KL term holds two more [chunk, vocab] arrays
+                one = 0.
+                for i in range(0, len(sl), step):
+                    h = states[d][0].index_select(0, si[i:i + step]).to(head.weight.dtype)
+                    logp = torch.log_softmax(torch.nn.functional.linear(h, head.weight).float() * inv_t, -1)
+                    one = one + logp.gather(-1, tg[i:i + step, None]).squeeze(-1).sum()
+                    if BETA > 0:
+                        hr = refs[t][d].index_select(0, si[i:i + step]).to(head.weight.dtype)
+                        pref = torch.log_softmax(torch.nn.functional.linear(hr, head.weight).float() * inv_t, -1)
+                        klt = klt + (pref.exp() * (pref - logp)).sum()
+                tot = tot + one
+                stat['lp'][d] += float(one); stat['n'][d] += len(sl)
+            stat['kl'] += float(klt)
+            ((-s['adv'] * tot + BETA * klt) * scale).backward()
+
+        with torch.autocast('cuda', dtype=torch.bfloat16):
+            hyb.run(segs, ph, scored, branch)
+        for d in range(K):
+            slot_lp[d] += stat['lp'][d]; slot_n[d] += stat['n'][d]
+        n_acc = n_scored if LN else n_total
+        return n_acc, sum(stat['lp']) * n_acc / n_scored, stat['kl'] * n_acc / n_scored
+
     def backward_sample(s):
         """-A * sum log pi of one rollout (+ the KL term), backward (gradient summed into p.grad); returns
         (scored tokens, logp, KL)"""
+        if HYB:
+            return backward_hyb(s)
         if COMP:
             return backward_comp(s)
         if K > 1:

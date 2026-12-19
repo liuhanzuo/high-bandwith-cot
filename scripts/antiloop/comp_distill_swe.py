@@ -82,7 +82,12 @@ def main():
     ap.add_argument('--holdout', help='JSON list of task ids whose rollouts are never used')
     ap.add_argument('--out', required=True); ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--smoke', action='store_true', help='8 rollouts x 2 epochs, 8k tokens: check the code path')
-    ap.add_argument('--compress-tools', action='store_true', help='tool responses as read-only blocks too')
+    ap.add_argument('--compress-tools', nargs='?', const='all', default=None, choices=['all', 'reads'],
+                    help="tool responses as read-only blocks too; 'reads' only what is not file content (2026-12-10)")
+    ap.add_argument('--keep-head', type=int, default=0,
+                    help='with --compress-tools: a compressed response keeps its first N tokens ordinary (2026-12-10)')
+    ap.add_argument('--keep-tail', type=int, default=0,
+                    help='with --compress-tools: likewise its last N tokens')
     ap.add_argument('--score-tools', type=float, default=0.0,
                     help='weight of the KL term on the tokens of tool-response blocks (0 = assistant tokens only)')
     args = ap.parse_args()
@@ -119,7 +124,8 @@ def main():
             turns = [(tok(m['content'] or '', add_special_tokens=False)['input_ids'], True)
                      for m in msgs[2:] if m['role'] == 'assistant']
         try:
-            segs = rollout_segments(tok, msgs, turns, K, eos, render, tools=args.compress_tools)
+            segs = rollout_segments(tok, msgs, turns, K, eos, render, tools=args.compress_tools,
+                                    head=args.keep_head, tail=args.keep_tail)
         except ValueError:
             return None
         teacher, starts = [], []

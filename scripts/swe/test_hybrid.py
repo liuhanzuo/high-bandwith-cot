@@ -44,6 +44,8 @@ def main():
     ap.add_argument("--fp32", action="store_true")
     ap.add_argument("--block-lora", action="store_true",
                     help="a random LoRA (HookLoRA) applied at history-block positions only (Engine(block_lora=True))")
+    ap.add_argument("--tool-kind", default="all", choices=["all", "reads"],
+                    help="compress_tools: 'all' every tool response, 'reads' only what is not file content")
     args = ap.parse_args()
     tok = AutoTokenizer.from_pretrained(args.model)
     dtype = torch.float32 if args.fp32 else torch.bfloat16
@@ -58,8 +60,8 @@ def main():
                                                   enable_thinking=False)
     encode = lambda text: tok(text, add_special_tokens=False)["input_ids"]
     detok = lambda t: tok.decode(t, skip_special_tokens=True)
-    tasks = ["List the files in the current directory.", "What is 17 * 23? Check it with bash.",
-             "Count the lines of setup.py.", "Print the python version."]
+    tasks = ["cat the file a.py in the current directory.", "What is 17 * 23? Check it with bash.",
+             "sed -n 1,20p the file a.py, then grep for 'def' in a.py.", "Print the python version."]
     ok_all = True
     for case in args.cases:
         k, bk, *rest = map(int, case.split(":"))            # k = tokens written per step, bk = history block width
@@ -89,8 +91,9 @@ def main():
 
         def hybrid():
             return Engine(model, "chain", k, eos, mtp=mtp, reader=reader, keep_blocks=True, plain_turn=True,
-                          block_k=bk, plain_recent=nr, block_lora=args.block_lora, compress_tools=tt >= 1,
-                          plain_tools=max(0, tt - 1), encode=encode, detok=detok, **common)
+                          block_k=bk, plain_recent=nr, block_lora=args.block_lora,
+                          compress_tools=(args.tool_kind if tt >= 1 else False), plain_tools=max(0, tt - 1),
+                          encode=encode, detok=detok, **common)
 
         def converse(run, sid, i, drop_cache=False):
             msgs = [{"role": "system", "content": "You solve tasks with the bash tool. Keep replies short."},
@@ -123,7 +126,8 @@ def main():
             if not turns[-1][1]:
                 continue
             n_stopped += 1
-            seg_same += (rollout_segments(tok, msgs, turns, bk, eos, render, tools=tt >= 1)
+            seg_same += (rollout_segments(tok, msgs, turns, bk, eos, render,
+                                          tools=args.tool_kind if tt >= 1 else False)
                          == run.engine.histories[f"a{i}"].segments)
         rebuilt = [converse(run, f"b{i}", i, drop_cache=True) for i in range(len(tasks))]
         run2 = Runner(hybrid())
@@ -146,7 +150,7 @@ def main():
                     # segments up to this call's template text (turn t itself marked stopped only so that
                     # rollout_segments accepts a cut turn; its blocks are dropped)
                     hist = rollout_segments(tok, msgs[:3 + 2 * t], turns[:t] + [(toks, True)], bk, eos, render,
-                                            tools=tt >= 1)
+                                            tools=args.tool_kind if tt >= 1 else False)
                     prefix = hist[:-1]                               # ... + this call's template text segments
                     if nr or tt >= 2:
                         prefix = recent_layout(prefix, nr, max(0, tt - 1))[0]
