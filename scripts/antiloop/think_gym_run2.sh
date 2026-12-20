@@ -15,7 +15,7 @@
 set -uo pipefail
 ARM=${ARM:?label}; BASE=${BASE:?none|dpo}; GPUS=${GPUS:?cards}; TAG=${TAG:?tag}; TASKS=${TASKS:?task list}
 PORT_BASE=${PORT_BASE:?port}; MODE=${MODE:-ar}; SRV_EXTRA=${SRV_EXTRA:-}; STUDENT=${STUDENT:-}
-ROWS=${ROWS:-6}; BUDGET=${BUDGET:-16}; MAX_CALLS=${MAX_CALLS:-100}; HOURS=${HOURS:-22}; NEED_GIB=${NEED_GIB:-110}
+ROWS=${ROWS:-6}; BUDGET=${BUDGET:-16}; MAX_CALLS=${MAX_CALLS:-500}; TASK_HOURS=${TASK_HOURS:-20}; HOURS=${HOURS:-22}; NEED_GIB=${NEED_GIB:-110}
 # OFFLINE=1 (12-19): agent sandboxes without network and with git history cut back to the base commit (--offline,
 # scripts/swe/swe_box.STRIP_FUTURE_GIT); grading stays online. Default 0 = the setting of every run before 12-19.
 OFFLINE=${OFFLINE:-0}
@@ -70,7 +70,7 @@ log "first server ready ($ok/${#NAMES[@]})"
 
 SV=$(IFS=,; echo "${NAMES[*]}")
 "${SSH[@]}" "cd /home/high-bandwith-cot/scripts/antiloop || exit 1; setsid nohup $PY -u run_gym_agent.py --servers $SV --tasks $TASKS \
-   --output $RUN --concurrency $ROWS --max-calls $MAX_CALLS --task-hours 8 --request-timeout 7200 --session-prefix thk-$ARM: \
+   --output $RUN --concurrency $ROWS --max-calls $MAX_CALLS --task-hours $TASK_HOURS --request-timeout 7200 --session-prefix thk-$ARM: \
    --thinking-history keep --keep-images --prefetch-done $PFDONE $([ "$OFFLINE" = 1 ] && echo --offline) >> $L/agent-$ARM.log 2>&1 < /dev/null &" \
   || log "WARN ssh returned non-zero (check pgrep -af 'output $RUN ' on hbcot-eval)"
 log "agent launched on hbcot-eval: $RUN, $N tasks, servers $SV, offline=$OFFLINE"

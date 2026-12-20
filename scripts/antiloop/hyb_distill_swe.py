@@ -134,6 +134,13 @@ def main():
     ap.add_argument('--teacher-chunk', type=int, default=0,
                     help='teacher pass in chunks of this many tokens with a KV cache (0 = one pass); bounds the '
                          'activation memory of long teacher sequences')
+    ap.add_argument('--eval-every', type=int, default=0,
+                    help='(12-20) also score the held-out set every N optimizer steps (stage eval_mid, kept in '
+                         'report.json under eval_mid); 0 = only before and after training')
+    ap.add_argument('--save-best', action='store_true',
+                    help='(12-20) with --eval-every: save the checkpoint whose held-out KL (summed over slots) is the '
+                         'lowest so far to <out>/best/; eval_before is the bar, so nothing is saved there if training '
+                         'never beats the starting point. The final checkpoint still goes to <out>/')
     args = ap.parse_args()
     t0 = time.time()
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
@@ -404,16 +411,20 @@ def main():
                                    accept=round(x[2] / n, 4), student_logp=round(x[3] / n, 4))
         return stats
 
-    def save():
-        model.save_pretrained(out/'lora')
+    def save(dest=None):
+        dest = Path(dest) if dest else out
+        dest.mkdir(parents=True, exist_ok=True)
+        model.save_pretrained(dest/'lora')
         torch.save(dict(num_layers=1 + len(mtp.extra), feature_layers=mtp.feature_layers or None,
-                        state={k: v.detach().cpu() for k, v in mtp.state_dict().items()}), out/'mtp_head.pt')
+                        state={k: v.detach().cpu() for k, v in mtp.state_dict().items()}), dest/'mtp_head.pt')
         torch.save(dict(kind=type(reader).__name__.replace('BlockReader', '').lower(), k=K,
                         state={k: v.detach().cpu() for k, v in reader.state_dict().items()
-                               if not k.startswith('embedding.')}), out/'reader.pt')
+                               if not k.startswith('embedding.')}), dest/'reader.pt')
 
+    kl_sum = lambda st: round(sum(st[f'slot{d}']['kl'] for d in range(K)), 4)
     report = dict(args=vars(args), n_train=len(tr), n_eval=len(ev), n_eval2=len(ev2))
     report['eval_before'] = evaluate(); log(stage='eval_before', **report['eval_before'])
+    best = dict(step=0, kl_sum=kl_sum(report['eval_before']))      # --save-best: the bar is the starting point
     if ev2:
         report['eval2_before'] = evaluate(ev2); log(stage='eval2_before', **report['eval2_before'])
     if args.eval_only:
@@ -448,11 +459,14 @@ def main():
                     peak_gib=round(torch.cuda.max_memory_allocated(device) / 2**30, 1))
             for d, (k, a, h, m, _) in enumerate(parts):
                 acc[d][0] += k; acc[d][1] += a; acc[d][2] += m
+        # (12-20) per-component norms before clipping: which of LoRA / MTP head / reader drives a spike
+        gn = lambda ps: round(math.sqrt(sum(float(p.grad.float().pow(2).sum()) for p in ps if p.grad is not None)), 3)
+        parts_norm = dict(lora=gn(lora_params), mtp=gn(mtp_params), reader=gn(reader_params))
         norm = float(torch.nn.utils.clip_grad_norm_(params, 1.0))
         if math.isfinite(norm):
             opt.step()
         opt.zero_grad(set_to_none=True); sched.step()
-        entry = dict(step=step + 1, of=steps, grad_norm=round(norm, 3), lr=sched.get_last_lr()[0],
+        entry = dict(step=step + 1, of=steps, grad_norm=round(norm, 3), grad_norms=parts_norm, lr=sched.get_last_lr()[0],
                      kl=[round(k / max(1, m), 4) for k, _, m in acc], agree=[round(a / max(1, m), 4) for _, a, m in acc],
                      peak_gib=round(torch.cuda.max_memory_allocated(device) / 2**30, 1), seconds=round(time.time() - t0))
         hist.append(entry)
@@ -460,9 +474,18 @@ def main():
             log(stage='train', **entry)
         if (step + 1) % 40 == 0:
             save()
+        if args.eval_every and (step + 1) % args.eval_every == 0 and step != steps - 1:
+            st = evaluate(); log(stage='eval_mid', step=step + 1, **st)
+            report.setdefault('eval_mid', []).append(dict(step=step + 1, **st))
+            if args.save_best and kl_sum(st) < best['kl_sum']:
+                best = dict(step=step + 1, kl_sum=kl_sum(st)); save(out/'best'); log(stage='saved_best', **best)
     save()
     report['history'] = hist
     report['eval_after'] = evaluate(); log(stage='eval_after', **report['eval_after'])
+    if args.save_best:
+        if kl_sum(report['eval_after']) < best['kl_sum']:              # the final checkpoint is the best one
+            best = dict(step=steps, kl_sum=kl_sum(report['eval_after'])); save(out/'best')
+        report['best'] = best; log(stage='best', **best)
     if ev2:
         report['eval2_after'] = evaluate(ev2); log(stage='eval2_after', **report['eval2_after'])
     report['seconds'] = round(time.time() - t0)

@@ -11,6 +11,13 @@ finished turn joins the history as compressed blocks (neural/comp_history.py). M
 * teacher forcing, per turn: layout_states over (history as blocks + this call's template text + this turn as
   ordinary tokens); the argmax at every scored slot == the served (greedy) token
 The reader is the mixing reader with small random weights, so blocks really mix.
+Speculative writing (2026-12-20, case s2:BLOCK..., Engine(mode="spec", plain_turn=True)): the turn is written by lossless
+speculative decoding, so greedy it must equal hybrid with 1 token per step on the same history (whole conversations,
+"vs_write_k1"); first turn == plain AR; teacher forcing checks the backbone argmax at every token. A sampled run
+(temperature 0.7) reports the acceptance histogram and backbone forwards per token. --dist N: distribution check --
+one call of a finished conversation (compressed history + tool response) sampled N times by speculative writing and
+N times (twice, different seeds) by 1 token per step; total variation and a chi-square two-sample test on the first
+1/2/3 tokens, with k1-vs-k1 as the noise floor.
 """
 import argparse
 import json
@@ -27,9 +34,56 @@ from neural.comp_history import TOK, flatten, layout_states, recent_layout, roll
 from neural.masked_lora import HookLoRA, lora_mask
 from neural.model_loading import load_causal_lm
 from neural.mtp import MTPHead, _head
-from neural.serving import Engine
+from neural.serving import Engine, History
 from neural.text_blocks import MixingBlockReader
 from scripts.swe.test_comp_history import TOOLS, Runner
+
+
+def dist_check(spec_runner, k1_runner, hist, text, ids, n, m=3):
+    """first m tokens of one call (history ``hist`` + ``text``), n samples per arm at temperature 0.7: spec, k1, k1'"""
+    from collections import Counter
+
+    def sample(make, seed):
+        r = make(temperature=0.7, seed=seed, max_new_tokens=m)
+
+        def setup():
+            for j in range(n):
+                r.engine.histories[f"d{j}"] = History(hist.text, list(hist.segments))
+        r.engine.run_between_steps(setup)
+        items = [r.submit(ids, text, f"d{j}") for j in range(n)]
+        out = [tuple(r.wait(it)["tokens"][:m]) for it in items]
+        return out, r.engine.stats
+
+    def compare(a, b, length):
+        ca, cb = Counter(x[:length] for x in a), Counter(x[:length] for x in b)
+        keys = sorted(set(ca) | set(cb), key=lambda key: -(ca[key] + cb[key]))
+        tv = 0.5 * sum(abs(ca[key] / len(a) - cb[key] / len(b)) for key in keys)
+        cells, rest = [], [0, 0]                 # chi-square: categories with < 10 samples pooled
+        for key in keys:
+            if ca[key] + cb[key] >= 10:
+                cells.append((ca[key], cb[key]))
+            else:
+                rest[0] += ca[key]
+                rest[1] += cb[key]
+        if sum(rest):
+            cells.append(tuple(rest))
+        stat = 0.0
+        for x, y in cells:
+            tot = x + y
+            for obs, size in ((x, len(a)), (y, len(b))):
+                exp = tot * size / (len(a) + len(b))
+                stat += (obs - exp) ** 2 / exp
+        df = max(1, len(cells) - 1)
+        pval = float(torch.special.gammaincc(torch.tensor(df / 2, dtype=torch.float64),
+                                             torch.tensor(stat / 2, dtype=torch.float64)))
+        return dict(tv=round(tv, 4), chi2=round(stat, 1), df=df, p=round(pval, 4), categories=len(keys))
+
+    spec_s, st = sample(spec_runner, 11)
+    k1_s, _ = sample(k1_runner, 12)
+    k1b_s, _ = sample(k1_runner, 13)
+    return dict(n=n, spec_accept_hist=st["accept_hist"],
+                spec_vs_k1={length: compare(spec_s, k1_s, length) for length in range(1, m + 1)},
+                k1_vs_k1={length: compare(k1b_s, k1_s, length) for length in range(1, m + 1)})
 
 
 def main():
@@ -44,6 +98,7 @@ def main():
     ap.add_argument("--fp32", action="store_true")
     ap.add_argument("--block-lora", action="store_true",
                     help="a random LoRA (HookLoRA) applied at history-block positions only (Engine(block_lora=True))")
+    ap.add_argument("--dist", type=int, default=0, help="spec cases: samples per arm for the distribution check")
     ap.add_argument("--tool-kind", default="all", choices=["all", "reads"],
                     help="compress_tools: 'all' every tool response, 'reads' only what is not file content")
     args = ap.parse_args()
@@ -64,7 +119,9 @@ def main():
              "sed -n 1,20p the file a.py, then grep for 'def' in a.py.", "Print the python version."]
     ok_all = True
     for case in args.cases:
-        k, bk, *rest = map(int, case.split(":"))            # k = tokens written per step, bk = history block width
+        spec = case.startswith("s")                         # s2:...: speculative writing (verified K=2)
+        k, bk, *rest = map(int, case.lstrip("s").split(":"))  # k = tokens written per step, bk = history block width
+        kk = 1 if spec else k                               # tokens per step of the equivalent unverified writer
         nr = rest[0] if rest else 0                         # plain_recent
         tt = rest[1] if len(rest) > 1 else 0                # tool responses
         torch.manual_seed(0)
@@ -89,11 +146,11 @@ def main():
         common = dict(max_new_tokens=args.max_new, temperature=0.0, max_batch=8, token_budget=400_000,
                       prefill_chunk=256)
 
-        def hybrid():
-            return Engine(model, "chain", k, eos, mtp=mtp, reader=reader, keep_blocks=True, plain_turn=True,
+        def hybrid(mode="spec" if spec else "chain", write=k, **over):
+            return Engine(model, mode, write, eos, mtp=mtp, reader=reader, keep_blocks=True, plain_turn=True,
                           block_k=bk, plain_recent=nr, block_lora=args.block_lora,
                           compress_tools=(args.tool_kind if tt >= 1 else False), plain_tools=max(0, tt - 1),
-                          encode=encode, detok=detok, **common)
+                          encode=encode, detok=detok, **{**common, **over})
 
         def converse(run, sid, i, drop_cache=False):
             msgs = [{"role": "system", "content": "You solve tasks with the bash tool. Keep replies short."},
@@ -115,7 +172,7 @@ def main():
         run = Runner(hybrid())
         seq = [converse(run, f"a{i}", i) for i in range(len(tasks))]
         # first turn == plain chain mode
-        chain = Runner(Engine(model, "chain", k, eos, mtp=mtp, **common))
+        chain = Runner(Engine(model, "chain", kk, eos, mtp=mtp if kk > 1 else None, **common))
         first_same = 0
         for i, (msgs, turns, _) in enumerate(seq):
             text = render(msgs[:2])
@@ -141,6 +198,23 @@ def main():
         for th in threads:
             th.join()
         same = lambda xs, ys: sum(a[1] == b[1] for a, b in zip(xs, ys))
+        vs_k1 = sampled = None
+        if spec:                    # lossless: the whole conversation == hybrid writing 1 token per step
+            run1 = Runner(hybrid("chain", 1))
+            ref = [converse(run1, f"r{i}", i) for i in range(len(tasks))]
+            vs_k1 = same(seq, ref)
+            run_s = Runner(hybrid(temperature=0.7, seed=3))
+            for i in range(len(tasks)):
+                converse(run_s, f"t{i}", i)
+            st = run_s.engine.stats
+            sampled = dict(accept_hist=st["accept_hist"], tokens=st["generated_tokens"],
+                           steps_per_token=round(st["forward_steps"] / max(1, st["generated_tokens"]), 3),
+                           history={key: v for key, v in st.items() if key.startswith("history")})
+            if args.dist:
+                i0 = next(i for i, (_, t, _) in enumerate(seq) if t[-1][1] and len(t) >= 2)
+                hist0, text0 = run.engine.histories[f"a{i0}"], render(seq[i0][0])
+                sampled["dist"] = dist_check(lambda **o: Runner(hybrid(**o)), lambda **o: Runner(hybrid("chain", 1, **o)),
+                                             hist0, text0, encode(text0), args.dist)
         # teacher forcing, one forward per turn: history blocks + template text + this turn as ordinary tokens
         agree = total = 0
         worst = []
@@ -158,10 +232,10 @@ def main():
                     fl = flatten(prefix + [(TOK, seq_t)], bk)
                     P = len(flatten(prefix, bk).flat)                # fed index of the turn's first token
                     with lora_mask(torch.tensor(fl.kind, device="cuda")[None] if args.block_lora else None):
-                        states = layout_states(model.model, reader, mtp, fl, k, "cuda")
-                    for j in range(0, len(seq_t), k):
+                        states = layout_states(model.model, reader, mtp, fl, kk, "cuda")
+                    for j in range(0, len(seq_t), kk):
                         q = P - 1 + j
-                        for d in range(k):
+                        for d in range(kk):
                             if j + d >= len(seq_t):
                                 break
                             st = states[d][0, q]
@@ -175,16 +249,21 @@ def main():
         if args.block_lora:
             hooks.set({})
         n_tblk = sum(sg[0] == "tblk" for h in run.engine.histories.values() for sg in h.segments)
-        res = dict(write_k=k, block_k=bk, plain_recent=nr, tools=tt, tool_block_segments=n_tblk, block_lora=n_hooked if args.block_lora else 0, turns=[len(t) for _, t, _ in seq], stopped=[sum(f for _, f in t) for _, t, _ in seq],
+        res = dict(write_k=k, spec=spec, block_k=bk, plain_recent=nr, tools=tt, tool_block_segments=n_tblk, block_lora=n_hooked if args.block_lora else 0, turns=[len(t) for _, t, _ in seq], stopped=[sum(f for _, f in t) for _, t, _ in seq],
                    kinds=[kd for _, _, kd in seq], kinds_rebuilt=[kd for _, _, kd in rebuilt],
                    first_turn_vs_chain=f"{first_same}/{len(seq)}",
                    hit_vs_rebuilt=f"{same(seq, rebuilt)}/{len(seq)}", batched_vs_single=f"{same(seq, batched)}/{len(seq)}",
                    segments_equal=f"{seg_same}/{n_stopped}", teacher_forcing=f"{agree}/{total}",
                    mismatch_top2_gaps=worst[:10],
+                   **({"vs_write_k1": f"{vs_k1}/{len(seq)}", "sampled": sampled,
+                       "greedy_accept_hist": run.engine.stats["accept_hist"],
+                       "greedy_steps_per_token": round(run.engine.stats["forward_steps"]
+                                                       / max(1, run.engine.stats["generated_tokens"]), 3)}
+                      if spec else {}),
                    stats={key: v for key, v in run.engine.stats.items() if key.startswith(("history", "prefix", "fed", "flat"))})
         print(json.dumps(res), flush=True)
         ok_all &= (first_same == len(seq) and same(seq, rebuilt) == len(seq) and same(seq, batched) == len(seq)
-                   and agree == total and seg_same == n_stopped)
+                   and agree == total and seg_same == n_stopped and (not spec or vs_k1 == len(seq)))
     print(json.dumps({"all_ok": bool(ok_all)}), flush=True)
 
 

@@ -15,6 +15,10 @@ Modes (same server code and sampling for every arm):
                 finished turns stay compressed in the history as in compressed --keep-blocks (needs --keep-blocks and
                 --reader-weights; --mtp-weights optional, default the pretrained MTP head; Engine(plain_turn=True));
                 --write-k 1: the turn written autoregressively, history still in --k blocks (diagnostic)
+                --spec-write (2026-12-20, --k 2): the turn written by lossless speculative decoding (pretrained or
+                --mtp-weights MTP head as drafter, verified by the backbone on the same compressed history): the output
+                distribution of --write-k 1 at ~1/(1 + acceptance) backbone forwards per token (Engine(mode="spec",
+                plain_turn=True))
                 --plain-recent N: the last N finished turns read as ordinary tokens, older ones as blocks
                 --block-lora: the --lora-watch adapter is not merged; it is added only at the history blocks
                 --compress-tools: tool response contents join the history as read-only blocks too (2026-12-09)
@@ -61,7 +65,8 @@ from transformers import AutoTokenizer
 from neural.model_loading import load_causal_lm
 from neural.mtp import MTPBlockWriter, MTPHead
 from neural.masked_lora import HookLoRA
-from neural.serving import Engine
+from neural.comp_history import flatten, served_history
+from neural.serving import Engine, History
 from neural.text_blocks import build_reader
 
 
@@ -108,8 +113,8 @@ def build_engine(args):
         assert saved.get("k", k) == k, (saved.get("k"), k)
         reader = build_reader(saved.get("kind", "mixing"), model.get_input_embeddings(), k, hidden).cuda()
         reader.load_state_dict(saved["state"], strict=False)
-        engine = Engine(model, "chain", args.write_k or k, tok.eos_token_id, mtp=mtp, reader=reader.eval(),
-                        plain_turn=True, block_k=k, plain_recent=args.plain_recent, block_lora=args.block_lora,
+        engine = Engine(model, "spec" if args.spec_write else "chain", args.write_k or k, tok.eos_token_id, mtp=mtp,
+                        reader=reader.eval(), plain_turn=True, block_k=k, plain_recent=args.plain_recent, block_lora=args.block_lora,
                         compress_tools=args.compress_tools, plain_tools=args.plain_tools,
                         keep_head=args.keep_head, keep_tail=args.keep_tail, **common, **chain,
                         **keep_blocks_args(args, tok))
@@ -281,6 +286,14 @@ def make_handler(args, tok, engine):
                 if body.get("session_id"):
                     engine.release(body["session_id"])
                 return self.reply(200, {"ok": True})
+            if path == "/restore":
+                if not args.keep_blocks:      # nothing kept between calls: a resumed run just sends its messages
+                    return self.reply(200, {"ok": True, "restored": False})
+                try:
+                    info = restore_history(args, tok, engine, body, extra)
+                except (ValueError, KeyError, TypeError) as error:
+                    return self.reply(400, {"error": f"restore: {type(error).__name__}: {error}"})
+                return self.reply(200, {"ok": True, "restored": True, **info})
             if path != "/v1/chat/completions":
                 return self.reply(404, {"error": "unknown path"})
             if engine.fatal:
@@ -312,6 +325,29 @@ def make_handler(args, tok, engine):
     return Handler
 
 
+def restore_history(args, tok, engine, body, extra):
+    """POST /restore (2026-12-20, continuing a run that hit its call cap, run_swe_agent.py --resume-from): rebuild the
+    compressed history this kind of server held for the session after its last call (comp_history.served_history,
+    from the conversation and each call's recorded tokens, stop flag, history kind and prompt token count), so the
+    resumed run's next call reads its earlier turns as blocks ("rebuilt") instead of starting over as ordinary tokens.
+    body: {session_id, messages, tools, calls: [[tokens, stopped, history kind, prompt tokens], ...]}"""
+    render = lambda m: tok.apply_chat_template(m, tools=body.get("tools") or None, tokenize=False,
+                                               add_generation_prompt=True, enable_thinking=args.thinking, **extra)
+    encode = lambda text: tok(text, add_special_tokens=False)["input_ids"]
+    t0 = time.monotonic()
+    text, segments = served_history(encode, engine.detok, render, body["messages"],
+                                    [tuple(c) for c in body["calls"]], engine.block_k, engine.eos,
+                                    engine.compress_tools, args.keep_head, args.keep_tail)
+    sid = body["session_id"]
+    error = engine.run_between_steps(lambda: (engine.sessions.pop(sid, None),
+                                              engine.histories.__setitem__(sid, History(text, segments))))
+    if error:
+        raise ValueError(f"engine: {error!r}")
+    fl = flatten(segments, engine.block_k)
+    return {"segments": len(segments), "fed": len(fl.flat), "flat": len(fl.tokens), "text_chars": len(text),
+            "seconds": round(time.monotonic() - t0, 1)}
+
+
 def on_done(row, error):
     row.item["row"], row.item["error"] = row, error
     row.item["event"].set()
@@ -325,6 +361,8 @@ def main():
     parser.add_argument("--tau", type=float, default=0.9, help="mtp-adaptive: accept slot d while p(token) >= tau")
     parser.add_argument("--k", type=int, default=2)
     parser.add_argument("--write-k", type=int, help="hybrid: tokens written per step (default --k)")
+    parser.add_argument("--spec-write", action="store_true",
+                        help="hybrid --k 2: write the turn by lossless speculative decoding (= --write-k 1 distribution)")
     parser.add_argument("--block-lora", action="store_true",
                         help="hybrid: the --lora-watch adapter only at history-block positions (neural/masked_lora.py)")
     parser.add_argument("--plain-recent", type=int, default=0,
@@ -375,6 +413,8 @@ def main():
         "--compress/plain-tools/keep-head/keep-tail: hybrid only"
     assert not (args.keep_head or args.keep_tail) or args.compress_tools, "--keep-head/--keep-tail need --compress-tools"
     assert not args.call_guard or args.mode in ("ar", "mtp-noverify", "hybrid"), "--call-guard: ar, mtp-noverify, hybrid"
+    assert not args.spec_write or (args.mode == "hybrid" and args.k == 2 and args.write_k in (None, 2)
+                                   and not args.call_guard), "--spec-write: hybrid --k 2, no --write-k/--call-guard"
     tok, engine = build_engine(args)
     engine.on_done = on_done
     if args.lora_watch:

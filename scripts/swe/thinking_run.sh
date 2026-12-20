@@ -20,9 +20,15 @@
 #   HOURS: stop the server after this long (the platform kills a process holding a GPU for 24 h). Rerun-safe: the
 #   same TAG/ARMS again skips finished tasks and restarts unfinished ones from scratch.
 # Results: results/swe-think-<TAG>-<arm>; server dir serve/swe-think-<TAG>[-<arm>]; logs logs/think/<TAG>/.
+# 12-20 (user: "把100次上限放宽一点, 改成500次"): MAX_CALLS (default 500, was a fixed 100) model calls per task and
+# TASK_HOURS (default 20, was 8) per task. The cap is not shown to the model, so a task that ended before 100 calls ends
+# the same way under 500; only the tasks cut at the cap differ. RESUME=<earlier TAG> (with IDS_FILE = its capped tasks)
+# continues those from where they stopped instead of rerunning them: run_swe_agent --resume-from swe-think-<RESUME>-<arm>,
+# plus --restore-history for MODE=hybrid (POST /restore: the earlier turns read as compressed blocks again).
 set -uo pipefail
 GPU=${GPU:?set GPU to a dev-box card with enough free memory}; TAG=${TAG:-smoke}; EFFORT=${EFFORT:-}
 ARMS=${ARMS:-keep drop}; PORT=${PORT:-8730}; NEED_GIB=${NEED_GIB:-110}; HOURS=${HOURS:-22}
+MAX_CALLS=${MAX_CALLS:-500}; TASK_HOURS=${TASK_HOURS:-20}; RESUME=${RESUME:-}
 R=/jfs/liuhanzuo/cot-research/swe; NAME=swe-think-$TAG; L=$R/logs/think/$TAG
 SUF=${SUF-$([ "$ARMS" = "keep drop" ] && echo "" || echo "-${ARMS// /-}")}; D=$R/serve/$NAME$SUF   # SUF="" from the scheduler
 # MODE (default ar) and SRV_EXTRA (extra block_server args) pick the method: e.g. MODE=hybrid with --k 2 --block-lora
@@ -93,10 +99,11 @@ fi
 
 for H in "${ARM_LIST[@]}"; do
   "${SSH[@]}" "cd /home/high-bandwith-cot/scripts/swe || exit 1; setsid nohup $PY -u run_swe_agent.py --arm dense --url $U \
-     --output $NAME-$H --ids $IDS --concurrency $CONC --max-calls 100 --task-hours 8 --request-timeout 7200 \
+     --output $NAME-$H --ids $IDS --concurrency $CONC --max-calls $MAX_CALLS --task-hours $TASK_HOURS --request-timeout 7200 \
+     $([ -n "$RESUME" ] && echo "--resume-from swe-think-$RESUME-$H $([ "$MODE" = hybrid ] && echo --restore-history)") \
      --session-prefix think-$H: --thinking-history $H ${DATA:+--data $DATA} $([ "$OFFLINE" = 1 ] && echo --offline) >> $L/agent-$H.log 2>&1 < /dev/null &" \
     || log "WARN ssh returned non-zero for $H (check: pgrep -af 'output $NAME-$H' on hbcot-eval before relaunching)"
-  log "agent $H launched on hbcot-eval (offline=$OFFLINE)"
+  log "agent $H launched on hbcot-eval (offline=$OFFLINE, max_calls=$MAX_CALLS, task_hours=$TASK_HOURS${RESUME:+, resume_from=swe-think-$RESUME-$H})"
 done
 
 done_count(){ find "$R/results/$NAME-$1" -name RESULT.json -o -name INFRA_ERROR.json 2>/dev/null | wc -l; }   # finished or infra

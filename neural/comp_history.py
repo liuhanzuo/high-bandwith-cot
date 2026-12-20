@@ -296,6 +296,44 @@ def rollout_segments(tok, msgs, turns, k, eos, render, tools=False, head=0, tail
     return segments
 
 
+def served_history(encode, detok, render, msgs, calls, k, eos, tools=False, head=0, tail=0):
+    """(2026-12-20, resuming a run that hit its call cap) the History a keep_blocks server held for one conversation
+    after its last call, replayed from the agent's record, so a new server can continue it with the earlier turns read
+    as blocks again (block_server.py /restore). msgs: the conversation as the agent kept it (assistant messages in call
+    order); calls: per call (generated token ids, stopped, the history kind the server reported, prompt tokens or None).
+    Mirrors Engine._prefill_mixed + _close_turn call for call: "fresh"/"reset" starts over from the whole prompt as
+    ordinary tokens, "hit"/"rebuilt" appends this call's new template text, and a stopped turn then joins as blocks
+    (an unstopped one leaves the history as it was). render(messages) = the server's chat-template text with the
+    generation prompt. Raises ValueError where the record disagrees with the replay (a prompt's token count, or a kind
+    the prefix test contradicts). Returns (text, segments)."""
+    where = [i for i, m in enumerate(msgs) if m["role"] == "assistant"]
+    if len(where) != len(calls):
+        raise ValueError(f"{len(where)} assistant messages, {len(calls)} calls")
+    text, segments = None, None
+    for n, (i, (toks, stopped, kind, ptoks)) in enumerate(zip(where, calls)):
+        prompt = render(msgs[:i])
+        ids = encode(prompt)
+        if ptoks is not None and len(ids) != ptoks:
+            raise ValueError(f"call {n}: prompt renders to {len(ids)} tokens, the server saw {ptoks}")
+        extends = text is not None and len(prompt) > len(text) and prompt.startswith(text)
+        if kind in ("hit", "rebuilt"):
+            if not extends:
+                raise ValueError(f"call {n}: server reported {kind}, but the prompt does not extend the history")
+            segs = segments + template_segments(encode, prompt[len(text):], k, tools, pending_commands(text), head, tail)
+        elif kind in ("fresh", "reset"):
+            if extends or (kind == "fresh") != (text is None):
+                raise ValueError(f"call {n}: server reported {kind}, the replay disagrees")
+            segs = [(TOK, ids)]
+        else:
+            raise ValueError(f"call {n}: unknown history kind {kind!r}")
+        if stopped:
+            blocks, n_real = turn_blocks(toks, True, eos, k)
+            text, segments = prompt + closed_text(detok(toks)), segs + [(BLK, blocks, n_real)]
+    if text is None:
+        raise ValueError("no finished turn")
+    return text, segments
+
+
 def closed_text(content):
     """how the chat template renders a finished assistant turn after its generation prompt: Qwen3.x templates trim the
     content (a turn that ended with a newline is re-rendered without it); the served context keeps the raw tokens"""

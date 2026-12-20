@@ -9,11 +9,11 @@
 # prefetcher (it walks the list in order, validates gold/unpatched, --ahead covers the whole list); the other arm
 # waits on its PREFETCH_DONE marker. When the agent exits, STOP goes to this arm's servers.
 # Usage (dev box): ARM=none|dpo GPUS="1 3" TAG=p1 TASKS=/jfs/.../tasks/x.json PORT_BASE=8781 [PREFETCH=1]
-#                  [ROWS=6] [BUDGET=24] [MAX_CALLS=100] [HOURS=22] [OFFLINE=1] bash think_gym_run.sh
+#                  [ROWS=6] [BUDGET=24] [MAX_CALLS=500 (12-20, was 100)] [TASK_HOURS=20 (was 8)] [HOURS=22] [OFFLINE=1] bash think_gym_run.sh
 # Results: antiloop/rollouts/thk-<TAG>-<ARM>/; servers swe/serve/thk-<TAG>-<ARM>-g<card>; logs antiloop/logs/thk-<TAG>/.
 set -uo pipefail
 ARM=${ARM:?none|dpo}; GPUS=${GPUS:?cards}; TAG=${TAG:?tag}; TASKS=${TASKS:?task list on /jfs}; PORT_BASE=${PORT_BASE:?port}
-ROWS=${ROWS:-6}; BUDGET=${BUDGET:-24}; MAX_CALLS=${MAX_CALLS:-100}; HOURS=${HOURS:-22}; PREFETCH=${PREFETCH:-0}
+ROWS=${ROWS:-6}; BUDGET=${BUDGET:-24}; MAX_CALLS=${MAX_CALLS:-500}; TASK_HOURS=${TASK_HOURS:-20}; HOURS=${HOURS:-22}; PREFETCH=${PREFETCH:-0}
 # KEEP_IMAGES=1 (default): keep each task's image after it finishes (P1: two arms on the same tasks). KEEP_IMAGES=0
 # (12-19, P3 sampling: one arm, 221 tasks of ~5-10 GiB each): the agent drops the image when the task is done.
 KEEP_IMAGES=${KEEP_IMAGES:-1}
@@ -63,7 +63,7 @@ if [ "$PREFETCH" = 1 ]; then
 fi
 SV=$(IFS=,; echo "${NAMES[*]}")
 "${SSH[@]}" "cd /home/high-bandwith-cot/scripts/antiloop || exit 1; setsid nohup $PY -u run_gym_agent.py --servers $SV --tasks $TASKS \
-   --output $RUN --concurrency $ROWS --max-calls $MAX_CALLS --task-hours 8 --request-timeout 7200 --session-prefix thk-$ARM: \
+   --output $RUN --concurrency $ROWS --max-calls $MAX_CALLS --task-hours $TASK_HOURS --request-timeout 7200 --session-prefix thk-$ARM: \
    --thinking-history keep $([ "$KEEP_IMAGES" = 1 ] && echo --keep-images) --prefetch-done $PFDONE $([ "$OFFLINE" = 1 ] && echo --offline) >> $L/agent-$ARM.log 2>&1 < /dev/null &" \
   || log "WARN ssh returned non-zero (check pgrep -af 'output $RUN ' on hbcot-eval)"
 log "agent launched on hbcot-eval: $RUN, $N tasks, servers $SV, offline=$OFFLINE"

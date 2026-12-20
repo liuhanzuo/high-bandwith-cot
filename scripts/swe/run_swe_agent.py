@@ -111,11 +111,67 @@ def loop_step(state, cmd, res, nudge_every, stop_at):
     return note, stop_at > 0 and state[1] >= stop_at
 
 
+def restore_box(box, patch):
+    """--resume-from (12-20): put back the working tree the earlier run left -- its graded diff against the image's HEAD
+    (box.diff: `git add -A` + `git diff --cached`, so new files are in it) -- unstaged, as the agent had it. Binary
+    files cannot be re-applied from a text diff and are left out (named in the returned info)."""
+    if not patch.strip():
+        return dict(patch_lines=0, same=True, binary_dropped=[])
+    parts = re.split(r'(?m)^(?=diff --git )', patch)
+    binary = [p for p in parts if re.search(r'(?m)^(Binary files .* differ|GIT binary patch)$', p)]
+    keep = ''.join(p for p in parts if p not in binary)
+    names = [re.match(r'diff --git a/(\S+)', p).group(1) for p in binary if re.match(r'diff --git a/(\S+)', p)]
+    if keep.strip():
+        # the diff is against HEAD, and some images ship uncommitted setup edits that it therefore already contains
+        # (astropy: setuptools pinned in pyproject.toml; 12-20, 2 of 2 astropy resumes failed to apply): put every
+        # file it touches back to HEAD first -- new paths removed, old paths checked out
+        olds, news = [], []
+        for p in parts:
+            m = re.match(r'diff --git a/(\S+) b/(\S+)', p)
+            if p in binary or not m:
+                continue
+            if not re.search(r'(?m)^new file mode', p):
+                olds.append(m.group(1))
+            if not re.search(r'(?m)^deleted file mode', p):
+                news.append(m.group(2))
+        (box.dir/'io'/'resume.old').write_text(''.join(f + '\n' for f in olds))
+        (box.dir/'io'/'resume.new').write_text(''.join(f + '\n' for f in news))
+        code, text = box.run("xargs -r -d '\\n' -a /swe_io/resume.new rm -f -- && "
+                             "xargs -r -d '\\n' -a /swe_io/resume.old git checkout -q HEAD --", timeout=300)
+        (box.dir/'io'/'resume.old').unlink(missing_ok=True)
+        (box.dir/'io'/'resume.new').unlink(missing_ok=True)
+        if code != 0:
+            raise swe_box.SetupError(f'resume: resetting the patched files to HEAD failed (exit {code}): {(text or "")[-300:]}')
+        (box.dir/'io'/'resume.patch').write_text(keep)
+        code, text = box.run('git apply --whitespace=nowarn /swe_io/resume.patch', timeout=300)
+        (box.dir/'io'/'resume.patch').unlink(missing_ok=True)
+        if code != 0:
+            raise swe_box.SetupError(f'resume: git apply failed (exit {code}): {(text or "")[-300:]}')
+    same = box.diff() == patch
+    box.run('git reset -q', timeout=120)       # box.diff staged everything; the agent's tree was unstaged
+    return dict(patch_lines=len(patch.splitlines()), same=same, binary_dropped=names)
+
+
 def run_task(inst, args, out_root):
     iid = inst['instance_id']
     out = out_root/iid
     if (out/'RESULT.json').exists():
         return json.loads((out/'RESULT.json').read_text())
+    prev = pdir = None
+    if args.resume_from:     # 12-20: continue a task the earlier run cut at its call cap, up to this run's --max-calls
+        pdir = out_root.parent/args.resume_from/iid
+        # no RESULT.json there (an infra error, never graded): this run does the task from scratch
+        prev = json.loads((pdir/'RESULT.json').read_text()) if (pdir/'RESULT.json').exists() else None
+        # cut by an earlier, lower limit (calls, or the task clock: 8 h -> 20 h on 12-20) and below this run's: continue
+        perr = str((prev or {}).get('error') or '')
+        cut = ((perr.startswith('max calls') and (prev or {}).get('n_calls', 0) < args.max_calls)
+               or (perr.startswith('task time limit') and args.task_hours > 0
+                   and float((prev or {}).get('wall_seconds') or 0) < args.task_hours * 3600))
+        if prev is not None and not cut:
+            out.mkdir(parents=True, exist_ok=True)
+            res = dict(prev, resumed_from=args.resume_from, resumed=False)   # nothing to continue: the earlier result
+            (out/'RESULT.json').write_text(json.dumps(res, ensure_ascii=False, indent=1))
+            return res
     out.mkdir(parents=True, exist_ok=True)
     (out/'INFRA_ERROR.json').unlink(missing_ok=True)
     run_dir = swe_box.ROOT/'runs'/args.output/iid
@@ -127,11 +183,28 @@ def run_task(inst, args, out_root):
             dict(role='user', content=TASK.format(problem=inst['problem_statement']))]
     calls, t0, err, done, infra = [], time.time(), None, False, False
     loop, nudges, stop = [None, 0], 0, False
-    strip = None
+    strip, start, resume = None, 0, None
     try:
         box = swe_box.Box(iid, run_dir, offline=args.offline)
         strip = box.git_strip
-        for n in (itertools.count() if args.max_calls <= 0 else range(args.max_calls)):
+        if prev is not None:
+            # the same conversation, calls and session id; the call index (and so each call's seed) and the task clock
+            # go on from where the earlier run stopped
+            msgs = json.loads((pdir/'messages.json').read_text())
+            calls, start = list(prev['calls']), len(prev['calls'])
+            t0 -= float(prev.get('wall_seconds') or 0)
+            resume = dict(restore_box(box, (pdir/'patch.diff').read_text()), at_call=start)
+            if args.restore_history:     # keep_blocks servers: the earlier turns read as blocks again, not from scratch
+                rec = [[(c.get('hbcot') or {}).get('tokens'), c.get('finish') == 'stop', (c.get('hbcot') or {}).get('history'),
+                        (c.get('usage') or {}).get('prompt_tokens')] for c in calls]
+                try:
+                    resume['restore'] = post(args.url+'/restore', dict(session_id=sid, messages=msgs, calls=rec,
+                                                                       tools=TOOLS if args.tool_format == 'native' else None),
+                                             timeout=900)
+                except Exception as exc:
+                    detail = exc.read()[:300].decode(errors='replace') if isinstance(exc, urllib.error.HTTPError) else ''
+                    raise swe_box.SetupError(f'resume: /restore failed: {type(exc).__name__}: {exc} {detail}')
+        for n in (itertools.count(start) if args.max_calls <= 0 else range(start, args.max_calls)):
             if args.task_hours > 0 and time.time()-t0 > args.task_hours*3600:
                 err = f'task time limit {args.task_hours} h'; break
             seed = (20261126+int(hashlib.sha256(f'{sid}:{n}'.encode()).hexdigest()[:8], 16)) % 2**31
@@ -224,6 +297,11 @@ def run_task(inst, args, out_root):
                generated_tokens=sum((c['usage'] or {}).get('completion_tokens', 0) for c in calls),
                final_prompt_tokens=(calls[-1]['usage'] or {}).get('prompt_tokens') if calls else None,
                report={k: v for k, v in rep.items() if k != 'tests_status'})
+    if prev is not None:      # resumed: the continued task, plus how it was put back and its first call's history kind
+        resume['first_history'] = (calls[start].get('hbcot') or {}).get('history') if len(calls) > start else None
+        res.update(resumed_from=args.resume_from, resumed=True, resume=resume,
+                   prev=dict(error=prev.get('error'), resolved=prev.get('resolved'), n_calls=prev.get('n_calls'),
+                             wall_seconds=prev.get('wall_seconds'), patch_lines=prev.get('patch_lines')))
     if eval_err is None:
         (out/'RESULT.json').write_text(json.dumps(res, ensure_ascii=False, indent=1))
     # 12-19: the overlay's work/work directory comes back without user bits, so rmtree left every run dir behind
@@ -254,6 +332,13 @@ def main():
     ap.add_argument('--data', default=str(DATA),
                     help='task jsonl (default: SWE-bench Verified); 12-19: the dev set (SWE-bench test minus Verified) reads '
                          '/jfs/liuhanzuo/datasets/swebench_test/test.jsonl with --ids /jfs/liuhanzuo/cot-research/swe/ids_dev100.json')
+    ap.add_argument('--resume-from', default='',
+                    help='12-20: an earlier --output: continue each of its tasks that ended at its call cap ("max calls N") '
+                         'from where it stopped, up to this --max-calls (same messages, calls, session id and seeds; the '
+                         'working tree put back from its patch.diff); its other tasks are copied over unchanged')
+    ap.add_argument('--restore-history', action='store_true',
+                    help='with --resume-from on a keep_blocks (hybrid) server: POST /restore first, so the earlier turns '
+                         'are read as compressed blocks again (block_server.py restore_history)')
     ap.add_argument('--offline', action='store_true',
                     help='12-19: agent sandboxes without network and with git history cut back to the base commit '
                          '(swe_box.Box offline=True, swe_box.STRIP_FUTURE_GIT); grading stays online')

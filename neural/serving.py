@@ -17,6 +17,9 @@ Modes (decoding is token-for-token the same algorithm as the offline functions i
                Uses the adaptive bookkeeping (rejected columns masked out for good, per-row DeltaNet states), except
                that the accepted length is only known after the forward, so the DeltaNet states are selected
                afterwards (_DEFER)
+  spec + plain_turn (keep_blocks, k=2; 2026-12-20, "hybrid with speculative writing"): the turn being written is
+               decoded as in spec mode, so it has exactly the distribution of writing it one token per step on the
+               same compressed history (hybrid with k=1); finished turns join the history as blocks as in hybrid
 
 Continuous batching: rows join after their own (batch-1, chunked) prefill and leave as soon as they finish, so a long
 generation never holds the others. Rows of different lengths share one left-padded KV cache (2-D attention mask);
@@ -508,9 +511,16 @@ class Engine:
         re-issues the command that produced it (the loops that cost --compress-tools reads 30 points).
         force_after (chain mode, 2026-12-09): [(context token ids, token id)] -- a row whose last written tokens equal
         a context gets that token instead of the sampled one, at any slot of a step (format guard for the fixed end of
-        a tool call: block_server --call-guard). The first block of a reply (written in the prefill) is not guarded."""
+        a tool call: block_server --call-guard). The first block of a reply (written in the prefill) is not guarded.
+        plain_turn with mode="spec" (2026-12-20): the turn is written by lossless speculative decoding (MTP draft,
+        verified against the backbone on the same mixed context), i.e. with the distribution of plain_turn with k=1
+        at about 1/(1 + acceptance) backbone forwards per token. k=2 only: the session keeps the MTP depth-d columns
+        of the prompt's last d positions, which read the reply's first d tokens; at k=2 that is the backbone's own
+        token (final), at k>2 it would include a draft that may be rejected."""
         assert mode in ("chain", "compressed", "adaptive", "spec")
-        assert not plain_turn or (mode == "chain" and keep_blocks and reader is not None), "plain_turn: chain + keep_blocks"
+        assert not plain_turn or (mode in ("chain", "spec") and keep_blocks and reader is not None), \
+            "plain_turn: chain or spec + keep_blocks"
+        assert not (plain_turn and mode == "spec") or k == 2, "plain_turn + spec: k=2 only"
         assert not keep_blocks or ((mode == "compressed" or plain_turn) and encode is not None and detok is not None)
         self.keep_blocks, self.encode, self.detok, self.close = keep_blocks, encode, detok, close or closed_text
         self.plain_turn = plain_turn
@@ -717,8 +727,12 @@ class Engine:
                 hidden.append(self.backbone.model(inputs_embeds=emb, position_ids=pos, cache=caches[0],
                                                   use_cache=True).last_hidden_state)
         state = torch.cat(hidden, 1) if len(hidden) > 1 else hidden[0]           # s_0 over [p, n)
+        assert not self.spec or n - depths >= p, (n, p, depths)
         slots = [self._choose(self.backbone.lm_head(state[:, -1]))]
+        bounds = []                  # spec: s_{d-1} at fed index n-d (the next step re-feeds depth d from there)
         for d in range(1, depths + 1):
+            if self.spec:
+                bounds.append(state[:, n - d - p].clone())
             outs = []
             for a in range(p, n, chunk):
                 b = min(n, a + chunk)
@@ -729,7 +743,8 @@ class Engine:
             slots.append(self._choose(_head(self.mtp, state[:, -1])))
         self.stats["fed_tokens"] += n
         self.stats["flat_tokens"] += len(fl.tokens)
-        return caches, torch.stack(slots, 1), dict(fed=n, flat=len(fl.tokens), segments=segments, kind=kind, snap=snap)
+        return caches, torch.stack(slots, 1), dict(fed=n, flat=len(fl.tokens), segments=segments, kind=kind, snap=snap,
+                                                   bounds=bounds)
 
     def _feed_mixed(self, fl, a0, b0, caches):
         """backbone + MTP chain over fed positions [a0, b0) of ``fl`` (all MTP inputs inside fl), into ``caches``"""
@@ -933,7 +948,7 @@ class Engine:
     # tokens, then the d new drafts, then fillers; its last real output is at index n_i+d-1. Same algorithm as
     # neural/adaptive.py (which batches rows by n instead).
     def _admit_adaptive(self, items):
-        parts, new_rows, snaps = [], [], []
+        parts, new_rows, snaps, plain_snaps = [], [], [], []
         for item in items:
             self._ok = None
             if self.spec:
@@ -941,7 +956,13 @@ class Engine:
             else:
                 self._conf_log = []
             try:
-                caches, block, bounds = self._prefill(item.get("sid"), item["ids"])
+                if self.keep_blocks:     # spec + plain_turn: mixed history prefill; fed columns != positions
+                    caches, block, info = self._prefill_mixed(item)
+                    bounds, fed, flat = info["bounds"], info["fed"], info["flat"]
+                    item["history"] = info["kind"]
+                else:
+                    caches, block, bounds = self._prefill(item.get("sid"), item["ids"])
+                    fed = flat = len(item["ids"])
                 conf = torch.stack(self._q_log[1:] if self.spec else self._conf_log, 1)   # spec: drafts' q only
             finally:
                 self._conf_log = self._q_log = None
@@ -950,10 +971,13 @@ class Engine:
                 self.sessions.pop(item.get("sid"), None)
                 self._finish(Row(item=item, plen=len(item["ids"]), last=0), "non-finite logits in prefill")
                 continue
-            parts.append((caches, len(item["ids"]), block, conf, bounds))
-            new_rows.append(Row(item=item, plen=len(item["ids"]), last=len(item["ids"]) - 1,
-                                started=time.monotonic()))
-            snaps.append((item.get("sid"), item["ids"], caches, bounds))
+            parts.append((caches, fed, block, conf, bounds))
+            new_rows.append(Row(item=item, plen=flat, last=flat - 1, started=time.monotonic(),
+                                hist=info["segments"] if self.keep_blocks else None))
+            if not self.keep_blocks:
+                snaps.append((item.get("sid"), item["ids"], caches, bounds))
+            elif item.get("sid"):        # as in _admit: the prompt's caches (uncropped), for the next call
+                plain_snaps.append((item["sid"], *(info["snap"] or (caches, fed))))
         if not parts:
             return
         running = bool(self.rows)
@@ -979,6 +1003,8 @@ class Engine:
         self.rows += new_rows
         for sid, ids, c, b in snaps:
             self._snapshot(sid, ids, c, b)
+        for sid, c, fed in plain_snaps:
+            self.sessions[sid] = Session(None, c, None, _cache_bytes(c), time.monotonic(), fed=fed)
         self._evict(keep={r.item.get("sid") for r in self.rows})
         self.stats["max_rows"] = max(self.stats["max_rows"], len(self.rows))
 
@@ -1108,6 +1134,8 @@ class Engine:
                     done = True
                     break
             row.verified = []
+            if done and self.keep_blocks and row.finished:
+                self._close_turn(i, row)
             if done:
                 self._finish(row)
             else:
